@@ -589,17 +589,25 @@ and override the mouse while held.
   one clearance test (`clearOf` in `src/scenery.ts`): nothing on the road or run-off, inside the walls, over another
   stretch of the lap, inside a bend close enough to hide the corner, or on the ground the pit lane takes. Looks only:
   no colliders.
-- **Sound**: all synthesised, no recordings. Each car has its own engine voice (a smooth V6 in the F1, a lumpy V8 in
-  the drift car) that brightens under load and stays plainly there off the throttle (quieter and duller on the
-  overrun, about 7 dB under full throttle at the same rpm, and an idle that sounds like an engine running, not like
-  the overrun), cuts briefly on upshifts, blips on downshifts and stutters on the rev
-  limiter. The voices get their weight from the spectrum, not from a lower pitch: crank orders under the firing note
-  (the half orders that make a V8 rumble), a low exhaust/body resonance and low shelf, and little upper-mid buzz. The GT3's cross-plane V8 is made the way sample-based sims do it, with samples we synthesise ourselves
-  (`src/engineLoops.ts`): exhaust pulses in the 1-5-4-8-6-3-7-2 firing order through each bank's pipe, with
-  combustion noise, saturation and a low body resonance, rendered into seamless loops at six rpm points on load and on the overrun, then
-  crossfaded by rpm and throttle with their pitch following the rpm. It burbles off the throttle, barks on it, pops
-  and crackles on the overrun, and has a straight-cut gear whine that follows road speed. The loops take about
-  0.1 s to make, one per frame, the first time a GT3 is driven. Tyres squeal at the limit of grip on asphalt and kerbs (cornering, braking or wheelspin): silent
+- **Sound**: all synthesised, no recordings. Each car has its own engine voice (a V8-era F1 scream in the F1, a
+  cross-plane V8 in the GT3, a lumpy V8 in the drift car) that brightens under load and stays plainly there off the
+  throttle (quieter and duller on the overrun, 5-9 dB under full throttle at the same rpm, and an idle that sounds
+  like an engine running, not like the overrun), cuts briefly on upshifts, blips on downshifts and stutters on the
+  rev limiter. The GT3's and drift car's voices get their weight from the spectrum, not from a lower pitch: crank
+  orders under the firing note (the half orders that make a V8 rumble), a low exhaust/body resonance and low shelf,
+  and little upper-mid buzz. The GT3 and the F1 are made the way sample-based sims do it, with samples we synthesise
+  ourselves (`src/engineLoops.ts`): exhaust pulses per cylinder in the firing order through each bank's pipe, with
+  combustion noise and saturation, rendered into seamless loops at several rpm points on load and on the overrun,
+  then crossfaded by rpm and throttle with their pitch following the rpm. The GT3's cross-plane V8 (1-5-4-8-6-3-7-2,
+  six points) has a low body resonance; it burbles off the throttle, barks on it, pops and crackles on the overrun.
+  The F1 2026 is voiced, by choice, as a 2006-2013 F1: a 2.4 l flat-plane V8 at up to 18,000 rpm (its engine physics
+  stay the 2026 car's; the note plays at 1.44 times its rpm, so its 12,500 rpm limit screams as 18,000, a 1,200 Hz
+  firing note). Each bank fires evenly into short pipes, so the firing note leads with no half orders under it and a
+  bright, hard harmonic stack over it on load (made at twice the sample rate, so nothing folds back as digital
+  grit); off the throttle it thins to a quieter, still clearly pitched note with barely a crackle. Its nine points'
+  loops share their phases, so the crossfades between them never notch a harmonic out. Both have a straight-cut gear
+  whine that follows road speed. The loops are made a few ms per frame the first time the car is driven (about 0.7 s
+  for the GT3, 1.5 s for the F1; an oscillator voice with the same note plays meanwhile). Tyres squeal at the limit of grip on asphalt and kerbs (cornering, braking or wheelspin): silent
   with grip in hand, a faint scrub as the tyres near their peak slip, the squeal from 90% of it, full a little past
   it, which is the cue to catch a slide (the F1 squeals under hard braking: its ABS runs the fronts past their peak); kerbs rumble at the strip rate, road and wind noise rise with speed, and hard impacts
   thud. Sound starts on the first click or key press (browser autoplay rules), fades out while paused, and stops

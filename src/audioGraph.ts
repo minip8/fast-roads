@@ -1,6 +1,6 @@
 import type { CarId } from './cars';
 import { S_GRASS, S_GRAVEL, S_KERB } from './config';
-import { loopCount, makeLoop, type EngineLoop, type LoopVoice } from './engineLoops';
+import { loopCount, makeLoopSteps, type EngineLoop, type LoopVoice } from './engineLoops';
 import { clamp } from './util';
 import { WeatherSound } from './weatherAudio';
 
@@ -32,7 +32,8 @@ export interface AudioCar {
 
 // A car's engine and tyre sound (CarSpec.sound).
 export interface EngineVoice {
-  firingDiv: number;         // rpm / this = firing frequency
+  firingDiv: number;         // rpm / this = firing frequency (of the note: pitch times the engine's rpm)
+  pitch?: number;            // the note's rpm per engine rpm, oscillators and loops (absent: 1, the engine's own)
   harmonics: number[];       // amplitudes of the harmonics of half the firing frequency (index 0 = f/2)
   orders: [order: number, amp: number][];   // further crank orders, in halves (0.5 = once per cycle): the uneven firing's rumble
   detune: number;            // cents: second oscillator, for slow beating between "banks"
@@ -51,6 +52,8 @@ const MIX = { squeal: 3, scrub: 0.1, road: 0.5, kerb: 3, grass: 1.1, gravel: 0.4
 const BUS_LEVEL = 0.75;       // into the compressor (which adds make-up gain)
 const RUMBLE_PERIOD = 1.5;     // m: kerb rumble-strip spacing (track.ts kerbHeight: sin(s * 4.19))
 const IMPACT_ACCEL = 90;       // m/s^2: velocity changes sharper than this (no car brakes that hard) are impacts
+
+const LOOP_MS = 2;             // ms of loop making per update at most (plus the step under way: a few ms)
 
 type Src = AudioScheduledSourceNode;
 
@@ -92,7 +95,7 @@ export function engineGain(v: EngineVoice, load: number, rpmN: number) {
 // never under CUTOFF_FLOOR, where the low notes of an idle or a slow overrun would leave nothing a small speaker plays.
 export const CUTOFF_FLOOR = 300;
 export function engineCutoff(v: EngineVoice, rpm: number, load: number) {
-  return clamp(rpm / v.firingDiv * (v.bright[0] + (v.bright[1] - v.bright[0]) * load), CUTOFF_FLOOR, 14000);
+  return clamp(rpm * (v.pitch ?? 1) / v.firingDiv * (v.bright[0] + (v.bright[1] - v.bright[0]) * load), CUTOFF_FLOOR, 14000);
 }
 
 export class SoundGraph {
@@ -123,9 +126,9 @@ export class SoundGraph {
   private readonly wind: GainNode; private readonly windF: BiquadFilterNode;
   // impact
   private readonly thudOsc: OscillatorNode; private readonly thudTone: GainNode; private readonly thudNoise: GainNode;
-  // loop voices: players, and the one whose loops are being made (one loop per update, so no frame stalls)
+  // loop voices: players, and the one whose loops are being made (a few ms of it per update, so no frame stalls)
   private readonly players = new Map<LoopVoice, LoopPlayer>();
-  private making: { voice: LoopVoice; loops: EngineLoop[] } | null = null;
+  private making: { voice: LoopVoice; loops: EngineLoop[]; steps: Generator<void, EngineLoop> | null } | null = null;
   private readonly noise: AudioNode;
   private readonly mod: AudioNode;
   // per-frame state
@@ -250,7 +253,10 @@ export class SoundGraph {
       this.roughDepth.gain.value = v.rough;
     }
     const player = v.loops ? this.player(v.loops) : null;   // null until its loops are made
-    if (this.oscOn !== !player) { this.oscOn = !player; this.oscOut.gain.setValueAtTime(player ? 0 : 1, t); }
+    if (this.oscOn !== !player) {   // loops with common phases take over at once (LoopPlayer.update), so a short fade
+      this.oscOn = !player;
+      if (player?.inPhase) this.oscOut.gain.setTargetAtTime(0, t, 0.005); else this.oscOut.gain.setValueAtTime(player ? 0 : 1, t);
+    }
     const fresh = car !== this.car || !this.wasActive;
     this.car = car; this.wasActive = active;
     this.bus.gain.setTargetAtTime(active ? BUS_LEVEL : 0, t, active ? 0.08 : 0.04);
@@ -259,7 +265,7 @@ export class SoundGraph {
     const thr = clamp(car.throttle, 0, 1);
     const rpm = Math.max(car.rpm, car.spec.idle * 0.9);
     const load = engineLoad(thr, rpm, car.spec.idle);
-    for (const o of this.osc) o.frequency.setTargetAtTime(rpm / 120, t, 0.012);   // the wave is one engine cycle
+    for (const o of this.osc) o.frequency.setTargetAtTime(rpm * (v.pitch ?? 1) / 120, t, 0.012);   // the wave is one engine cycle
     this.engLow.frequency.setTargetAtTime(engineCutoff(v, rpm, load), t, 0.03);
     this.engBody.gain.setTargetAtTime(v.body[2] + (v.body[3] - v.body[2]) * load, t, 0.05);
     this.engine.gain.setTargetAtTime(engineGain(v, load, car.rpm / car.spec.redline), t, 0.03);
@@ -313,13 +319,18 @@ export class SoundGraph {
     pv.x = vel.x; pv.y = vel.y; pv.z = vel.z; pp.x = pos.x; pp.y = pos.y; pp.z = pos.z;
   }
 
-  // The player for a loop voice, or null while its loops are still being made (one more each call).
+  // The player for a loop voice, or null while its loops are still being made: each call goes on making them, step by
+  // step (engineLoops.ts loopSteps), starting no step after LOOP_MS.
   private player(voice: LoopVoice) {
     const p = this.players.get(voice);
     if (p) return p;
-    if (this.making?.voice !== voice) this.making = { voice, loops: [] };
-    const loops = this.making.loops;
-    loops.push(makeLoop(voice, this.ctx.sampleRate, loops.length));
+    if (this.making?.voice !== voice) this.making = { voice, loops: [], steps: null };
+    const m = this.making, loops = m.loops, start = performance.now();
+    while (loops.length < loopCount(voice) && performance.now() - start < LOOP_MS) {
+      m.steps ??= makeLoopSteps(voice, this.ctx.sampleRate, loops.length);
+      const r = m.steps.next();
+      if (r.done) { loops.push(r.value); m.steps = null; }
+    }
     if (loops.length < loopCount(voice)) return null;
     this.making = null;
     const player = new LoopPlayer(this.ctx, voice, loops, this.shift, this.bus, this.noise, this.mod, this.limPitch);
@@ -375,11 +386,14 @@ function softClipCurve() {
   return c;
 }
 
-// A loop voice: its loops crossfaded by rpm (equal power: neighbouring loops are not in phase) and by load (engineLoad, in
-// amplitude: a point's two loops share their firing times and play at the same rate, so they stay in phase), plus
-// overrun pops and gear whine. Built once, the first time the voice is heard; silent while another car is driven.
+// A loop voice: its loops crossfaded by rpm (equal power: neighbouring loops are not in phase; in amplitude for loops
+// made with common phases, LoopShape.phases) and by load (engineLoad, in amplitude: a point's two loops share their
+// firing times and play at the same rate, so they stay in phase), plus overrun pops and gear whine. Built once, the
+// first time the voice is heard; silent while another car is driven.
 class LoopPlayer {
   private readonly rpms: number[];
+  readonly inPhase: boolean;   // loops made with common phases (LoopShape.phases)
+  private first = true;
   private readonly src: AudioBufferSourceNode[] = [];
   private readonly mix: GainNode[] = [];
   private readonly out: GainNode;
@@ -394,6 +408,7 @@ class LoopPlayer {
     mod.connect(gain(v.rough, rough.gain));
     this.out = gain(0, rough);
     this.rpms = loops.filter((_, k) => !(k & 1)).map((l) => l.rpm);
+    this.inPhase = !!v.shape?.phases;
     for (const loop of loops) {
       const buf = ctx.createBuffer(1, loop.data.length, ctx.sampleRate); buf.copyToChannel(loop.data, 0);
       const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true;
@@ -418,18 +433,23 @@ class LoopPlayer {
   update(car: AudioCar | null, load: number, live: boolean, dt: number, t: number) {
     if (!car) { this.out.gain.setTargetAtTime(0, t, 0.02); this.whine.gain.setTargetAtTime(0, t, 0.02); return; }
     const v = this.v, rpms = this.rpms, thr = clamp(car.throttle, 0, 1), abs = Math.abs(car.speedF);
-    const rpm = Math.max(car.rpm, car.spec.idle * 0.9);
-    let i = 0; while (i < rpms.length - 2 && rpm > rpms[i + 1]) i++;
-    const x = clamp(Math.log(rpm / rpms[i]) / Math.log(rpms[i + 1] / rpms[i]), 0, 1);
+    const rpm = Math.max(car.rpm, car.spec.idle * 0.9), note = rpm * (car.spec.sound.pitch ?? 1);   // the loops' rpm
+    let i = 0; while (i < rpms.length - 2 && note > rpms[i + 1]) i++;
+    const x = clamp(Math.log(note / rpms[i]) / Math.log(rpms[i + 1] / rpms[i]), 0, 1);
+    // In-phase loops start at their rates and levels at once: no glide or dip as they take over from the oscillators,
+    // and every rate is in proportion to 1 / the loop's rpm from the start, as update keeps them, so the loops play the
+    // same engine cycles in step (rates easing from 1 would each run ahead of the others by its own amount).
+    const now = this.first && this.inPhase; this.first = false;
+    const set = (a: AudioParam, value: number, tc: number) => { if (now) a.setValueAtTime(value, t); else a.setTargetAtTime(value, t, tc); };
     for (let p = 0; p < rpms.length; p++) {
-      const w = p === i ? Math.cos(x * Math.PI / 2) : p === i + 1 ? Math.sin(x * Math.PI / 2) : 0;
-      const rate = rpm / rpms[p];
-      this.src[2 * p].playbackRate.setTargetAtTime(rate, t, 0.012);
-      this.src[2 * p + 1].playbackRate.setTargetAtTime(rate, t, 0.012);
-      this.mix[2 * p].gain.setTargetAtTime(w * load, t, 0.03);
-      this.mix[2 * p + 1].gain.setTargetAtTime(w * (1 - load), t, 0.03);
+      const w = p === i ? (this.inPhase ? 1 - x : Math.cos(x * Math.PI / 2)) : p === i + 1 ? (this.inPhase ? x : Math.sin(x * Math.PI / 2)) : 0;
+      const rate = note / rpms[p];
+      set(this.src[2 * p].playbackRate, rate, 0.012);
+      set(this.src[2 * p + 1].playbackRate, rate, 0.012);
+      set(this.mix[2 * p].gain, w * load, 0.03);
+      set(this.mix[2 * p + 1].gain, w * (1 - load), 0.03);
     }
-    this.out.gain.setTargetAtTime(v.level, t, 0.03);
+    set(this.out.gain, v.level, 0.03);
 
     // overrun pops: from 3,500 rpm up, in a burst for the first second or so after a lift, then now and then
     if (thr > 0.2) this.onAt = t;

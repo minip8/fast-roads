@@ -318,15 +318,21 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   a load (`engineLoad`: the throttle, never under an idle share near idle rpm, so an idle is not the overrun), with
   the gain `engineGain` (`coast` of the level on the overrun: quieter, never silent) and, for the oscillators, the
   cutoff `engineCutoff`; the tests compute the overrun and idle levels from these three (A-weighted: off the throttle
-  4-10 dB under full at the same rpm, idle within 20 dB of full high in the rev range). A voice with
-  `loops` (only the GT3's) plays synthesised loop buffers instead of the oscillators: `engineLoops.ts` makes them
-  in plain JS (exhaust pulses per cylinder in the firing order, a waveguide pipe per bank, saturation; whole engine
-  cycles, so they loop seamlessly), one per `update()` the first time the voice is used (the oscillators play
-  meanwhile), and `LoopPlayer` crossfades them by rpm and throttle and adds overrun pops and gear whine.
-  `test/engineLoops.test.ts` checks the loops (seams, level, cross-plane spectrum, weight under the firing note and
-  little buzz, brighter on load); `test/engineVoice.test.ts` checks the oscillator voices the same way, computing
-  their spectrum from the wave (`cycleHarmonics`: one engine cycle, so `orders` can add crank orders under the
-  firing note) and the graph's biquads. Tyre noise is `tyreNoise` (squeal from `SQUEAL_SLIP`, faint scrub below)
+  4-10 dB under full at the same rpm, idle within 20 dB of full high in the rev range). `EngineVoice.pitch` plays
+  the note at a multiple of the engine's rpm (the F1's 1.44: it is voiced, by choice, as a 2006-2013 V8 F1 at up to
+  18,000 rpm, while its engine physics stay the 2026 car's). A voice with `loops` (the GT3's and the F1's) plays
+  synthesised loop buffers instead of the oscillators: `engineLoops.ts` makes them in plain JS (exhaust pulses per
+  cylinder in the firing order, a waveguide pipe per bank, saturation; whole engine cycles, so they loop
+  seamlessly; the synthesis numbers `SHAPE` are the GT3's, a voice overrides them with `LoopVoice.shape`: the F1's
+  are made at twice the sample rate (`oversample`) against aliases and with common phases (`phases`), so its
+  crossfades add in phase instead of notching lines out), a few ms of `loopSteps` per `update()` (`LOOP_MS`) the
+  first time the voice is used (the oscillators play meanwhile: the F1's about 1.5 s), and `LoopPlayer` crossfades
+  them by rpm and throttle (in amplitude for in-phase loops, which also start at once and keep their rates in
+  proportion so they stay in step) and adds overrun pops and gear whine. `test/engineLoops.test.ts` checks the loops
+  (seams, level; the GT3's unchanged (a hash), cross-plane spectrum, weight under the firing note and little buzz;
+  the F1's even firing, scream, aliasing and phases; brighter on load); `test/engineVoice.test.ts` checks the
+  oscillator voices the same way, computing their spectrum from the wave (`cycleHarmonics`: one engine cycle, so
+  `orders` can add crank orders under the firing note) and the graph's biquads, and the F1's against its loops. Tyre noise is `tyreNoise` (squeal from `SQUEAL_SLIP`, faint scrub below)
   on `VehicleWheel.slip`, which both engines report as 1 at the tyre's grip peak whichever way it slips (`peakSlip`
   in `lcCar.ts` rescales the engine's lateral-peak combinedSlip; `car.ts` divides by `pacejkaPeak`);
   `test/tyreNoise.test.ts` holds when it plays. Rain and wet tyres: `weatherAudio.ts` (see `weather.ts` above). Measure a sound change rather than guessing: render it offline

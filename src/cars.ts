@@ -126,13 +126,33 @@ export type CarId = 'drift' | 'lcgt3' | 'lcf1';
 // Whether the Countersteer assist setting does anything on this car.
 export const hasAssist = (spec: AnyCarSpec) => spec.physics === 'rapier' && spec.counterSteer[0] !== 0;
 
-// V6 turbo at 12,500 rpm: smooth, even orders, high and nasal, with some weight under it (the 1.5 order, a little
-// of the crank orders, a low shelf) and the nasal band lower and softer than a screamer's.
+// The F1 2026 is voiced, by choice, as a V8-era F1 (the 2.4 l flat-plane V8s of 2006-2013, screaming to 18,000 rpm);
+// its engine physics stay the 2026 car's. The note plays at 1.44 times the engine's rpm (`pitch`), so its 12,500 rpm
+// limit sounds as 18,000 (a 1,200 Hz firing note) and its 4,000 rpm idle as a V8's fast idle. Synthesised loops
+// (engineLoops.ts): each bank fires evenly (every 180 degrees) into short pipes whose exits sit close together, so
+// the 4th crank order (the firing note) leads, the 2nd (one bank's) and its multiples stand under and over it, and
+// there are no half orders; hard, short pulses, little noise or cylinder-to-cylinder difference, a bright stack up to
+// several kHz on load (made at twice the sample rate: the saturation's lines past the Nyquist frequency would fold
+// onto other orders), thinner and still clearly pitched on the overrun with barely a crackle, a faint straight-cut
+// gear whine. Every loop shares its phases (`phases`), so the crossfades between its nine rpm points add in phase.
+// The oscillators (the even orders only, no detune) are its voice while the loops are made: the same note, the loops'
+// mean spectrum from 9,000 rpm, a level within 1 dB of theirs.
 const F1_VOICE: EngineVoice = {
-  firingDiv: 20,
-  harmonics: [0.35, 1, 0.22, 0.5, 0.1, 0.28, 0.05, 0.15, 0.03, 0.08, 0.02, 0.05, 0.01, 0.03],
-  orders: [[0.5, 0.08], [1, 0.16], [2, 0.08], [2.5, 0.05]],
-  detune: 6, level: 0.17, coast: 0.5, bright: [2.5, 5.5], body: [700, 1, 1, 3], weight: [220, 5], rough: 0.06, squealHz: 950,
+  firingDiv: 15, pitch: 1.44,
+  harmonics: [0.28, 1, 0.26, 0.47, 0.44, 0.21, 0.4, 0.12, 0.2, 0.1, 0.15, 0.09, 0.1, 0.07, 0.06, 0.06],
+  orders: [],
+  detune: 0, level: 0.2, coast: 0.5, bright: [2.7, 7.7], body: [4700, 0.8, -5.5, 0], weight: [800, -2.5], rough: 0.03, squealHz: 950,
+  loops: {
+    firing: [0, 1, 0, 1, 0, 1, 0, 1],         // flat plane: the banks alternate
+    rpms: [5200, 6400, 7800, 9300, 10800, 12400, 14100, 16000, 18000],
+    pipes: [0.16, 0.17], exitGap: 0.04, body: [2600, 1.2, 0, 3],
+    level: 2.3, rough: 0.03, crackle: 0.1, whine: [40, 0.01],
+    shape: {
+      pulse: [0.35, 1], rise: [0.12e-3, 0.05e-3], decay: [0.2, 0.28], jitter: [0.12, 0.03], noise: [0.06, 0.05],
+      bright: [2500, 9000], drive: [0.4, 1.3], reflect: [0.35, 0.4], bankGain: 0.85, radiateHz: 1100, spread: [0.06, 0.8],
+      oversample: 2, phases: 0.28,
+    },
+  },
 };
 // 6.2 l cross-plane V8 (the AMG M159) at 7,900 rpm, side exits: synthesised loops (engineLoops.ts), the deepest of
 // the voices. The oscillator numbers are its voice for the moment its loops take to make, and set the level.
