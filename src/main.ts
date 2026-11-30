@@ -134,7 +134,7 @@ export async function main() {
   const hud = new Hud(track, stage.bounds, timing);
   const cam = new CameraRig(stage);
   const cockpitDisplay = new CockpitDisplay();
-  const ghost = new GhostCar(scene);
+  const ghost = new GhostCar(scene, renderer);   // (made ready while hidden: its programs compiled ahead)
   const mirror = new RearMirror($('mirror'));
   const weather = new Weather(stage, audio), devWeather = weatherFromUrl(params);   // ?rain=0.7&wet=0.5 (visuals)
   hud.setKeys(bindings);

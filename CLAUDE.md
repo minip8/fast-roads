@@ -359,7 +359,11 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   `public/ghosts/`, not precached by the service worker); `ghostCar.ts`: `GhostCar`, which draws the lap `main.ts`
   hands it (`timing.ghost`, or with the Ghost car setting on Autopilot the fetched one) as a translucent copy of the
   current car's body (cloned materials, never the shared model ones; rebuilt on car switch, re-ghosted when a model
-  is swapped in) and fades it near the camera (`fade(camera)`, also called for the mirror's camera)
+  is swapped in) and fades it near the camera (`fade(camera)`, also called for the mirror's camera). While the
+  setting is on it is made ready hidden, a lap to replay or not, one step a frame (the body; a model swapped in; with
+  the renderer handed to it, its programs compiled by `compileAsync`; then one frame drawing it unseen, every part at
+  opacity 0 and not culled, for the geometry uploads and each program's first use, where a driver without parallel
+  compiling links it): `ready`. So the frame it first appears on builds and compiles nothing (`test/ghostCar.test.ts`)
 - `stage.ts`: renderer, scene, lights, sky, shadow-following sun, static track visuals (`buildStage`)
 - `camera.ts`: `CameraRig` (camera modes; `lookBack`, set each frame from `Input.lookingBack()` (the held
   `lookBack` action or `PAD_LOOK_BACK`), turns every mode round at once: cockpit modes look back from above the body
