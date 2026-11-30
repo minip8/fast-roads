@@ -207,6 +207,17 @@ export class Session {
     for (const o of this.others) this.placeExtra(o);
   }
 
+  // The time trial's start with a lead-in (leadIn.ts): as restart(), but the car is put further back, at `s` rolling at
+  // `speed` m/s, as a fresh car (Vehicle.placeAt's `fresh`), for the autopilot to drive to the start spot.
+  restartAt(s: number, speed: number) {
+    this.car.placeAt(s, 0, speed, 0, true);
+    this.stuck = 0;
+    this.resets++;
+    this.onReset();
+    this.timing.reset();
+    for (const o of this.others) this.placeExtra(o);
+  }
+
   // The car put at (s, lat), stopped or rolling at speed m/s (a grid slot, a recovery, the pit box), `heading` rad off
   // the track's direction (the pit lane's own, raceGeometry.ts lanePlacement): counted as a reset
   // (resets, onReset) like a restart. The lap under way is dropped unless keepLap (a recovery: the lap goes on).
@@ -251,7 +262,7 @@ export class Session {
   // The flying speed is for dry, fresh tyres: with less grip (Vehicle.gripPlan) it is scaled by how much slower the
   // autopilot's plan is there, so a wet run-up does not start at the dry speed into its last corners. (The plan is
   // the car's before it is placed, which is the one after: a placement keeps the tyres while they wear.)
-  private flyingSpeed(car: Vehicle, s: number, v = (this.def.flying?.[car.spec.id] ?? 0) / 3.6) {
+  flyingSpeed(car: Vehicle, s: number, v = (this.def.flying?.[car.spec.id] ?? 0) / 3.6) {
     if (v === 0 || !car.gripPlan()) return v;
     // the most the plan slows the car over the next 400 m: the start spots are on straights, where both plans are flat out
     const tr = this.track, wet = speedPlan(car, tr), dry = dryPlan(car.spec, tr), i = pointAt(tr, s).i, n = Math.ceil(400 / (tr.L / tr.N));

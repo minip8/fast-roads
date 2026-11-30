@@ -125,6 +125,7 @@ export class LcCar implements Vehicle {
   private ticks = 0;                        // engine steps owed, in 1/(game tick rate) units of a second
   private groundFor?: number;               // the forceSurface the engine's ground was built for
   private spawnS?: number;                  // where the first placement put the car: placing it there again is a spawn
+  private placed = false;                   // placed at all yet (the first placement is a spawn wherever it is)
   private progressI = -1;                   // locateProgress's search hint
   private readonly progress: TrackPos = { i: -1, s: 0, lat: 0 };
   private readonly inp: VehicleInputs = { throttle: 0, brake: 0, steer: 0 };
@@ -307,19 +308,22 @@ export class LcCar implements Vehicle {
   // brakes. Either way the tyres are as on a lap (warmTyres), not out of the blankets. At rest that settle is new
   // every time, so it is the engine's rolling one at 1 mm/s: a third of the cost, because it skips the 1.2 s on the
   // brakes that winds the tyres up against a slope, and our ground is flat.
-  placeAt(s: number, lat = 0, speed = 0, heading = 0) {
+  // `fresh` makes any placement a spawn (the time trial's lead-in, before the start spot), without making it the
+  // first-placement spot.
+  placeAt(s: number, lat = 0, speed = 0, heading = 0, fresh = false) {
     const tr = this.track, p = pointAt(tr, s, lat);
-    let spawn = this.spawnS === undefined;
+    let spawn = !this.placed;
     // While wear is on the tyres are part of the race: a placement (a restart, a stuck car put back) keeps them as they
     // are, wear and heat, into the rebuilt engine too. Only a new car's first placement fits them fresh.
-    const keep = !spawn && this.conditions.wearScale > 0;
-    if (spawn) this.spawnS = s;
-    else if (s === this.spawnS && lat === 0) {
+    const keep = this.placed && this.conditions.wearScale > 0;
+    if (this.spawnS === undefined && !fresh) this.spawnS = s;
+    if (this.placed && (fresh || (s === this.spawnS && lat === 0))) {
       const old = this.vehicle;
       this.build();
       if (keep) old.wheels.forEach((w, k) => copyTyre(w, this.vehicle.wheels[k]));
       spawn = true;
     }
+    this.placed = true;
     if (this.groundFor !== this.forceSurface) { this.vehicle.setGround(trackGround(tr, this.forceSurface)); this.groundFor = this.forceSurface; }
     if (!keep) this.warmTyres();
     this.vehicle.reset(p.x, p.z, Math.atan2(tr.TX[p.i], tr.TZ[p.i]) + heading, speed > 0 ? speed : spawn ? 0 : 1e-3, true);
@@ -332,6 +336,14 @@ export class LcCar implements Vehicle {
     locate(tr, this.pos.x, this.pos.z, -1, this.proj);
     this.refresh();
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
+  }
+
+  // Vehicle.freshStart: the tyres and brakes a placement at the start spot gives (warmTyres; kept while wear is on), the
+  // body left moving as it is.
+  freshStart() {
+    if (this.wearing) return;
+    this.warmTyres();
+    this.refresh();
   }
 
   // A car-to-car contact: the engine's body state is public, so it is written straight in (its next step starts from

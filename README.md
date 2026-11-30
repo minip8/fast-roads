@@ -48,7 +48,7 @@ The game opens on a menu with **Drive** at the top right and four tabs:
 - **Online**: create or join a multiplayer room (**Multiplayer**, below). In a room this tab becomes **Room** and the
   Time trial tab goes away: the room decides the circuit.
 - **Settings**, in five sections:
-  - *Driving*: gears (automatic / manual), traction control, countersteer assist (drift car), ghost car (your best lap / the autopilot's / hidden).
+  - *Driving*: gears (automatic / manual), traction control, countersteer assist (drift car), ghost car (your best lap / the autopilot's / hidden), start lights (on / off: the lead-in before each lap, below).
   - *Camera*: camera, field of view (−15° to +20° on every camera), widen the view with speed, camera shake on kerbs
     and off track, driver camera hands.
   - *HUD*: speed units (km/h / mph), timing panel (full / compact / hidden), live delta, track map (hidden / small /
@@ -174,6 +174,17 @@ so does the game when the car ends up on its roof. The start speed is fixed per 
 F1 2026 at Albert Park, accelerating out of turn 12; 216 km/h before Vale at Silverstone), so every attempt begins
 the same way. Track limits count in the run-up too: put all four wheels off the road there (cutting the last
 chicane, say) and the lap that follows is deleted, as is the one you were on if you were finishing a lap.
+
+**Start lights.** So that you are not dropped in at 200 km/h, every start and restart in the time trial begins
+with a lead-in: the car is put about 5 s further back (4–7 s, on a straight bit of track: a car dropped in
+mid-corner runs wide) and the autopilot drives it while five lights at the top of the screen come on one after
+another. When it reaches the start spot they all go out and the car is yours, at about the place and speed it would
+have started at without them (within a few km/h). Your steering and pedals do nothing until then, but are read: hold
+the throttle and it is down at lights out. The camera, look behind, the menu (which pauses the lead-in) and R (which
+begins it again) all work during it. Nothing the autopilot does counts: the timing starts afresh at lights out, and
+the tyres and brakes are given the heat a start at the start spot gives them, so a lap from the lights is the same
+lap as one from a start without them. The **Start lights** setting (Settings, Driving) turns the lead-in off, for
+the start exactly as described above; there is none in a multiplayer room or with `?autopilot`.
 
 ## Race conditions (tyre wear, compounds, a wet track)
 
@@ -429,7 +440,7 @@ The default keys (all but Esc can be changed in the menu's Controls tab):
 | W / ↑ | Throttle |
 | S / ↓ | Brake (automatic gears: hold when stopped to reverse, up to ~40 km/h; W then brakes, and selects first once stopped) |
 | A D / ← → | Steer |
-| R / Enter | Restart the lap: back before the last corners at flying-lap speed (in a multiplayer race: a recovery, held 5 s) |
+| R / Enter | Restart the lap: back before the last corners at flying-lap speed, after the start lights' lead-in (in a multiplayer race: a recovery, held 5 s) |
 | L | Race weekends: pit request, "box this lap" (also the d-pad down) |
 | N | Race weekends: the tyres the next pit stop fits (also the d-pad up) |
 | V | Mouse steering on/off (also in the menu) |

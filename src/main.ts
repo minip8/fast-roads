@@ -13,6 +13,7 @@ import { autoGhostFile, loadAutoGhost, type GhostLap } from './ghost';
 import { GhostCar } from './ghostCar';
 import { Hud } from './hud';
 import { Input, MOUSE_DEADZONE, MOUSE_RANGE, PAD_DEADZONE } from './input';
+import { LeadIn } from './leadIn';
 import { bindKey, copyBindings, DEFAULT_BINDINGS, keyLabel, keysFor, loadBindings, MENU_KEY, saveBindings, type Action } from './keys';
 import { Menu, type MenuHost, type NetStatus } from './menu';
 import { RearMirror } from './mirror';
@@ -23,6 +24,7 @@ import { clearSeat, defaultServer, inviteUrl, loadNetPrefs, loadSeat, parseInvit
 import { DEFAULT_SETTINGS, loadSettings, nextOption, saveSettings, SETTING_KEYS, type SettingKey, type Settings } from './settings';
 import { Session } from './sim';
 import { buildStage } from './stage';
+import { StartLights } from './startLights';
 import { timeFromUrl } from './timeOfDay';
 import { StartupError } from './startup';
 import { clearStore, lapTrace, loadStore, type DeltaLap, type Timing } from './timing';
@@ -135,6 +137,8 @@ export async function main() {
   const mirror = new RearMirror($('mirror'));
   const weather = new Weather(stage, audio), devWeather = weatherFromUrl(params);   // ?rain=0.7&wet=0.5 (visuals)
   hud.setKeys(bindings);
+  // The time trial's lead-in (leadIn.ts): the autopilot drives the last seconds to the start spot under the start lights
+  const leadIn = new LeadIn(session), startLights = new StartLights($('hud'));
 
   // Game state
   // The autopilot is a development/testing tool: only ?autopilot in the URL (or the __game test hook) turns it on.
@@ -182,10 +186,17 @@ export async function main() {
     return rl && !pit ? rl.input() : autopilot(session.car, track, 0, pit);
   };
 
+  // A time trial start: with the lead-in (the Start lights setting) unless the autopilot drives, when nobody takes over;
+  // else at the start spot (Session.restart), driving at once.
+  const leadInWanted = () => settings.leadIn === 'on' && !autoOn && !netRt;
+  const startLap = () => {
+    if (leadInWanted()) { leadIn.begin(); hud.showMsg('Get ready<small>You drive when the lights go out</small>', 2); }
+    else { leadIn.cancel(); session.restart(); hud.showMsg('Flying lap<small>Starts at the line</small>', 1.5); }
+  };
   // (in a room the weekend decides: a flying start on fresh tyres, or a recovery in a race)
   const restart = () => {
     if (netRt) { netRt.mp.requestRestart(); return; }
-    session.restart(); hud.showMsg('Flying lap<small>Starts at the line</small>', 1.5);
+    startLap();
   };
 
   // ---------------- Multiplayer ----------------
@@ -212,6 +223,7 @@ export async function main() {
   };
   const startNet = (mod: NetModule, net: NetClient, server: string) => {
     clearInterval(bootKeep);
+    leadIn.cancel();   // (the weekend places the car)
     const mp = new mod.Multiplayer(net, session, def), race = new mod.RaceHud($('hud'));
     race.tyreKey = keysFor(bindings, 'tyre').map(keyLabel)[0] ?? ''; race.pitKey = keysFor(bindings, 'pit').map(keyLabel)[0] ?? '';
     hud.setPitLane(track, mp.weekend.lane);
@@ -339,6 +351,7 @@ export async function main() {
       hud.clearLaps(); acc = 0;
       if (rlOn) void loadRl();
       if (settings.ghost === 'auto') loadAutoLap();
+      if (leadInWanted()) leadIn.begin(); else leadIn.cancel();   // (setCar has put it at the start spot)
       const { name, hint } = CARS[id];
       if (hint) hud.showMsg(`${name}<small>${hint}</small>`, 3);
     },
@@ -346,6 +359,7 @@ export async function main() {
     tc: (v) => { session.car.tc = v === 'on'; },
     assist: (v) => { session.car.assist = v === 'on'; },
     ghost: (v) => { ghost.enabled = v !== 'off'; if (v === 'auto') loadAutoLap(); },
+    leadIn: (v) => { if (v === 'off' && leadIn.active) { leadIn.cancel(); session.restart(); } },   // (on: from the next start)
     steering: (v) => { input.setMouse(v === 'mouse'); applySetting.mouseBar(settings.mouseBar); },
     mouseSens: (v) => { input.mouse.range = MOUSE_RANGE[v]; },
     mouseDeadzone: (v) => { input.mouse.deadzone = MOUSE_DEADZONE[v]; },
@@ -417,6 +431,7 @@ export async function main() {
     },
     onOpen: () => { paused = true; bestCache.clear(); },
     onClose: () => {
+      if (!started && leadInWanted() && !leadIn.active) startLap();   // the first Drive
       started = true; paused = false; hud.hidden = false; audio.start();
       input.pressed.clear();                       // the key that closed the menu shouldn't also act in-game
       input.mouse.lmb = input.mouse.rmb = false;   // the click that closed the menu isn't throttle
@@ -435,8 +450,10 @@ export async function main() {
     const n = Math.round(seconds / DT), log: ProbeSample[] = [];
     for (let k = 0; k < n; k++) {
       const c = session.car;
-      const inp = typeof driver === 'function' ? driver(c, session.simTime) : driver === 'rl' && rl ? rl.input() : driver ? autopilot(c, track) : input.poll(DT);
-      session.tick(inp, driver === true || driver === 'rl');
+      // (a lead-in under way drives itself, whatever the driver, and hands over at the start spot)
+      const inp = leadIn.input(typeof driver === 'function' ? driver(c, session.simTime) : driver === 'rl' && rl ? rl.input() : driver ? autopilot(c, track) : input.poll(DT));
+      session.tick(inp, driver === true || driver === 'rl' || leadIn.active);
+      leadIn.afterTick();
       if (probe && k % Math.round(probe / DT) === 0) {
         log.push({ t: +session.simTime.toFixed(2), s: Math.round(c.proj.s), kmh: Math.round(c.speedF * 3.6), g: c.gear, lat: +c.proj.lat.toFixed(1), y: +c.pos.y.toFixed(3), up: +c.up.y.toFixed(3) });
       }
@@ -447,6 +464,7 @@ export async function main() {
     simulate, setSetting,
     setAutopilot: async (on) => {
       autoOn = on !== false; rlOn = on === 'rl'; rl?.reset();
+      if (autoOn) leadIn.cancel();   // (nobody takes over)
       if (rlOn) await loadRl(); else { rl = null; rlFile = ''; rlLoads++; }
       return !!rl;
     },
@@ -519,9 +537,10 @@ export async function main() {
       acc += fdt;
       let steps = 0;
       while (acc >= DT && steps < MAX_STEPS_PER_FRAME) {
-        const inp = !live ? PARKED : autoOn ? autoInput() : input.poll(DT);
+        // (the player's input is polled during a lead-in too, so the pedals held then are down at the handover)
+        const inp = !live ? PARKED : autoOn ? autoInput() : leadIn.input(input.poll(DT));
         if (netRt) netRt.mp.tick(inp, autoOn && live, nowS - (acc - DT), !live);   // (the local time this tick's state is for)
-        else session.tick(inp, autoOn);
+        else { session.tick(inp, autoOn || leadIn.active); leadIn.afterTick(); }
         acc -= DT; steps++;
       }
       if (steps === MAX_STEPS_PER_FRAME) acc = 0;
@@ -547,7 +566,8 @@ export async function main() {
     audio.update(car, fdt, started && !paused);
 
     hud.handleEvents(timing);
-    hud.update({ car, timing, simTime: session.simTime, alpha, dt: fdt, autoOn, paused, mouseSteer: input.mouse.enabled ? input.mouse.steer : null, ghost: ghost.shown ? ghost.mapPos : null,
+    startLights.update(leadIn, session.simTime);
+    hud.update({ car, timing, simTime: session.simTime, alpha, dt: fdt, autoOn: autoOn || leadIn.active, paused, mouseSteer: input.mouse.enabled ? input.mouse.steer : null, ghost: ghost.shown ? ghost.mapPos : null,
       others: netRt?.view.dots, netGhost: netRt?.mp.noCollide, lapState: netRt?.mp.weekend.lapState, pitRequest: !!netRt?.mp.weekend.pitRequest });
     if (netRt && !hud.hidden) { netRt.board.update(netRt.mp, netRt.view.status, fdt, !live); netRt.race.update(netRt.mp, nowS, fdt); }
 

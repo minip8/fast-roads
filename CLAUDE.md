@@ -145,7 +145,9 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   replaced when you switch cars), `simTime`, `session`, `timing`, `track`, `input`, `setSetting(key, value)` and
   `setAutopilot` (`'rl'`: a trained policy, resolving once loaded; `policy` is its file and metadata; `simulate`
   takes `'rl'` too), `stage` (renderer, scene, camera; the `GameHook` type in `main.ts`) and `multiplayer` (the
-  room's `Multiplayer`, or null). Use it for checks that need the page (menu, HUD, settings), e.g.
+  room's `Multiplayer`, or null). `simulate`'s ticks go through a lead-in under way (it drives itself whatever the
+  driver, and hands over at the start spot); there is none with `?autopilot` or after `setAutopilot(true)`, and the
+  first one begins at the first Drive. Use it for checks that need the page (menu, HUD, settings), e.g.
   from headless Chromium; `input.bindings` holds the current keys. Judge menu and HUD changes by screenshots, at a
   desktop and a phone width.
 - `test/weather.test.ts`: weather without a GPU: `weatherLook`, the URL flags, the fog colour's tone mapping, the
@@ -192,7 +194,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
 - `lc/`: cars on LibreCorsa's physics engine (see **LibreCorsa engine** below)
 - `sim.ts`: `stepPhysics` (one physics tick; replaces non-finite input, which would abort Rapier) and `Session`
   (world, walls, car at the start spot, timing; `tick`, `restart`, `setCar`), shared by the game and tests.
-  `restart` is the only reset (R / Enter, the menu, a stuck autopilot, a car on its roof): the car goes to
+  `restart` is the only reset (a stuck autopilot, a car on its roof; R / Enter and the menu with the Start lights
+  setting off, and in a room; with it on the time trial's starts are `leadIn.ts`'s, below): the car goes to
   `TrackDef.startBack` metres before the line (on the straight before the last corner or corners, so a restart
   costs the run-up, 8–20 s), rolling at its `TrackDef.flying` speed (`Vehicle.placeAt(s, lat,
   speed, heading)`; heading, an angle off the racing direction, is for the RL environment's random starts), and the
@@ -325,6 +328,19 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   `test/tyreNoise.test.ts` holds when it plays. Rain and wet tyres: `weatherAudio.ts` (see `weather.ts` above). Measure a sound change rather than guessing: render it offline
   (an `OfflineAudioContext` in headless Chromium plays the real graph) and compare spectra and levels.
 - `timing.ts`, `input.ts`, `dust.ts`, `autopilot.ts`
+- `leadIn.ts`: the time trial's lead-in (the Start lights setting; main.ts `startLap`: not in a room or with the
+  autopilot on). `LeadIn.begin` puts the car 4–7 s before the start spot (`leadSpot`: walking back along
+  `leadSpeeds`, the car's speed plan capped by what a per-car acceleration table, scaled to arrive at
+  `Session.flyingSpeed`, reaches out of each corner; the sample nearest 5 s that is straight for 15 m either side)
+  with `Session.restartAt` (a reset, timing reset, extras placed), as a fresh car (`placeAt`'s `fresh`: on LibreCorsa
+  a new engine wherever it is, without making it the first-placement spot, so every lead-in starts identically).
+  `input` is the autopilot's, its throttle capped by `leadSpeeds` (so a car stronger than the table reaches the start
+  spot at its flying speed), else the player's; `afterTick` lights the lamps by the estimated time along the
+  stretch and at the start spot hands over: `Vehicle.freshStart` (the tyres and brakes a start spot placement gives)
+  and `Timing.reset`. Any other placement (`Session.resets`) ends it. `startLights.ts` draws the lamps
+  (`#leadLights`, the race's `#raceLights` look). Tests: `test/leadIn.test.ts` (the state machine) and
+  `test/leadIn-<car>.test.ts` (every circuit: reaches the start spot with no reset, clear of the walls and inside
+  track limits, 4–7 s, within 5 km/h of `TrackDef.flying`, read at run time; `test/leadInRun.ts`).
 - `ghost.ts`: ghost laps without rendering (`GhostRecorder`, which `Timing` runs; the packed format; `ghostPose`
   interpolation; load/save; `loadAutoGhost`: the autopilot's lap for a car and circuit, a packed lap fetched from
   `public/ghosts/`, not precached by the service worker); `ghostCar.ts`: `GhostCar`, which draws the lap `main.ts`
@@ -533,7 +549,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
     never acts on a lap, so the pins are untouched), the F1's flaps (open by themselves in
     `straightWindows`: straights of 250 m+) and lap energy (`locateProgress`), and maps engine state to ours.
     A new car's first placement (wherever: the RL environment places fresh cars anywhere), and `placeAt` on that
-    first-placement spot again (the start spot, which is the only place the session puts it), builds a
+    first-placement spot again (the start spot, the only place the session puts it but the lead-in's), or one with
+    `fresh` (the time trial's lead-in, before the start spot: not made the first-placement spot), builds a
     fresh engine instance (full battery, fuel; cheap because the engine memoises that settle),
     rolling at the given speed through the engine's own rolling start; anywhere else (tests) it is a teleport that
     keeps battery and lap energy (20–40 ms: the engine settles the car by simulating). The start spot is before
