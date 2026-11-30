@@ -11,9 +11,10 @@ import type { EngineDriver } from './engineDriver';
 import { trackGround, trackWalls } from './ground';
 import { wearGripMultiplier } from './vendor/sim/ac-tyre';
 import { resetBrakeDiscState } from './vendor/sim/brake-physics';
-import { compoundData, type CarPhysicsConfig, type CompoundSlot, type TyresCompoundData } from './vendor/sim/f12026-car/F12026CarConfig';
+import { compoundData, type BaseCompoundSlot, type CarPhysicsConfig, type TyresCompoundData } from './vendor/sim/f12026-car/F12026CarConfig';
 import { createTyreRuntime, defaultColdPressurePsi, VehiclePhysics, type TyreRuntime, type VehicleInputs, type WheelState } from './vendor/sim/f12026-car/VehiclePhysics';
-import { tyreGaugePressureAtTemperature } from './vendor/sim/tyre-pressure';
+import { tyreGaugePressureOfGas } from './vendor/sim/tyre-pressure';
+import { straightModeWindows } from './vendor/sim/straight-mode-zones';
 import { SLICK_TRAITS, wetGripFactor, wetnessFromWater } from './vendor/sim/wet-tyres';
 
 // ============================================================================
@@ -39,28 +40,22 @@ export function peakSlip(e: WheelState, longMult: number) {
   return e.combinedSlip * Math.sqrt(1 + (longMult * longMult - 1) * Math.min(1, (sx / total) ** 2));
 }
 
-// 2026 Straight Mode windows (lap fractions): LibreCorsa's rule, every stretch of at least 250 m whose curvature
-// stays within 1/800 m (straight-mode-zones.ts), on our smoothed curvature.
-const windows = new WeakMap<Track, { start: number; end: number }[]>();
+// 2026 Straight Mode windows (lap fractions): LibreCorsa's own rule (straight-mode-zones.ts straightModeWindows: every
+// stretch of at least 250 m whose curvature stays within 1/800 m, joined across short gentle kinks), on our samples and
+// smoothed curvature.
+const windows = new WeakMap<Track, readonly { start: number; end: number }[]>();
 export function straightWindows(tr: Track): readonly { start: number; end: number }[] {
   let out = windows.get(tr);
-  if (out) return out;
-  out = [];
-  const straight = (i: number) => Math.abs(tr.KS[i % tr.N]) <= 1 / 800, first = tr.KS.findIndex((k) => Math.abs(k) > 1 / 800);
-  if (first < 0) out.push({ start: 0, end: 1 });
-  else for (let q = 1; q <= tr.N;) {
-    if (!straight(first + q)) { q++; continue; }
-    const from = q;
-    while (q <= tr.N && straight(first + q)) q++;
-    const a = tr.S[(first + from) % tr.N], b = tr.S[(first + q - 1) % tr.N];
-    if ((b >= a ? b - a : b - a + tr.L) >= 250) out.push({ start: a / tr.L, end: b / tr.L });
+  if (!out) {
+    const samples = Array.from({ length: tr.N }, (_, i) => ({ s: tr.S[i], curvature: tr.KS[i] }));
+    windows.set(tr, (out = straightModeWindows({ samples, totalLengthM: tr.L })));
   }
-  windows.set(tr, out);
   return out;
 }
 
 // The compounds a LibreCorsa car can fit: its data's slots that it has, soft first (the time trial's).
-const SLOTS: readonly CompoundSlot[] = ['soft', 'medium', 'hard', 'intermediate', 'wet'];
+// (A super soft slot, which some of their cars have, is not one of the game's compounds.)
+const SLOTS: readonly BaseCompoundSlot[] = ['soft', 'medium', 'hard', 'intermediate', 'wet'];
 const compoundLists = new WeakMap<CarPhysicsConfig, Compound[]>();
 function lcCompounds(cfg: CarPhysicsConfig): Compound[] {
   let out = compoundLists.get(cfg);
@@ -75,7 +70,7 @@ function lcCompounds(cfg: CarPhysicsConfig): Compound[] {
 }
 
 // The tyre state a restart carries into the rebuilt engine while wear is on (all that setTyreBlanketState sets).
-const TYRE_NUMS = ['surfaceTempC', 'coreTempC', 'wear', 'flatSpotSeverity', 'grainLevel', 'blisterLevel', 'dirtyLevel', 'coldPressurePsi', 'pressurePsi'] as const;
+const TYRE_NUMS = ['surfaceTempC', 'coreTempC', 'rimTempC', 'gasTempC', 'wear', 'flatSpotSeverity', 'grainLevel', 'blisterLevel', 'dirtyLevel', 'coldPressurePsi', 'pressurePsi'] as const;
 const TYRE_ARRAYS = ['bandTempsC', 'bandCarcassTempsC', 'bandCoreTempsC', 'circumferentialTempsC', 'circumferentialWear'] as const;
 function copyTyre(from: WheelState, to: WheelState) {
   for (const k of TYRE_NUMS) to[k] = from[k];
@@ -170,7 +165,7 @@ export class LcCar implements Vehicle {
     const sp = this.spec, tr = this.track;
     const v = new VehiclePhysics({
       ground: trackGround(tr, this.forceSurface), walls: this.barriers ? trackWalls(tr) : undefined,
-      config: structuredClone(sp.config), compound: sp.config.compoundSlots[this.compound.id as CompoundSlot], performanceMode: 'RAC',
+      config: structuredClone(sp.config), compound: sp.config.compoundSlots[this.compound.id as BaseCompoundSlot], performanceMode: 'RAC',
       airDensity: sp.rho, ambientC: 27,
       drsZones: [], straightZones: sp.straightMode ? straightWindows(tr) : [],
       // lap progress: the per-lap energy allowances reset when it wraps, and the straights are found by it
@@ -184,7 +179,7 @@ export class LcCar implements Vehicle {
     v.drsFitted = sp.straightMode;          // VehiclePhysics fits flaps by default; the GT3 has none
     v.drsFlaps = 'front-rear';
     v.drsGatedByDetection = false;          // 2026: every straight, no detection point (gated, the windows never open)
-    v.realism = { tyreWearScale: 0, thermalGripScale: 1, fuelUse: false, wetSeverity: 1 };
+    v.realism = { tyreWearScale: 0, thermalGripScale: 1, fuelUse: false, wetSeverity: 1, coldGarageStart: false };
     this.applyConditions(v);
     v.setFuelMass(sp.fuelKg);
     v.refreshStaticGeometry();              // spring preloads for that load
@@ -197,7 +192,7 @@ export class LcCar implements Vehicle {
   // Fresh tyres and brakes as the engine's own placement makes them (its setTyreBlanketState: no wear, graining,
   // blisters, dirt or flat spots, the cold pressures that reach the optimum with the carcass mid-window, discs at their
   // start temperature), but with the tyres' heat as on a lap (spec.warmTyres: every band's surface, bulk and core
-  // node) and their pressure at that heat by the engine's own gas law. The engine then places the car keeping that
+  // node, the rim and the inflation gas) and their pressure at the gas's heat by the engine's own gas law. The engine then places the car keeping that
   // state (reset's keepTyres), so its settle runs on these tyres; the state is the same on every placement, which
   // keeps the settle memo's reuse.
   // A compound other than the soft (whose heat spec.warmTyres is) gets that heat moved by the difference of their
@@ -211,10 +206,14 @@ export class LcCar implements Vehicle {
       w.circumferentialTempsC.fill(w.surfaceTempC);
       w.circumferentialWear.fill(0);
       w.wear = 0; w.flatSpotSeverity = 0; w.grainLevel = 0; w.blisterLevel = 0; w.dirtyLevel = 0;
+      w.gasTempC = h.gas + dc; w.rimTempC = h.rim + dc;
       if (discs) resetBrakeDiscState(w.brakeDisc, br.discStartTempC ?? 380, br.discMaterial ?? 'carbon-ceramic', br.padMuCurve);
       w.coldPressurePsi = defaultColdPressurePsi(d);
-      w.pressurePsi = tyreGaugePressureAtTemperature(w.coldPressurePsi, d.pressureData.coldRefC, Math.max(v.ambientC - 5, w.coreTempC));
+      const rt = this.runtimes[w.isFront ? 0 : 1];
+      w.pressurePsi = tyreGaugePressureOfGas(w.coldPressurePsi, d.pressureData.coldRefC, w.gasTempC, rt.rimGas.carcassVolumeStretchPerPsi);
     }
+    // the rest of what the engine's own fresh set resets (setTyreBlanketState)
+    v.plankWearMm.fill(0); v.coolantTempC = 90;
   }
 
   // The fitted compound's data and runtimes, and what is derived from them (peakSlip, warmTyres, the plan).
@@ -225,7 +224,7 @@ export class LcCar implements Vehicle {
     const mid = (r: TyreRuntime) => (r.data.thermalData.optimalTempC[0] + r.data.thermalData.optimalTempC[1]) / 2;
     const soft = rt(compoundData(cfg, cfg.compoundSlots.soft));
     this.compound = c;
-    this.runtimes = rt(compoundData(cfg, cfg.compoundSlots[id as CompoundSlot]));
+    this.runtimes = rt(compoundData(cfg, cfg.compoundSlots[id as BaseCompoundSlot]));
     this.tyreData = [this.runtimes[0].data, this.runtimes[1].data];
     this.longMult = [this.runtimes[0].brush?.longStiffnessMult ?? 1, this.runtimes[1].brush?.longStiffnessMult ?? 1];
     this.heatShift = [mid(this.runtimes[0]) - mid(soft[0]), mid(this.runtimes[1]) - mid(soft[1])];
@@ -238,7 +237,7 @@ export class LcCar implements Vehicle {
   fitTyres(id: CompoundId, heat: FitHeat = 'blanket') {
     this.useCompound(id);
     const v = this.vehicle, discs = v.wheels.map((w) => ({ ...w.brakeDisc }));
-    v.setCompound(this.spec.config.compoundSlots[id as CompoundSlot]);
+    v.setCompound(this.spec.config.compoundSlots[id as BaseCompoundSlot]);
     v.wheels.forEach((w, k) => Object.assign(w.brakeDisc, discs[k]));
     this.readWindows(v);
     if (heat === 'lap') this.warmTyres(false);

@@ -44,14 +44,15 @@ export const SLICK_TRAITS: WetTyreTraits = {
 };
 
 export const WET_TYRE_TRAITS: Record<TireCompound, WetTyreTraits> = {
+  supersoft: SLICK_TRAITS,
   soft: SLICK_TRAITS,
   medium: SLICK_TRAITS,
   hard: SLICK_TRAITS,
   // Intermediate: shallow grooves, high-silica compound for a damp or lightly wet track
   intermediate: {
-    dryGrip: 0.91,
-    wetGrip: 0.89,
-    clearMm: 1.3,
+    dryGrip: 0.9,
+    wetGrip: 0.78,
+    clearMm: 1.25,
     treadDepthMm: 2.5,
     tempShiftC: -30,
     dryWearScale: 3,
@@ -60,9 +61,9 @@ export const WET_TYRE_TRAITS: Record<TireCompound, WetTyreTraits> = {
   },
   // Full wet (extreme wet): deep grooves and soft silica tread that clear standing water
   wet: {
-    dryGrip: 0.84,
-    wetGrip: 0.93,
-    clearMm: 3.1,
+    dryGrip: 0.82,
+    wetGrip: 0.79,
+    clearMm: 2.65,
     treadDepthMm: 5.5,
     tempShiftC: -42,
     dryWearScale: 4,
@@ -73,12 +74,8 @@ export const WET_TYRE_TRAITS: Record<TireCompound, WetTyreTraits> = {
 
 /**
  * The F1 rain tyres' temperature and wear behaviour, from Cxjovich's 2026 Pirelli Tire Pack (OverTake, used with
- * permission, CC BY-NC-SA 4.0; see CREDITS.md):
- *  - `thermalCurve`: grip against tyre temperature (°C, absolute), the pack's `FR_Temp_Comp_6.lut` (intermediate,
- *    peak 75 °C, going off past 90) and `FR_Temp_Comp_7.lut` (full wet, peak 70 °C, a broad window);
- *  - `wetWearScale`: the full wet wears about 0.7x as fast as the intermediate. The pack's wear curves
- *    (`F/R_Wear_Comp_6/7.lut`, grip against distance) have the inter lose 3-12 % grip in 0.6-0.85x the wet's distance
- *    (fronts ~0.75, rears ~0.62); this model has one wear-to-grip curve for every compound, so only their ratio is kept.
+ * permission, CC BY-NC-SA 4.0; see CREDITS.md): `thermalCurve` (grip against tyre temperature, deg C), its peak and
+ * the full wet's wear rate against the intermediate's (`wetWearScale`).
  * Each F1 car's rain tyres put the peak there whatever its slick's (`f1RainTraits`); GT3 keeps the generic traits.
  */
 export const F1_RAIN_TYRE_PACK: Record<
@@ -86,7 +83,7 @@ export const F1_RAIN_TYRE_PACK: Record<
   { peakTempC: number; thermalCurve: ReadonlyArray<readonly [number, number]>; wetWearScale: number }
 > = {
   // fast-roads: the pack's values are not vendored (third-party data under CC BY-NC-SA 4.0, see README.md here).
-  // Neutral placeholders keep the rain compounds constructible; this game has no rain and never fits them.
+  // Neutral placeholders keep the rain compounds constructible; the game builds its own (src/cars.ts withGenericRainTyres).
   intermediate: { peakTempC: 70, thermalCurve: [[0, 1], [120, 1]], wetWearScale: 1 },
   wet: { peakTempC: 70, thermalCurve: [[0, 1], [120, 1]], wetWearScale: 1 },
 };
@@ -97,6 +94,40 @@ export function f1RainTraits(kind: 'intermediate' | 'wet', slickPeakC: number): 
   return { ...WET_TYRE_TRAITS[kind], tempShiftC: pack.peakTempC - slickPeakC, wetWearScale: pack.wetWearScale };
 }
 
+/**
+ * Rain-tyre design overrides relative to the base slick compound, used when a car's wet compounds carry dedicated
+ * rain physics rather than the generic `WET_TYRE_TRAITS` + slick thermal rates.
+ */
+export interface RainTyreDesign {
+  /** Water depth cleared at 200 km/h (mm) */
+  clearMm: number;
+  /** Initial tread groove depth when new (mm) */
+  treadDepthMm: number;
+  /** Dry-road extra heat multiplier (1.0 when thermal scaling below handles the wet-vs-dry balance via water cooling) */
+  dryHeatScale: number;
+  /** Multipliers applied to the base slick's thermal parameters */
+  slipHeatScale: number;
+  hysteresisScale: number;
+  surfaceToCoreScale: number;
+  surfaceCoolingScale: number;
+  coreCoolingScale: number;
+  /** Multipliers applied to the base slick's mechanical parameters (both axles) */
+  speedSensitivityScale: number;
+  camberGainScale: number;
+}
+
+/**
+ * Rain-tyre physics ratios from Nuzzi's F1 tyre pack with wet physics (OverTake,
+ * used with permission; see CREDITS.md): water clearing and tread depth, thermal and mechanical ratios to the slick.
+ */
+export const NUZZI_RAIN_TYRE_DESIGN: Readonly<Record<'intermediate' | 'wet', RainTyreDesign>> = {
+  // fast-roads: the ratios are not vendored (third-party data used with permission given to LibreCorsa, see README.md
+  // here). Neutral placeholders (the generic traits' water clearing and tread, every ratio 1) keep the LC25's rain
+  // compounds constructible; the game builds its own (src/cars.ts withGenericRainTyres).
+  intermediate: { clearMm: 1.25, treadDepthMm: 2.5, dryHeatScale: 1, slipHeatScale: 1, hysteresisScale: 1, surfaceToCoreScale: 1, surfaceCoolingScale: 1, coreCoolingScale: 1, speedSensitivityScale: 1, camberGainScale: 1 },
+  wet: { clearMm: 2.65, treadDepthMm: 5.5, dryHeatScale: 1, slipHeatScale: 1, hysteresisScale: 1, surfaceToCoreScale: 1, surfaceCoolingScale: 1, coreCoolingScale: 1, speedSensitivityScale: 1, camberGainScale: 1 },
+};
+
 /** Water film depth (mm) at which the road counts as damp, wet and flooded, for labels */
 export const DAMP_MM = 0.08;
 export const WET_MM = 0.5;
@@ -104,6 +135,26 @@ export const STANDING_WATER_MM = 1.5;
 
 /** Wetness threshold above which the polished rubbered-in racing line turns slicker than off-line asphalt */
 export const GROOVE_WET_TRANSITION_FACTOR = 0.18;
+
+/**
+ * Race control's Low Grip Conditions (FIA 2026 F1 Section B1.5.11), standing in for the Race Director's call: declared
+ * once the racing line holds water enough for intermediates (`recommendedCompound`), as at Las Vegas 2026's wet first
+ * practice, where the wet track and Low Grip were declared together; Normal Grip again once the line is back under damp.
+ * The water depths are the game's (mm), the call is the rules' (one for the whole track)
+ */
+export const LOW_GRIP_DECLARED_MM = 0.2;
+export const LOW_GRIP_CLEARED_MM = DAMP_MM;
+/**
+ * The racing line's water (mm) past which full wets are the tyre (`recommendedCompound`, the AI's calls): just past
+ * where intermediates fall behind them at 216 km/h (1.08 mm), as 1.1 mm sat past the 1.04 mm of the wet grip before
+ * ec048874
+ */
+export const FULL_WETS_MM = 1.15;
+
+/** Low Grip Conditions with `lineWaterMm` on the racing line, given whether they are declared now */
+export function lowGripCall(lineWaterMm: number, declared: boolean): boolean {
+  return declared ? !(lineWaterMm < LOW_GRIP_CLEARED_MM) : lineWaterMm > LOW_GRIP_DECLARED_MM;
+}
 
 /** Wetness threshold above which rear flap / active low-drag aero (DRS) is locked out for safety */
 export const REAR_FLAP_WET_THRESHOLD = 0.25;
@@ -156,7 +207,10 @@ export function wetGripFactor(traits: WetTyreTraits, waterMm: number, speedMs: n
   const film = 1 - (1 - traits.wetGrip) * wet;
   // Un-grooved slicks suffer an extra micro-asperity boundary lubrication loss once water exceeds a damp film
   const slickBoundaryLoss = (traits.treadDepthMm ?? 0) === 0 ? 1 - 0.14 * smoothstep(DAMP_MM, WET_MM, waterMm) : 1;
-  const full = film * slickBoundaryLoss * aquaplaneFactor(traits, waterMm, speedMs, wear);
+  // Deep standing water (> 0.5 mm) maintains a thicker squeeze-film under even full-wet blocks, demanding genuinely
+  // earlier braking and gentler throttle in heavy rain
+  const deepWaterLoss = waterMm > WET_MM ? 1 - 0.14 * smoothstep(WET_MM, 2.6, waterMm) : 1;
+  const full = film * slickBoundaryLoss * deepWaterLoss * aquaplaneFactor(traits, waterMm, speedMs, wear);
   return 1 - (1 - full) * Math.min(1, severity);
 }
 
@@ -225,6 +279,39 @@ export function evaluateFlashTempAndWlfGrip(
     flashDeltaC,
     viscoelasticMult: Math.min(1.05, Math.max(0.84, viscoelasticMult)),
   };
+}
+
+/**
+ * Allocation-free scalar form of `evaluateFlashTempAndWlfGrip(...).viscoelasticMult` for the 1–2 kHz tyre loop.
+ * Short-circuits to `1` on dry roads (`!(wetness > 0)`), where `activeBlend === 0` identically.
+ */
+export function evaluateWlfGripMultiplier(
+  traits: WetTyreTraits,
+  surfaceTempC: number,
+  slipSpeedMs: number,
+  fzN: number,
+  wetness: number
+): number {
+  if (!(wetness > 0)) return 1;
+  const w = wetness > 1 ? 1 : wetness;
+  const vs = slipSpeedMs > 0 ? slipSpeedMs : 0;
+  const loadRaw = (fzN > 0 ? fzN : 0) / 3800;
+  const loadNorm = loadRaw > 2.2 ? 2.2 : loadRaw;
+  const quench = 1 - 0.62 * w;
+  const flashRaw = 3.2 * loadNorm * Math.sqrt(vs < 25 ? vs : 25) * quench;
+  const flashDeltaC = flashRaw > 24 ? 24 : flashRaw;
+  const tEff = surfaceTempC + 0.35 * flashDeltaC;
+  const tRef = 92 + traits.tempShiftC;
+  let dT = tEff - tRef;
+  if (dT < -75) dT = -75;
+  else if (dT > 80) dT = 80;
+  const logAt = (-8.86 * dT) / (101.6 + dT);
+  const logFreq = logAt + Math.log10(vs > 0.08 ? vs : 0.08);
+  const dev = logFreq + 0.35;
+  const wlfRaw = Math.exp(-0.028 * dev * dev);
+  const activeBlend = w * 0.85 > 1 ? 1 : w * 0.85;
+  const mult = 1 + (wlfRaw * (1 + 0.035 * (flashDeltaC / 12)) - 1) * activeBlend;
+  return mult < 0.84 ? 0.84 : mult > 1.05 ? 1.05 : mult;
 }
 
 /**
@@ -316,7 +403,7 @@ export function isRainCompound(c: TireCompound): boolean {
 
 /** The compound to fit for a water film of `waterMm` on the racing line (AI tyre choice) */
 export function recommendedCompound(waterMm: number, dryChoice: TireCompound = 'medium'): TireCompound {
-  if (waterMm > 1.1) return 'wet';
-  if (waterMm > 0.14) return 'intermediate';
+  if (waterMm > FULL_WETS_MM) return 'wet';
+  if (waterMm > LOW_GRIP_DECLARED_MM) return 'intermediate';
   return dryChoice;
 }

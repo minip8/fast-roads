@@ -12,7 +12,8 @@
  */
 
 import type { LutPoints } from '../lut';
-import { F1_RAIN_TYRE_PACK, f1RainTraits, WET_TYRE_TRAITS, type WetTyreTraits } from '../wet-tyres';
+import type { EnergyManagementData } from './ers-2026';
+import { F1_RAIN_TYRE_PACK, f1RainTraits, WET_TYRE_TRAITS, type RainTyreDesign, type WetTyreTraits } from '../wet-tyres';
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -30,6 +31,7 @@ export type SuspensionTypeEnum =
 
 /** `PhysicsTyreCompound`: F1, GT3 and prototype slicks, their treaded rain tyres, and a road car's street tyre */
 export type PhysicsTyreCompound =
+  | 'PhysicsTyreCompound_F1_SuperSoft'
   | 'PhysicsTyreCompound_F1_Soft'
   | 'PhysicsTyreCompound_F1_Medium'
   | 'PhysicsTyreCompound_F1_Hard'
@@ -47,8 +49,27 @@ export type PhysicsTyreCompound =
   | 'PhysicsTyreCompound_Proto_Wet'
   | 'PhysicsTyreCompound_Road_Street';
 
-/** The simulator's compound choice: soft / medium / hard slicks, intermediate and full wet */
-export type CompoundSlot = 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet';
+/**
+ * The simulator's compound choice: soft / medium / hard slicks, intermediate and full wet, and a super soft slick for a
+ * car whose data has one (`CarPhysicsConfig.compoundSlots.supersoft`)
+ */
+export type CompoundSlot = 'supersoft' | 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet';
+
+/** The compounds every car has a slot for */
+export type BaseCompoundSlot = Exclude<CompoundSlot, 'supersoft'>;
+
+/** Every compound slot, softest first: the order the garage, the pit wall and the HUD list them in */
+export const COMPOUND_SLOT_ORDER: readonly CompoundSlot[] = ['supersoft', 'soft', 'medium', 'hard', 'intermediate', 'wet'];
+
+/** The compounds a car's data fills, softest first (a super soft only where the car has one) */
+export function carCompoundSlots(slots: CarPhysicsConfig['compoundSlots']): CompoundSlot[] {
+  return COMPOUND_SLOT_ORDER.filter((c) => slots[c] !== undefined);
+}
+
+/** The physics compound a slot asks for on a car: a slot the car lacks (a super soft) takes its soft */
+export function compoundForSlot(slots: CarPhysicsConfig['compoundSlots'], slot: CompoundSlot): PhysicsTyreCompound {
+  return slots[slot] ?? slots.soft;
+}
 
 /** `PerformanceModeData.performance_mode_name` */
 export type PerformanceModeName = 'PSH' | 'RAC' | 'BAL' | 'LIC' | 'CHR';
@@ -96,6 +117,36 @@ export interface ChassisData {
   steerComplianceDegPerKN?: number;
   /** Hydraulic power steering; none = an unassisted rack */
   powerSteering?: PowerSteeringData;
+  /**
+   * The body's plan for barrier contact: points round its right half, [half width, z from the axles' midpoint] (m, z
+   * forward), mirrored to the left. Measured from the car's model where its rig fits it on this chassis (axle midpoint on
+   * the physics'), the body from 8 cm to 0.8 m off its floor; the tyres are added to it. Absent: an outline built from
+   * the axles, tyres and wings (an open-wheel car's)
+   */
+  bodyPlan?: readonly (readonly [number, number])[];
+  /**
+   * The chassis twisting between its front and rear axle structures (`ChassisTorsionData`). Absent: an infinitely stiff
+   * body, the axles' roll stiffnesses alone sharing the load transfer
+   */
+  chassisTorsion?: ChassisTorsionData;
+}
+
+/**
+ * Finite torsional stiffness between the front and rear axle structures, about the body's roll axis. It sits in series
+ * with each axle's roll stiffness, so a softer chassis moves lateral load transfer away from the stiffer axle and lets
+ * one corner of a diagonal (a kerb under one front wheel) unload less. One degree of freedom: the front structure rolls
+ * by (1 − `frontRollInertiaShare`) of the twist and the rear by −`frontRollInertiaShare` of it, so the mean roll is the
+ * rigid body's
+ */
+export interface ChassisTorsionData {
+  /** Torsional stiffness between the axle structures (Nm/deg) */
+  torsionalStiffnessNmPerDeg: number;
+  /** Structural damping of the twist (Nms/deg) */
+  torsionalDampingNmsPerDeg: number;
+  /** Share of the body's roll inertia in the front structure (0.35..0.65); default 0.46 */
+  frontRollInertiaShare?: number;
+  /** Largest twist the structure takes (deg); default 2.5 */
+  maxTwistDeg?: number;
 }
 
 /**
@@ -152,6 +203,16 @@ export interface EngineData {
    * sum sits on the limit, so deploying adds no power there. Absent: no limit
    */
   outputPowerCap?: { curve: LutPoints; vsSpeedKmh?: LutPoints };
+  /**
+   * Ram-air intake: the airbox's dynamic pressure q = ½ρv² adds `ramAirGainPerKPa` × q (kPa) to the cylinders' torque,
+   * before any output cap. Absent: none
+   */
+  ramAirGainPerKPa?: number;
+  /**
+   * Open-loop per-gear ICE torque multiplier (forward gear number → 0..1), modelling the gear-dependent boost /
+   * torque-demand maps F1 power units run in 1st and 2nd gear. Neutral, reverse and omitted configs default to 1.
+   */
+  torqueByGear?: LutPoints;
   idleRpm: number;
   /** Crank + flywheel + MGU-K/H rotor inertia reflected to the crank (kg·m²) */
   inertia: number;
@@ -180,11 +241,44 @@ export interface TurboData {
   spoolDownS: number;
   /** Gauge pressure shown at full boost (bar), for the HUD and the sound */
   displayMaxBoostBar: number;
+  /**
+   * The throttle works inside the power law: the boost asked for is maxBoost·(plate·rpm / referenceRpm)^gamma, so a
+   * part-open throttle makes far less boost than its share of the full-load boost, and the torque at part throttle is
+   * plate × the unboosted curve × (1 + that boost). Unset: the boost asked for is the plate's share of the full-load
+   * boost, and the torque the plate's share of the boosted curve
+   */
+  throttleInBoostLaw?: boolean;
 }
 
 /** Full-load steady-state boost of `turbo` at `rpm` */
 export function turboSteadyBoost(turbo: TurboData, rpm: number): number {
   return Math.min(turbo.maxBoost, turbo.maxBoost * Math.max(0, rpm / turbo.referenceRpm) ** turbo.gamma);
+}
+
+/** The steady-state boost `turbo` asks for at `rpm` with the throttle plate at `plate` (0..1) */
+export function turboBoostAsked(turbo: TurboData, rpm: number, plate: number): number {
+  if (!turbo.throttleInBoostLaw) return turboSteadyBoost(turbo, rpm) * plate;
+  return turbo.maxBoost * Math.min(1, Math.max(0, (plate * rpm) / turbo.referenceRpm)) ** turbo.gamma;
+}
+
+/**
+ * Motor Generator Unit – Heat (2014–2025 F1 Technical Regulations, Art. 5.3.2 & 5.3.4): coaxial with the
+ * turbocharger shaft (up to 125 000 rpm). Motors the compressor to eliminate turbo lag (while the active mode deploys
+ * and the store has charge), harvests unlimited electrical energy from exhaust enthalpy, transfers power directly to
+ * the MGU-K without counting against the 4 MJ/lap ES → MGU-K cap, and charges the store with any surplus without
+ * counting against the 2 MJ/lap MGU-K → ES cap.
+ */
+export interface MguHData {
+  /** Peak continuous electrical harvest from the exhaust turbine (W) */
+  maxHarvestW: number;
+  /** Fraction of `maxHarvestW` harvested against engine speed (rpm → 0..1) */
+  harvestCurve: LutPoints;
+  /** Peak electrical draw from the store to spool / hold the turbo (W) */
+  motorMaxW: number;
+  /** Turbo spool-up time constant while MGU-H anti-lag motoring is active (s) */
+  spoolUpS: number;
+  /** Minimum fraction of steady full-load boost held off-throttle at race revs (0..1) */
+  liftFloorBoostFraction: number;
 }
 
 export interface ERSData {
@@ -220,6 +314,34 @@ export interface ERSData {
   liftHarvestEveryGear?: { maxAxleTorqueNm: number };
   /** Deploy multiplier by gear (gear number → 0..1, the source's per-gear table); default 1 in every gear */
   deployVsGear?: LutPoints;
+  /**
+   * The rules the energy runs under:
+   * - `'f1-2026'` (`ers-2026.ts`): the 2026 F1 car's FIA numbers — ERS-K power vs road speed, no per-lap deploy limit,
+   *   `harvestPerLapJ` + Overtake extra, cuts at the rules' rates, and each mode's `energyManagement`.
+   * - `'f1-2025'` (FIA 2025 Art. 5.3.2–5.3.4): 120 kW / 200 Nm MGU-K, 4 MJ/lap ES → MGU-K, 2 MJ/lap MGU-K → ES,
+   *   unlimited MGU-H exhaust harvest + unlimited direct MGU-H → MGU-K transfer bypassing the 4 MJ ES cap, and
+   *   standing-start MGU-K lockout until `standingStartLockoutKmh` (100 km/h).
+   * - Absent: the mode tables as they stand.
+   */
+  regulations?: 'f1-2026' | 'f1-2025';
+  /** Coaxial exhaust-turbine Motor Generator Unit – Heat (`regulations: 'f1-2025'`) */
+  mguH?: MguHData;
+  /** Standing-start MGU-K deploy lockout speed (km/h, FIA 2025 Art. 5.3.2: 100 km/h); absent: no lockout */
+  standingStartLockoutKmh?: number;
+  /**
+   * The motor's torque demand may not vary faster than `maxHz` below `belowKmh` with the driver on the throttle (over
+   * 10 %), off the brake and out of a shift, the drive torque positive (the LMDh regulations, Art. 5.5.2): the
+   * traction control's cut reaches the motor through a filter there. Absent: the motor's share of a cut acts at once
+   */
+  mguDemandFilter?: { maxHz: number; belowKmh: number };
+  /**
+   * Electric running on the pit lane, as an LMDh leaves its pit box: with two wheels or more on the pit lane's surface,
+   * in gear or neutral (an auto clutch), from a crawl under `cruiseKmh`, the engine is off (no torque, no drag, no fuel,
+   * no boost) and the motor drives alone on the throttle from standstill, up to `ERS_MAX_DEPLOY`. The engine fires once
+   * the car has held a steady speed over `cruiseKmh` for `cruiseS` (the pit limiter's), passes `maxKmh` or empties the
+   * store to `minSoc`, and runs until the car is off the pit lane. Absent: never
+   */
+  pitLaneElectric?: { cruiseKmh: number; cruiseS: number; maxKmh: number; minSoc: number };
 }
 
 /** `PerformanceModeData`: one ERS / engine map selectable from the wheel */
@@ -239,6 +361,8 @@ export interface PerformanceModeData {
   topGearClipHarvestW: number;
   /** ICE power diverted to the MGU-K at part throttle (W) */
   partThrottleHarvestW: number;
+  /** Under `ERSData.regulations` 'f1-2026': where the control unit deploys and superclips; absent, it deploys to the limit */
+  energyManagement?: EnergyManagementData;
   /** Closed-throttle engine-braking multiplier */
   coastTorqueScale: number;
   /** Electronic brake balance offset in EBB steps (+ = forward) */
@@ -401,15 +525,25 @@ export interface BrakesData {
   handbrakeTorqueNm?: number;
   /** One EBB step moves the bias this much (0..1) */
   ebbStep: number;
-  /** Disc / pad material for the brake thermal model and pad μ(T) (default carbon-carbon, F1) */
-  discMaterial?: 'carbon-ceramic' | 'endurance-steel';
+  /**
+   * Disc / pad material for the brake thermal model and pad μ(T): F1 carbon-carbon (`'carbon-ceramic'`, the default),
+   * prototype carbon-carbon with its weak cold bite (`'endurance-carbon'`), or iron discs (`'endurance-steel'`)
+   */
+  discMaterial?: 'carbon-ceramic' | 'endurance-carbon' | 'endurance-steel';
   /**
    * The pads' friction against disc temperature (°C → share of `maxTorqueNm`, linear between points, held past the
    * ends), in place of the material's built-in curve. Pad glazing still acts on top. Absent: the material's curve
    */
   padMuCurve?: LutPoints;
-  /** Disc temperature the car starts and restarts with (°C); default 380 */
+  /** Disc temperature the car starts and restarts with (°C), and on a rolling start; default 380 */
   discStartTempC?: number;
+  /**
+   * Disc temperature leaving the garage on a cold start (°C): the full realism level starts a car with this from the
+   * pits or a standing grid it reached from the garage. Absent: the car always starts at `discStartTempC`
+   */
+  garageDiscTempC?: number;
+  /** New disc thickness, front and rear (mm); the discs lose heat capacity as they wear thinner. Default the material's */
+  discThicknessMm?: { front: number; rear: number };
   /**
    * The cooling air the rear discs get against the front's (0..1), on top of the garage's duct setting: rear ducts
    * blanked down on a car whose MGU-K takes most of the rear axle's braking, so the rear discs keep the heat of the
@@ -417,10 +551,18 @@ export interface BrakesData {
    */
   rearDuctShare?: number;
   /**
-   * Brake-by-wire migration: the bias moves forward by `amount` at full pedal, starting at `rampStart` of the pedal
-   * travel (BRAKE_MIGRATION + BMIG_RAMP). Default 0.015 from the first of the travel
+   * The cooling air both axles' discs get against the material's own ducts (0..1, on top of the garage's duct setting
+   * and `rearDuctShare`): a car with smaller ducts than the ones the material's model is set for, so its discs run in
+   * the temperature range its pads are made for. Absent: 1
    */
-  migration?: { amount: number; rampStart: number };
+  ductShare?: number;
+  /**
+   * Brake-by-wire migration: the bias moves forward by `amount` at full pedal, starting at `rampStart` of the pedal
+   * travel (BRAKE_MIGRATION + BMIG_RAMP), along the pedal's share past the ramp raised to `exponent` (default 1, a
+   * straight line; above 1 the shift comes off early as the driver releases into the corner). Default 0.015 from the
+   * first of the travel
+   */
+  migration?: { amount: number; rampStart: number; exponent?: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -450,9 +592,14 @@ export interface DamperControllerData {
   heaveFastReboundThresholdMs?: number;
 }
 
-/** `BumpStopSettingsUnits` */
+/**
+ * `BumpStopSettingsUnits`: a microcellular urethane bump rubber. Its force is elastic (rate, progression) plus a
+ * damping that grows the deeper it is squeezed; coming back out it gives back only part of its elastic force and of
+ * that damping (the rubber's hysteresis loop), so a car bouncing off a kerb on its stops loses energy each time instead
+ * of being thrown back up
+ */
 export interface BumpStopSettingsUnits {
-  /** Free travel from static ride height to bump-rubber contact (m) */
+  /** Free travel from static ride height to bump-rubber contact (m), before any corner packer */
   range: number;
   /** Bump-rubber rate at the wheel (N/m), progressive with `progression` */
   rate: number;
@@ -460,6 +607,16 @@ export interface BumpStopSettingsUnits {
   progression: number;
   /** A second stop further up the travel (m from static ride) adding its own rate (N/m at the wheel) */
   hardStop?: { range: number; rate: number };
+  /** Packer shims on the damper shaft taking free travel off `range` (m); the garage adds its own. Default 0 */
+  packerGap?: number;
+  /** Damping in the rubber at contact (Ns/m at the wheel); default 2400 */
+  damper?: number;
+  /** Damping added per metre the rubber is squeezed (Ns/m²); default 60 000 */
+  risingDamper?: number;
+  /** Share of the elastic force the rubber gives back while extending (0.2..1); default 0.55 */
+  reboundElasticShare?: number;
+  /** Share of its damping it keeps while extending (0..0.5); default 0.15 */
+  reboundDamperShare?: number;
 }
 
 /** `SuspensionSettingUnits` */
@@ -511,6 +668,14 @@ export interface AxleSuspensionData {
   rollCentreHeight: number;
   /** Anti-roll bar rate at the wheel (`MechanicalBalanceUnits.arbs`, N/m) */
   arb: number;
+  /** The garage may disconnect this anti-roll bar altogether (0 N/m), below its softest blade setting */
+  allowNoArb?: boolean;
+  /**
+   * How fast the spring's and damper's leverage over the wheel grows with bump (per m of wheel travel, 1 at static):
+   * a pushrod or pullrod rocker's rising rate, the wheel rate × leverage² and the damper's force × leverage at a shaft
+   * speed × leverage. 0: a coilover whose leverage stays put. Default by `actuation`: 1.35 pullrod, 1.15 pushrod
+   */
+  rockerProgressivityPerM?: number;
   /**
    * 3D wishbone + steering link pickup coordinates `[x_inboard, y_up, z_fwd]` from the wheel center (m):
    * `[WBCAR_TOP_FRONT, WBCAR_TOP_REAR, WBCAR_BOTTOM_FRONT, WBCAR_BOTTOM_REAR, WBTYRE_TOP, WBTYRE_BOTTOM, WBCAR_STEER?, WBTYRE_STEER?]`
@@ -593,6 +758,20 @@ export interface AeroData {
    * the skids sit on the floor reference plane under the axles.
    */
   plank?: { y: number; frontZ: number; rearZ: number };
+  /**
+   * The skid block's contact and wear (`ExponentialPlankData`). Absent: a stiff linear contact that never wears
+   */
+  plankPhysics?: ExponentialPlankData;
+  /**
+   * What the garage's brake ducts and radiator opening cost in drag and downforce (`AeroCoolingCouplingData`). Absent:
+   * they change the cooling alone
+   */
+  cooling?: AeroCoolingCouplingData;
+  /**
+   * How hard this car's aero feels another car's wake (`AeroWakeCarSensitivity`), as multipliers on the wake's drag
+   * saving and downforce losses. Absent: 1 on each
+   */
+  wakeSensitivity?: AeroWakeCarSensitivity;
   /** DRS flap travel time (s) */
   drsTransitionS: number;
   /** DRS closes when the throttle falls below this (a lift), as well as on the brake */
@@ -604,6 +783,55 @@ export interface AeroData {
    * balance come from it, and `wings` only add their angle-dependent offsets on top
    */
   rhMap?: AeroRideHeightMap;
+}
+
+/**
+ * Drag and downforce of the cooling openings, per garage step away from the baseline (brake duct step 3, the
+ * radiator's baseline tape): an open duct spills the wheel arch's low pressure and drags more, a taped-up radiator
+ * drags less. The radiator's downforce change splits 65 / 35 front / rear
+ */
+export interface AeroCoolingCouplingData {
+  /** CD·A per front brake duct step (m²) */
+  brakeDuctFrontCdAPerStep: number;
+  /** CL·A per front brake duct step (m², + = downforce) */
+  brakeDuctFrontClAPerStep: number;
+  brakeDuctRearCdAPerStep: number;
+  brakeDuctRearClAPerStep: number;
+  /** CD·A per radiator opening step (m²) */
+  radiatorCdAPerStep: number;
+  /** CL·A per radiator opening step (m², + = downforce) */
+  radiatorClAPerStep: number;
+}
+
+/** Multipliers on the wake's effects on this car (1 = the wake model as it stands) */
+export interface AeroWakeCarSensitivity {
+  /** On the drag the wake saves */
+  dragWakeMult: number;
+  /** On the front's downforce loss */
+  frontLiftWakeMult: number;
+  /** On the rear's (underbody and diffuser) downforce loss: a ground-effect car loses more in dirty air */
+  diffuserDraftLiftMult: number;
+}
+
+/**
+ * A skid block that stiffens as it is pressed into the road (the resin, then the car's structure behind it) and wears
+ * with the work it slides against the road: k_lin·δ + (k_exp / β)(e^{βδ} − 1), the exponential capped at 25 mm
+ */
+export interface ExponentialPlankData {
+  /** Linear stiffness (N/m) */
+  kLinearNm: number;
+  /** Exponential stiffness at contact (N/m) */
+  kExpNm: number;
+  /** Exponential growth (1/m) */
+  betaPerM: number;
+  /** Contact damping (Ns/m) */
+  dampNsPerM: number;
+  /** Sliding friction against the road */
+  frictionMu: number;
+  /** New skid thickness above the wear limit (mm) */
+  initialWearMarginMm: number;
+  /** Wear per MJ of sliding work (mm/MJ) */
+  wearMmPerMJ: number;
 }
 
 /** 2D ride-height aero map: coefficients × area, scaled by 2D ride-height tables and by roll / yaw */
@@ -794,9 +1022,30 @@ export interface TyresThermalPatchData {
   hysteresis: number;
   /** Surface → core conductance (W/K) */
   surfaceToCore: number;
-  /** Convective cooling: G = g0 + g1·v (W/K) for surface and core */
-  surfaceCooling: [number, number];
+  /**
+   * Convective cooling: G = g0 + g1·v (W/K) for surface and core. The surface's may add a third term, g2·v² (W/K per
+   * (m/s)²), for a tread whose air cooling grows with the square of its speed
+   */
+  surfaceCooling: [number, number] | [number, number, number];
   coreCooling: [number, number];
+  /**
+   * The sliding heat taken from the grip the tyre could give rather than the force it gives: its peak force at this
+   * load (μ × load, every grip factor in) × its sliding speed, so a tyre sliding below its peak heats as one at it.
+   * Absent: the force it gives × its sliding speed
+   */
+  slipHeatAtPeak?: boolean;
+  /**
+   * Rolling heat made in the tread surface (W per N per m/s, × the same pressure factor as `hysteresis`), on top of
+   * `hysteresis`'s in the bulk and liner. Absent: none
+   */
+  surfaceHysteresis?: number;
+  /** The tread surface's conductance to the road under it (W/K at the front tyre's size). Absent: the shared 30 */
+  roadConductance?: number;
+  /**
+   * Shift of the contact pressure onto the inner strip per radian of camber leaning toward the car, which moves the
+   * heat and the grip temperature across the strips. Absent: the shared 6.5
+   */
+  stripCamberShift?: number;
   /** Vertical-rate change per °C of core temperature away from the reference */
   thermalVerticalK: number;
   thermalVerticalRefC: number;
@@ -810,19 +1059,60 @@ export interface TyresThermalPatchData {
    */
   tread?: { grainGain: number; grainGamma: number; blisterGain: number; blisterGamma: number; wearOffWithSlip?: boolean };
   /**
-   * Inflation pressure in the heat flow, with p = pressure / optimal − 1: the sliding heat × (1 − `slipGain` × p), the
-   * middle band's share of the heat × (1 + 2 × `crownGain` × p) and each shoulder's × (1 − `crownGain` × p) (an
-   * over-inflated tyre runs on its crown), and the rolling heat × the rolling-resistance factor of
-   * `TyresPressureData.pressureRollingGain` (a soft tyre flexes more and heats more). The bands' grip weighting is
-   * left alone. Absent: pressure does not move the heat
+   * Inflation pressure in the tyre, with p = pressure / optimal − 1: the sliding heat × (1 − `slipGain` × p), the rolling
+   * heat × the rolling-resistance factor of `TyresPressureData.pressureRollingGain` (a soft tyre flexes more and heats
+   * more), and the middle strip's share of the contact pressure + `crownGain` × p (an over-inflated tyre runs on its
+   * crown, an under-inflated one on its shoulders), which moves both the heat and the grip across the strips. Absent:
+   * pressure moves neither
    */
   pressureHeat?: { slipGain: number; crownGain: number };
   /**
-   * How the contact pressure, and with it the heat and the grip weighting, moves across the inner / middle / outer
-   * bands: the shift toward the inner shoulder per radian of camber leaning toward the car, and toward the outer one
-   * per unit of lateral force over load. Absent: 3.8 and 0.22
+   * The third rubber layer: each band is a tread surface over the tread's bulk (subsurface) over the carcass liner the
+   * inflation gas touches. Heat capacity of the bulk layer (J/K at the front tyre's size), on top of the liner's
+   * `coreHeatCapacity`. Absent: 0.62 × `coreHeatCapacity`
    */
-  bandSpread?: { camber: number; lateral: number };
+  subsurfaceHeatCapacity?: number;
+  /** Surface → bulk conductance (W/K); absent: 2.2 × `surfaceToCore` */
+  surfaceToSubsurfaceTransfer?: number;
+  /** Bulk → liner conductance (W/K); absent: 1.4 × `surfaceToCore` */
+  subsurfaceToCoreTransfer?: number;
+  /** Share of the sliding heat taken into the tyre that lands in the bulk rather than the flash surface; default 0.22 */
+  frictionHeatToSubsurface?: number;
+  /** Share of the rolling (hysteresis) heat made in the bulk rather than the liner; default 0.6 */
+  rollingHeatToSubsurface?: number;
+  /**
+   * The wheel rim and the inflation gas (`RimGasCavityThermalData`): the gas warmed by the carcass liner and by the rim
+   * the brake disc heats. Absent (or any value absent): typical 18" racing-wheel values
+   */
+  rimGas?: Partial<RimGasCavityThermalData>;
+}
+
+/**
+ * The wheel and the air inside the tyre: the brake disc heats the rim by radiation and by the air in the barrel, the
+ * rim and the carcass liner heat the gas, the outside air cools the rim. The gas temperature sets the pressure
+ */
+export interface RimGasCavityThermalData {
+  /** Rim heat capacity (J/K) */
+  rimHeatCapacityJK: number;
+  /** Disc area facing the inner barrel (m²) */
+  rimBrakeOverlapAreaM2: number;
+  /** Disc → barrel radiation view factor × emissivity (0..1) */
+  discToRimEmissivity: number;
+  /** Disc → rim convection through the barrel air: g0 + g1·v (W/K, v in m/s) */
+  discToRimConvectionWK: readonly [number, number];
+  /** Rim → outside air: g0 + g1·v (W/K) */
+  rimToAmbientConvectionWK: readonly [number, number];
+  /** Rim → gas (W/K) */
+  rimToGasConductanceWK: number;
+  /** Carcass liner → gas (W/K) */
+  carcassToGasConductanceWK: number;
+  /** Gas heat capacity at constant volume (J/K) */
+  gasHeatCapacityJK: number;
+  /**
+   * The carcass stretches with pressure, so the gas's pressure rises less than its temperature: volume gain per psi.
+   * Default 0.0018
+   */
+  carcassVolumeStretchPerPsi?: number;
 }
 
 /** `TyresPressureData` */
@@ -847,6 +1137,12 @@ export interface TyresPressureData {
   pressureGripLossPerPsi?: number;
   /** Temperature the cold pressure is set at (°C, tyre blankets) */
   coldRefC: number;
+  /**
+   * A tyre raced without blankets, its cold pressure set at the garage's `coldRefC`: the temperature its tyres leave
+   * the garage at when the realism level warms them anyway, and on a rolling start (after a formation lap). Absent:
+   * blankets at `coldRefC`, whatever the level
+   */
+  blanketC?: number;
 }
 
 /** `TyresCamberData` + `TyreCompoundGeneratorGeneralData` contact-camber terms */
@@ -859,6 +1155,11 @@ export interface TyresCamberData {
   /** Lateral grip vs camber leaning into the force: 1 + dcamber0·γ + dcamber1·γ² (rad) */
   dcamber0: number;
   dcamber1: number;
+  /**
+   * Lateral grip against camber as a table, in place of the dcamber0 / dcamber1 parabola: degrees of camber (negative:
+   * the tyre's top leaning into the force) → grip multiplier. Absent: the parabola
+   */
+  dcamberLut?: LutPoints;
   /** Longitudinal grip vs camber magnitude: 1 + dcamber0_x·|γ| + dcamber1_x·γ² (rad) */
   dcamber0_x: number;
   dcamber1_x: number;
@@ -866,7 +1167,7 @@ export interface TyresCamberData {
 
 export interface TyresCompoundData {
   name: string;
-  shortName: 'S' | 'M' | 'H' | 'I' | 'W';
+  shortName: 'SS' | 'S' | 'M' | 'H' | 'I' | 'W';
   tyre_compound: PhysicsTyreCompound;
   /** Behaviour on a wet road (`wet-tyres.ts`); absent = a slick */
   wetTraits?: WetTyreTraits;
@@ -896,6 +1197,8 @@ export interface TyresCompoundData {
     modelData?: Partial<TyresModelData>;
     camberData?: Partial<TyresCamberData>;
     pressureData?: Partial<TyresPressureData>;
+    /** The rear's own heat values (at the front tyre's size: the rear's capacities and conductances scale with it) */
+    thermalData?: Partial<TyresThermalPatchData>;
   };
 }
 
@@ -919,9 +1222,40 @@ export interface CarPhysicsConfig {
   brakes: BrakesData;
   suspensions: SuspensionsData;
   aero: AeroData;
-  /** The car's compounds; `compoundSlots` picks one for each of the simulator's soft / medium / hard */
+  /**
+   * The car's compounds; `compoundSlots` picks one for each of the simulator's soft / medium / hard / intermediate / wet,
+   * and for its super soft where the car's data has a fourth dry compound
+   */
   tyreCompounds: Partial<Record<PhysicsTyreCompound, TyresCompoundData>>;
-  compoundSlots: Record<CompoundSlot, PhysicsTyreCompound>;
+  compoundSlots: Record<BaseCompoundSlot, PhysicsTyreCompound> & { supersoft?: PhysicsTyreCompound };
+  /** A prototype's own hybrid controls in place of the performance modes (`EnduranceHybridDialsData`) */
+  hybridDials?: EnduranceHybridDialsData;
+  /**
+   * The homologated gear sets the garage chooses between (`ChassisSetup.gearRatioSet`), the first the one `gearbox`
+   * holds. Absent: the one set
+   */
+  gearSets?: ReadonlyArray<{ label: string; ratios: readonly number[]; reverse: number; finalDrive: number }>;
+}
+
+/**
+ * A prototype's hybrid as its driver runs it: the motor's deployment and the braking regeneration each on their own
+ * dial (kW caps), the battery's charge cycling between them, instead of an F1 car's combined modes. Deployment only
+ * above `minDeploySpeedKmh` where the class has such a speed (an LMH car's front axle; an LMDh has none)
+ */
+export interface EnduranceHybridDialsData {
+  /** The deploy dial's steps (kW) and the one a car starts on */
+  deployStepsKw: ReadonlyArray<number>;
+  defaultDeployIndex: number;
+  /** The regeneration dial's steps (kW) and the one a car starts on */
+  regenStepsKw: ReadonlyArray<number>;
+  defaultRegenIndex: number;
+  /** No deployment below this road speed (km/h); 0 for none */
+  minDeploySpeedKmh: number;
+  /**
+   * The charge the controller holds the battery about (0..1): above it the motor deploys at the shaft limit (the engine
+   * giving way), below it only where the engine leaves room. Default 0.5
+   */
+  socTarget?: number;
 }
 
 /** A compound of `config`, or an error when the car does not have it */
@@ -929,6 +1263,29 @@ export function compoundData(config: CarPhysicsConfig, compound: PhysicsTyreComp
   const data = config.tyreCompounds[compound];
   if (!data) throw new Error(`${config.screenName} has no ${compound}`);
   return data;
+}
+
+/**
+ * Whether a tyre's data has it raced on blankets: its cold pressure is set at a blanket's warmth (`coldRefC` 40 °C or
+ * more) rather than in the garage's air, and it is not one raced without them (`blanketC`)
+ */
+export function racesOnBlankets(p: TyresPressureData): boolean {
+  return p.blanketC === undefined && p.coldRefC >= 40;
+}
+
+/** The hottest a tyre blanket heats a tyre (°C) */
+export const TYRE_BLANKET_MAX_C = 80;
+
+/**
+ * The temperature a compound's tyres leave their blankets at: the data's own (`blanketC`, or `coldRefC` for a tyre
+ * raced on blankets); for a tyre whose data has none, the middle of its grip window, at most `TYRE_BLANKET_MAX_C`
+ */
+export function blanketTempC(t: TyresCompoundData): number {
+  const p = t.pressureData;
+  if (p.blanketC !== undefined) return p.blanketC;
+  if (racesOnBlankets(p)) return p.coldRefC;
+  const [lo, hi] = t.thermalData.optimalTempC;
+  return Math.min(TYRE_BLANKET_MAX_C, 0.5 * (lo + hi));
 }
 
 /**
@@ -944,11 +1301,21 @@ export function deriveRainCompound(
   kind: 'intermediate' | 'wet',
   tyre_compound: PhysicsTyreCompound,
   name: string,
-  f1Pack = false
+  f1Pack = false,
+  design?: RainTyreDesign
 ): TyresCompoundData {
+  const unblanketed = !racesOnBlankets(base.pressureData);
   const th = base.thermalData;
   const peakC = 0.5 * (th.optimalTempC[0] + th.optimalTempC[1]);
-  const traits = f1Pack ? f1RainTraits(kind, peakC) : WET_TYRE_TRAITS[kind];
+  const baseTraits = f1Pack ? f1RainTraits(kind, peakC) : WET_TYRE_TRAITS[kind];
+  const traits: WetTyreTraits = design
+    ? {
+        ...baseTraits,
+        clearMm: design.clearMm,
+        treadDepthMm: design.treadDepthMm,
+        dryHeatScale: design.dryHeatScale,
+      }
+    : baseTraits;
   const k = traits.dryGrip;
   const tread = kind === 'wet' ? 1.10 : 1.05;
   const angle = kind === 'wet' ? 1.12 : 1.06;
@@ -965,6 +1332,7 @@ export function deriveRainCompound(
     if (m.relaxationLengthY !== undefined) out.relaxationLengthY = m.relaxationLengthY * tread;
     if (m.friction_limit_angle) out.friction_limit_angle = m.friction_limit_angle * angle;
     if (m.slip_ratio_limit) out.slip_ratio_limit = m.slip_ratio_limit * slipRatioScale;
+    if (design && m.speedSensitivity !== undefined) out.speedSensitivity = m.speedSensitivity * design.speedSensitivityScale;
     return out;
   };
   const thermalPerformanceCurve: LutPoints = f1Pack
@@ -977,6 +1345,31 @@ export function deriveRainCompound(
   const model = { ...base.modelData, ...scaleModel(base.modelData) } as TyresModelData;
   model.falloff_level = Math.min(0.95, base.modelData.falloff_level + (kind === 'wet' ? 0.06 : 0.04));
   model.falloff_slope = kind === 'wet' ? 1.5 : 1.8;
+  const camberData = design
+    ? { ...base.camberData, camberGain: base.camberData.camberGain * design.camberGainScale }
+    : base.camberData;
+  // The design's heat ratios on whichever heat values a part gives (the compound's, or its rear's own): the tread-to-bulk
+  // and bulk-to-liner conductances where they are stated, else `surfaceToCore`, which sets them
+  const heat = (t: Partial<TyresThermalPatchData>): Partial<TyresThermalPatchData> => {
+    if (!design) return {};
+    const out: Partial<TyresThermalPatchData> = {};
+    if (t.slipHeatShare !== undefined) out.slipHeatShare = Math.min(0.85, t.slipHeatShare * design.slipHeatScale);
+    if (t.hysteresis !== undefined) out.hysteresis = t.hysteresis * design.hysteresisScale;
+    if (t.surfaceHysteresis !== undefined) out.surfaceHysteresis = t.surfaceHysteresis * design.hysteresisScale;
+    if (t.surfaceToCore !== undefined) out.surfaceToCore = t.surfaceToCore * design.surfaceToCoreScale;
+    if (t.surfaceToSubsurfaceTransfer !== undefined) out.surfaceToSubsurfaceTransfer = t.surfaceToSubsurfaceTransfer * design.surfaceToCoreScale;
+    if (t.subsurfaceToCoreTransfer !== undefined) out.subsurfaceToCoreTransfer = t.subsurfaceToCoreTransfer * design.surfaceToCoreScale;
+    if (t.surfaceCooling) out.surfaceCooling = t.surfaceCooling.map((g) => g * design.surfaceCoolingScale) as TyresThermalPatchData['surfaceCooling'];
+    if (t.coreCooling) out.coreCooling = [t.coreCooling[0] * design.coreCoolingScale, t.coreCooling[1] * design.coreCoolingScale];
+    return out;
+  };
+  const thermalData: TyresThermalPatchData = {
+    ...th,
+    thermalPerformanceCurve,
+    optimalTempC: [th.optimalTempC[0] + traits.tempShiftC, th.optimalTempC[1] + traits.tempShiftC],
+    ...heat(th),
+  };
+  const rearThermal = base.rearOverride?.thermalData;
   return {
     ...base,
     name,
@@ -984,16 +1377,34 @@ export function deriveRainCompound(
     tyre_compound,
     wetTraits: traits,
     modelData: model,
-    thermalData: {
-      ...th,
-      thermalPerformanceCurve,
-      optimalTempC: [th.optimalTempC[0] + traits.tempShiftC, th.optimalTempC[1] + traits.tempShiftC],
-    },
-    pressureData: { ...base.pressureData, coldRefC: base.pressureData.coldRefC + 0.55 * traits.tempShiftC },
+    camberData,
+    thermalData,
+    pressureData: rainPressure(base.pressureData, traits.tempShiftC),
     rearOverride: base.rearOverride
-      ? { ...base.rearOverride, modelData: scaleModel(base.rearOverride.modelData) }
+      ? {
+          ...base.rearOverride,
+          modelData: scaleModel(base.rearOverride.modelData),
+          camberData:
+            design && base.rearOverride.camberData?.camberGain !== undefined
+              ? { ...base.rearOverride.camberData, camberGain: base.rearOverride.camberData.camberGain * design.camberGainScale }
+              : base.rearOverride.camberData,
+          pressureData: base.rearOverride.pressureData && unblanketed ? { ...base.rearOverride.pressureData, setPsi: undefined } : base.rearOverride.pressureData,
+          ...(rearThermal ? { thermalData: { ...rearThermal, ...heat(rearThermal) } } : {}),
+        }
       : undefined,
   };
+}
+
+/**
+ * A rain tyre's pressures on its slick's: blanketed, the cooler blankets of its window; raced without blankets, the
+ * garage's same temperature, warmed to its cooler window where a level warms them, its cold pressure its own (the
+ * slick's set pressure is the slick's). A tyre set in the garage's air with no blankets at all (`coldRefC` under a
+ * blanket's warmth, no `blanketC`) keeps that air's temperature too
+ */
+function rainPressure(p: TyresPressureData, tempShiftC: number): TyresPressureData {
+  if (racesOnBlankets(p)) return { ...p, coldRefC: p.coldRefC + 0.55 * tempShiftC };
+  if (p.blanketC === undefined) return { ...p, setPsi: undefined };
+  return { ...p, setPsi: undefined, blanketC: p.blanketC + 0.55 * tempShiftC };
 }
 
 // ===========================================================================
@@ -1615,14 +2026,15 @@ function f1Compound(
       optimalTempC: window,
       // The mod's thermal model is not this one: these are ours [est]. The carcass heats by most of the tyre's rolling
       // loss (0.012 of the load): on a race stint all four settle near 100 °C, in the compounds' windows, with the
-      // pressures within a psi of their optimum (scripts/verify-tyre-thermal.ts)
+      // pressures within a psi of their optimum (scripts/verify/verify-tyre-thermal.ts)
       surfaceHeatCapacity: 1500,
       coreHeatCapacity: 9500,
       slipHeatShare: 0.35,
       hysteresis: 0.0107,
       surfaceToCore: 40,
       surfaceCooling: [5, 0.6],
-      coreCooling: [8, 0.2],
+      // Through the sidewalls; the rest of the carcass's heat leaves through the gas and the rim [est]
+      coreCooling: [3, 0.08],
       thermalVerticalK: -0.0012,
       thermalVerticalRefC: 100,
       // GRAIN_GAIN / GRAIN_GAMMA, BLISTER_GAIN / BLISTER_GAMMA [ref_tyres.ini]; the graining wears off as the tread slides
@@ -1665,7 +2077,9 @@ function f1Compound(
         verticalDamping: 480.925,
       },
       camberData: { camberGain: 0.159, dcamber0: 1.211, dcamber1: -11.584 },
-      pressureData: { optimalPsi: 24, pressureSpringCurve: rateCurve(274_490, 15, 12_250) },
+      // Set 24.0 on the blankets: the rear discs average about 100 °C on a stint (the fronts about 460 °C), so the rear
+      // rims stay cool and hold the gas near its blanket temperature [est]
+      pressureData: { optimalPsi: 24, setPsi: 24, pressureSpringCurve: rateCurve(274_490, 15, 12_250) },
     },
   };
 }
@@ -1759,6 +2173,8 @@ export const F12026_CAR_CONFIG = {
     // at ≈ 26 Nm at the rim (above the ≈ 24 Nm of a 2.5 g corner at 200 km/h) and reaches a light 0.45 ratio 6 Nm
     // later, so the slow hairpins and parking get the help [est]
     powerSteering: { steeringRatio: 12.6, deadbandNm: 26, rampNm: 6, maxRatio: 0.45 },
+    // Torsional stiffness between the axle structures: a carbon tub, engine and gearbox as stressed members [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 50_000, torsionalDampingNmsPerDeg: 300, frontRollInertiaShare: 0.42 },
   },
   engine: F12026_ENGINE,
   ers: F12026_ERS,

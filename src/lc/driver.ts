@@ -30,14 +30,15 @@ export interface DriverCar {
 // faster the car goes: at 0.65 of the travel at 50 km/h on the GT3, 0.41 at 80, 0.31 at 150 and 0.29 from 220 up; on
 // the F1 at 0.53 at 80 km/h, 0.33 at 150, 0.27 at 220 and 0.225 at 280. Past it the GT3 scrubs its fronts; the F1 spins.
 
-// Mercedes-AMG GT3: profile values from AmgGt3Sim.ts (its steerRatio is unset, so the adapter's default 12.6).
+// Mercedes-AMG GT3: profile values from AmgGt3Sim.ts at e2430c3: an endurance GT3's electronics (twelve ABS maps,
+// a slip-angle traction dial), its 14.2 : 1 rack.
 export const GT3_DRIVER: DriverCar = {
-  electronics: AMG_GT3_ELECTRONICS,
+  electronics: { ...AMG_GT3_ELECTRONICS, enduranceAbsMaps: true, tcSlipAngleDial: true },
   tcMinSpeedMs: AMG_GT3_ELECTRONICS.tcMinSpeedKmh / 3.6,
   dials: GT3_DIALS,
-  keyboardSteer: { lowSpeedRate: 1.6, highSpeedRate: 1.05, returnRate: 1.1 },
-  padLateralMu: 1.5,
-  steerRatio: 12.6,
+  keyboardSteer: { lowSpeedRate: 1.18, highSpeedRate: 0.78, returnRate: 1.0 },
+  padLateralMu: 1.63,
+  steerRatio: 14.2,
 };
 
 // LC26 2026 F1 car: profile values from Lc26Sim.ts (keyboard curve OPEN_WHEEL_KEYBOARD_STEER in keyboard-steer.ts).
@@ -64,12 +65,12 @@ class LcDriver implements EngineDriver {
   private keysEngaged = false;               // the keyboard assist steered the last step
 
   constructor(private readonly v: VehiclePhysics, private readonly car: DriverCar) {
-    this.aids = new Aids(v, car.electronics, car.tcMinSpeedMs);
+    this.aids = new Aids(v, car.electronics, car.tcMinSpeedMs, v.config.chassis.maxRoadWheelDeg * car.steerRatio);
     this.keys = new KeyboardSteering(v, car);
     this.rack = new RackRateLimiter(v, car.steerRatio);
     this.pedals = new Pedals(v);
     this.dials = car.dials;
-    this.tcOff = { ...car.dials, tcLevel: 0 };
+    this.tcOff = { ...car.dials, tcLevel: 0, tcSlipAngleLevel: car.dials.tcSlipAngleLevel === undefined ? undefined : 0 };
   }
 
   reset() {
@@ -105,7 +106,7 @@ class LcDriver implements EngineDriver {
       steer = this.rack.step(this.keys.update(-Math.sign(this.steer), this.brake, h), h);
     }
     this.keysEngaged = this.angle === null && !this.analog;
-    const a = this.aids.update(this.brake, h, this.dials);
+    const a = this.aids.update(this.brake, steer, h, this.dials);
     out.throttle = this.throttle;
     out.brake = this.brake;
     out.steer = steer;

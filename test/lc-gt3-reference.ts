@@ -1,6 +1,6 @@
-// Port of LibreCorsa's `scripts/lib/gt3-reference.ts` (commit c31ac20): the GT3 measured the way their reference
-// telemetry logs were, so the vendored engine can be checked against the table they publish. Only the import paths
-// and the omission of the gearing/limiter figures (pure config arithmetic) differ from theirs.
+// Port of LibreCorsa's `scripts/lib/gt3-reference.ts` (commit e2430c3): the GT3 measured the way their reference
+// telemetry logs were, so the vendored engine can be checked against the table they publish. Only the import paths,
+// the omission of the gearing/limiter figures (pure config arithmetic) and of the drag at each throttle row differ.
 import * as THREE from 'three';
 import { FlatGroundQuery } from '../src/lc/vendor/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../src/lc/vendor/sim/f12026-car/VehiclePhysics';

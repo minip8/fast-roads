@@ -12,6 +12,7 @@
  *    collision detector and rigid-body linear + angular impulse (r × J) solver.
  */
 
+import { text as t } from '../text';
 import { wetGrooveGripEffect } from './wet-tyres';
 
 export const TRACK_EVOLUTION_SECTORS = 64;
@@ -38,12 +39,12 @@ export const SURFACE_GRIP_PRESET_RUBBER: Record<SurfaceGripPresetId, number> = {
 };
 
 export const SURFACE_GRIP_PRESET_LABELS: Record<SurfaceGripPresetId, { label: string; detail: string }> = {
-  green: { label: 'Green', detail: 'Freshly washed tarmac, minimal rubber' },
-  light: { label: 'Light', detail: 'Early weekend rubber buildup' },
-  medium: { label: 'Medium', detail: 'Moderate rubbered-in groove' },
-  natural: { label: 'Natural', detail: 'Standard race-ready rubber groove' },
-  heavy: { label: 'Heavy', detail: 'Well-rubbered endurance racing line' },
-  saturated: { label: 'Saturated', detail: 'Fully saturated dark rubber groove' },
+  green: { get label() { return t('game.grip.green'); }, get detail() { return t('game.grip.greenDetail'); } },
+  light: { get label() { return t('game.grip.light'); }, get detail() { return t('game.grip.lightDetail'); } },
+  medium: { get label() { return t('game.grip.medium'); }, get detail() { return t('game.grip.mediumDetail'); } },
+  natural: { get label() { return t('game.grip.natural'); }, get detail() { return t('game.grip.naturalDetail'); } },
+  heavy: { get label() { return t('game.grip.heavy'); }, get detail() { return t('game.grip.heavyDetail'); } },
+  saturated: { get label() { return t('game.grip.saturated'); }, get detail() { return t('game.grip.saturatedDetail'); } },
 };
 
 /** Time-scale multipliers for dynamic road evolution (0 = static) */
@@ -319,6 +320,11 @@ export interface RigidBodyCollisionCar {
   halfLengthM: number;
   /** Half-width of car OBB (m) */
   halfWidthM: number;
+  /**
+   * How far the OBB's centre is ahead of (x, z) along the forward vector (m, − behind; absent 0): (x, z) is the
+   * centre of mass, which the impulse turns the car about, and a body's outline is not centred on it
+   */
+  centreAheadM?: number;
 }
 
 export interface ObbCollisionResolution {
@@ -378,9 +384,15 @@ export function resolveCarToCarObbCollision(
 ): ObbCollisionResolution {
   // Quick vertical & bounding-sphere rejection
   if (!(Math.abs(A.y - B.y) <= 1.4)) return NO_COLLISION;
-  const dx = B.x - A.x;
-  const dz = B.z - A.z;
-  const maxRad = A.halfLengthM + B.halfLengthM + 0.5;
+  // The boxes' centres; the lever arms below are from the centres of mass
+  const aOff = A.centreAheadM ?? 0;
+  const bOff = B.centreAheadM ?? 0;
+  const aX = A.x + A.fwdX * aOff;
+  const aZ = A.z + A.fwdZ * aOff;
+  const dx = B.x + B.fwdX * bOff - aX;
+  const dz = B.z + B.fwdZ * bOff - aZ;
+  // The boxes' corners are their half-diagonals from their centres: no overlap beyond the sum
+  const maxRad = Math.hypot(A.halfLengthM, A.halfWidthM) + Math.hypot(B.halfLengthM, B.halfWidthM);
   // (written so a NaN position is no contact)
   if (!(dx * dx + dz * dz <= maxRad * maxRad)) return NO_COLLISION;
 
@@ -446,8 +458,8 @@ export function resolveCarToCarObbCollision(
   const tMax = Math.min(extAt, dtCenter + extBt);
   const contactTangentA = 0.5 * (tMin + tMax);
 
-  const cx = A.x + bestNx * contactDistA + perpX * contactTangentA;
-  const cz = A.z + bestNz * contactDistA + perpZ * contactTangentA;
+  const cx = aX + bestNx * contactDistA + perpX * contactTangentA;
+  const cz = aZ + bestNz * contactDistA + perpZ * contactTangentA;
 
   const rAx = cx - A.x;
   const rAz = cz - A.z;
