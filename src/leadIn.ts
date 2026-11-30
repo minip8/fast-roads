@@ -10,7 +10,7 @@ import type { DriveInput, Vehicle } from './vehicle';
 // with the autopilot driving while five lights come on (startLights.ts), evenly over the lead-in. At the start spot
 // they go out and the player drives from that tick, at about the place and speed of a start without one. Nothing in
 // the lead-in counts: the timing is reset at the handover, and the car gets what a placement at the start spot gives
-// it (Vehicle.freshStart: tyres and brakes as a placement there makes them). Session.restart() alone
+// it (Vehicle.freshStart: tyres, brakes and battery as a placement there makes them). Session.restart() alone
 // is the start without a lead-in (the setting off, the tests, the RL environment): none of this runs then.
 // ============================================================================
 export const LIGHTS = 5;
@@ -112,12 +112,19 @@ export class LeadIn {
   outAt: number | null = null;      // sim time of the last handover (the lights shown out for a moment)
   spot: LeadSpot | null = null;
   private resets = 0;               // Session.resets at the start: another placement (a stuck car put back) ends it
+  private ers = false;              // Conditions.ers before the lead-in, which runs with it on (begin)
 
   constructor(private readonly session: Session) {}
 
   // Start the lead-in: the car put at its spot, a fresh car rolling at the speed there, the lights all off.
+  // The hybrid deploys for the lead-in whatever the conditions say (the time trial's have it off): on its engine
+  // alone the F1 cannot always gain the speed it brings to the start spot on a lap in the few hundred metres before
+  // it (flat out all the way it came to Jeddah's 6 km/h slow), and with it the capped throttle (input) takes it there
+  // at that speed. The handover gives the conditions and the battery back (end, Vehicle.freshStart).
   begin() {
     const ses = this.session, car = ses.car;
+    if (!this.active) this.ers = ses.conditions.ers;
+    ses.setConditions({ ers: true });
     const spot = this.spot = leadSpot(car, ses.track, ses.startS, ses.flyingSpeed(car, ses.startS));
     ses.restartAt(spot.s, spot.speed);
     this.resets = ses.resets;
@@ -125,7 +132,13 @@ export class LeadIn {
   }
 
   // Ended without a handover (the setting turned off, the autopilot switched on, a room's weekend placing the car).
-  cancel() { this.active = false; this.lit = 0; }
+  // (The car goes on as it is: every caller but the autopilot's switch places it afresh.)
+  cancel() { this.end(); this.lit = 0; }
+
+  private end() {
+    if (this.active) this.session.setConditions({ ers: this.ers });
+    this.active = false;
+  }
 
   // This tick's input: the autopilot's during the lead-in, else the player's. The lead-in's speeds (leadSpeeds, where
   // the car is) cap its throttle, flat out up to them and off 0.5 m/s over (braking from 3 m/s over), so a car
@@ -152,9 +165,10 @@ export class LeadIn {
     let d = wrapI(ses.car.proj.s - spot.s, tr.L);
     if (d > tr.L - 200) d = 0;      // (just behind the spot)
     if (d >= spot.dist) {
+      this.end();
       ses.car.freshStart?.();
       ses.timing.reset();           // nothing the autopilot did counts
-      this.active = false; this.lit = 0; this.outAt = ses.simTime;
+      this.lit = 0; this.outAt = ses.simTime;
       return true;
     }
     const j = Math.min(spot.times.length - 1, Math.round(d / (tr.L / tr.N)));

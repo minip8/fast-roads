@@ -190,7 +190,8 @@ have started at without them (within a few km/h). Your steering and pedals do no
 the throttle and it is down at lights out. The camera, look behind, the menu (which pauses the lead-in) and R (which
 begins it again) all work during it. Nothing the autopilot does counts: the timing starts afresh at lights out, and
 the tyres and brakes are given the heat a start at the start spot gives them, so a lap from the lights is the same
-lap as one from a start without them. The **Start lights** setting (Settings, Driving) turns the lead-in off, for
+lap as one from a start without them. (The F1's hybrid helps the autopilot through the lead-in, so that the car
+reaches the start spot at its usual speed; it is off again, the battery full, when the lights go out.) The **Start lights** setting (Settings, Driving) turns the lead-in off, for
 the start exactly as described above; there is none in a multiplayer room or with `?autopilot`.
 
 ## Race conditions (tyre wear, compounds, a wet track)

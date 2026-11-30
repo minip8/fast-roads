@@ -90,6 +90,30 @@ describe('lead-in', () => {
     expect(lead.active).toBe(true);
   });
 
+  it('runs with the hybrid on and gives the conditions and a full battery back at the handover', async () => {
+    const h = await session('lcf1', { track: 'jeddah', flying: true }), s = h.session, lead = new LeadIn(s);
+    expect(s.conditions.ers).toBe(false);
+    lead.begin();
+    expect(s.conditions.ers).toBe(true);
+    let low = 1, handed = false;
+    for (let k = 0; k < 20 / DT && !handed; k++) { s.tick(lead.input(PLAYER), true); low = Math.min(low, s.car.battery!); handed = lead.afterTick(); }
+    expect(handed).toBe(true);
+    expect(low).toBeLessThan(0.99);                      // (it deployed on the way)
+    expect([s.conditions.ers, s.car.ersAllowed, s.car.battery]).toEqual([false, false, 1]);
+    h.drive(3);                                          // ...and nothing is deployed or harvested from there
+    expect(s.car.battery).toBe(1);
+    // cancelled on the way, the conditions are the session's own again (here with the hybrid on: ?ers=1)
+    s.setConditions({ ers: true });
+    lead.begin();
+    for (let k = 0; k < 1 / DT; k++) { s.tick(lead.input(PLAYER), true); lead.afterTick(); }
+    lead.cancel();
+    expect(s.conditions.ers).toBe(true);
+    s.setConditions({ ers: false });
+    lead.begin(); lead.begin();                          // (R during a lead-in: the second keeps the first's)
+    lead.cancel();
+    expect(s.conditions.ers).toBe(false);
+  });
+
   it('leaves the start without it as it was (the setting off: Session.restart)', async () => {
     // a session's own start against a restart after a lead-in: the same car at the start spot, driving the same
     const a = await session('lcf1', { flying: true }), b = await session('lcf1', { flying: true });

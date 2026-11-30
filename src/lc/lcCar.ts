@@ -341,9 +341,12 @@ export class LcCar implements Vehicle {
     this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat);
   }
 
-  // Vehicle.freshStart: the tyres and brakes a placement at the start spot gives (warmTyres; kept while wear is on), the
-  // body left moving as it is.
+  // Vehicle.freshStart: the battery (full, nothing deployed or harvested this lap: the lead-in runs with the hybrid
+  // on) and the tyres and brakes a placement at the start spot gives (warmTyres; kept while wear is on), the body left
+  // moving as it is.
   freshStart() {
+    const v = this.vehicle;
+    v.ersEnergyJ = v.config.ers.ERS_MAX_CHARGE; v.lapDeployJ = v.lapHarvestJ = 0;
     if (this.wearing) return;
     this.warmTyres();
     this.refresh();

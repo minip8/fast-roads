@@ -95,8 +95,9 @@ export interface Vehicle {
   // nose), stopped or already rolling at `speed` (m/s) in the gear for it; state refreshed and prev = current.
   // `fresh`: a fresh car wherever it is, as at the start spot (the time trial's lead-in: leadIn.ts).
   placeAt(s: number, lat?: number, speed?: number, heading?: number, fresh?: boolean): void;
-  // Where it is, moving as it is, the tyres and brakes a placement at the start spot would have given it (the
-  // lead-in's handover: at the heat of a lap; kept while the tyres wear). Cars without tyre heat have none.
+  // Where it is, moving as it is, the tyres, brakes and battery a placement at the start spot would have given it
+  // (the lead-in's handover: tyres at the heat of a lap, kept while they wear; a full battery). Cars without tyre
+  // heat have none.
   freshStart?(): void;
   // A car-to-car contact (collide.ts): move the body and change its velocity and yaw rate by `d`, state refreshed.
   // Between ticks, after readState; prev is left alone, so rendering interpolates through the shove.

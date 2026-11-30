@@ -338,9 +338,12 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   `Session.flyingSpeed`, reaches out of each corner; the sample nearest 5 s that is straight for 15 m either side)
   with `Session.restartAt` (a reset, timing reset, extras placed), as a fresh car (`placeAt`'s `fresh`: on LibreCorsa
   a new engine wherever it is, without making it the first-placement spot, so every lead-in starts identically).
+  The lead-in runs with `Conditions.ers` on (the session's own given back when it ends): on its engine alone the F1
+  cannot always gain its flying speed in the stretch (Jeddah: 6 km/h short), and with the hybrid the capped throttle
+  takes it there.
   `input` is the autopilot's, its throttle capped by `leadSpeeds` (so a car stronger than the table reaches the start
   spot at its flying speed), else the player's; `afterTick` lights the lamps by the estimated time along the
-  stretch and at the start spot hands over: `Vehicle.freshStart` (the tyres and brakes a start spot placement gives)
+  stretch and at the start spot hands over: `Vehicle.freshStart` (the tyres, brakes and full battery a start spot placement gives)
   and `Timing.reset`. Any other placement (`Session.resets`) ends it. `startLights.ts` draws the lamps
   (`#leadLights`, the race's `#raceLights` look). Tests: `test/leadIn.test.ts` (the state machine) and
   `test/leadIn-<car>.test.ts` (every circuit: reaches the start spot with no reset, clear of the walls and inside
