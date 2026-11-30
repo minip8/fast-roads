@@ -24,6 +24,7 @@ import { SLICK_TRAITS, wetGripFactor, wetnessFromWater } from './vendor/sim/wet-
 // engine's state into ours.
 // ============================================================================
 const H = VehiclePhysics.FIXED_DT;
+const STALL_SHARE = 0.25; // an engine under this share of its idle has stalled (antiStall starts it again)
 const SLIP_MAX = 4;       // VehicleWheel.slip (1 at the grip peak) runs to thousands on a locked wheel: kept to a few times the peak
 
 // VehicleWheel.slip from the engine's wheel: 1 at the tyre's grip peak whichever way it slips. The engine's
@@ -428,6 +429,7 @@ export class LcCar implements Vehicle {
       out.shiftUp = k === 0 && shift > 0;
       out.shiftDown = k === 0 && shift < 0;
       if (this.neutral) out.clutch = 1; else if (out.clutch !== undefined) out.clutch = undefined;
+      this.antiStall(out);
       // Their autopilot's flap rule, so the flaps work themselves: ask whenever they may open and the foot is down.
       // The engine acts on the request's rising edge and refuses it while the brake is touched, so the request is
       // dropped every other step and made again: held, one refusal kept the flaps shut for the rest of the straight.
@@ -441,6 +443,23 @@ export class LcCar implements Vehicle {
     this.throttle = out.throttle; this.brake = out.brake;
     this.flapPrev = this.flapPos; this.flapPos = easeFlaps(this.flapPos, v.drsOpen, dt);
     this.refresh();
+  }
+
+  // What the engine's auto-clutch leaves out, before each engine step. It closes the clutch whenever the driven
+  // wheels turn faster than its lock speed in either direction, so a car spun round and rolling backwards in a forward
+  // gear (or forwards in reverse) had its engine dragged down through zero, and an engine at 0 rpm never runs again:
+  // the GT3's makes no power there (the F1's power curve starts at 1000 rpm, so it picked itself up). The throttle
+  // then did nothing. With the wheels turning against the gear the clutch bites only as far as the engine's revs
+  // allow (the engine side of its bite window), so it slips, the engine runs on above its bite speed and the
+  // throttle slows the car and pulls it away. An engine stopped anyway is started again at its idle.
+  private antiStall(out: VehicleInputs) {
+    const v = this.vehicle, cfg = v.config, gb = cfg.gearbox, cl = cfg.clutch, idle = cfg.engine.idleRpm;
+    if (v.rpm < STALL_SHARE * idle) v.engineOmega = idle * Math.PI / 30;
+    if (v.gear === 0) return;
+    const ratio = v.gear > 0 ? gb.ratios[v.gear - 1] : -gb.reverse, [dl, dr] = v.drivenWheels;
+    if ((v.wheels[dl].omega + v.wheels[dr].omega) * ratio >= 0) return;
+    const t = Math.min(1, Math.max(0, (v.rpm - cl.biteRpm) / (cl.lockRpm - cl.biteRpm))), bite = t * t * (3 - 2 * t);
+    if (bite < 1) out.clutch = Math.max(out.clutch ?? 0, 1 - bite);
   }
 
   // Whether a downshift into gear `to` would be refused: the engine's own test (requestShift), road rpm over the

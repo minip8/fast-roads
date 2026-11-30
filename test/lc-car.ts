@@ -286,6 +286,33 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       expect([car.gear, car.speedF > 1]).toEqual([1, true]);
     });
 
+    // A spin at speed leaves the car rolling backwards in a forward gear. The engine's clutch used to close on the
+    // backwards-turning wheels and drag the engine through zero, and the GT3's engine never ran again: at 0 rpm the
+    // throttle did nothing, in either box.
+    it.each([false, true])('keeps its engine running rolling backwards in gear after a spin, and pulls away (manual %s)', async (manual) => {
+      const { car, drive } = await session(id, { walls: false });
+      car.forceSurface = S_ASPHALT;
+      car.manual = manual;
+      const idle = lc(car).spec.config.engine.idleRpm, box = (o: Partial<DriveInput>) => inp({ autoGears: !manual, ...o });
+      drive(10, () => inp({ throttle: 1, autoGears: true }), () => car.speedF > 30);
+      car.applyContact({ dx: 0, dz: 0, dvx: -2 * car.vel.x, dvz: -2 * car.vel.z, dyaw: 0 });   // turned round, still going
+      let low = Infinity;
+      const watch = () => { low = Math.min(low, car.rpm); return false; };
+      drive(1, () => box({}), watch);                    // rolling backwards, off the pedals
+      drive(8, () => box({ brake: 1 }), () => watch() || car.vel.length() < 0.3);
+      expect(car.gear).toBeGreaterThan(0);
+      drive(4, () => box({ throttle: 1 }), watch);
+      expect(low).toBeGreaterThan(idle * 0.8);   // it went to 0
+      expect(car.speedF).toBeGreaterThan(8);
+    });
+
+    it('starts its engine again if it has stopped', async () => {
+      const { car, drive } = await session(id, { walls: false });
+      lc(car).vehicle.engineOmega = 0;
+      drive(3, () => inp({ throttle: 1 }));
+      expect(car.speedF).toBeGreaterThan(8);
+    });
+
     it('counts the time on its side, and the session puts it back', async () => {
       const { car, drive } = await session(id);
       const v = lc(car).vehicle, side = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);

@@ -118,6 +118,9 @@ and Driver cameras or hide it. It hides while you look back, in the menu, and on
   - **The wheels really spin and lock.** The engine has no driver aids of its own, so the game adds LibreCorsa's:
     ABS (always on) and traction control (the menu's setting). With traction control off, a held throttle swings
     the GT3's tail 20° out mid-corner and spins the F1 out of slow corners.
+  - **The engine does not stall.** Spun round and rolling backwards in gear, the clutch slips rather than let the
+    wheels drag the engine to a stop, so the throttle slows the car and pulls it away again, in either gearbox; an
+    engine that stops anyway is started again at once.
   - **Tyres start warm, as on a lap** (carcass about 91 °C on the F1, 64 front / 67 rear on the GT3, the tread
     cooler, the pressures up to match: the autopilot's tyres passing the start spot after seven laps), not out of
     their blankets, and heat and cool as they work: the tread surface, the carcass, inner/middle/outer bands, and the

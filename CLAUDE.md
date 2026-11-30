@@ -96,7 +96,7 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   on flat ground; `test/lc-gt3-reference.ts` ports LibreCorsa's own GT3 measurement and must match upstream's
   numbers to four decimals, so any accidental change to `src/lc/vendor/` shows up), `test/lc-driver.ts` (ABS, TC,
   keyboard and analog steering through `src/lc/driver.ts`, one file per car) and `test/lc-car.ts` (the cars in the
-  game's `Session`: start spot, walls, surfaces, placement and restarts, shifts and reverse, rendering, the F1's flaps and lap energy, tyre telemetry over a lap).
+  game's `Session`: start spot, walls, surfaces, placement and restarts, shifts and reverse, the anti-stall after a spin, rendering, the F1's flaps and lap energy, tyre telemetry over a lap).
   Tests that reach into our own physics use `ourCar(car)` / `ourSpec(spec)` from the harness, which fail for a car
   on another engine.
 - `test/ai-env.test.ts` checks the RL environment (`src/ai/`): the observation against its spec, bit-identical
@@ -526,7 +526,11 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
     fixed 2 ms steps, has its own rigid body and wall response, and has no ABS, TC or input shaping.
   - `lc/lcCar.ts`: `LcCar implements Vehicle`. Each 120 Hz tick runs 4 or 5 engine steps (25 per 6 ticks, counted in
     integers so it never drifts), with the driver around each. It owns our gearbox conventions (reverse as in the
-    gearbox under **Car physics**, one manual shift per tick, `shiftDenied`, neutral), the F1's flaps (open by themselves in
+    gearbox under **Car physics**, one manual shift per tick, `shiftDenied`, neutral), an anti-stall (`antiStall`,
+    every engine step: with the driven wheels turning against the gear, as after a spin, the clutch bites only within
+    the engine side of its bite window, since the engine's clutch closes on them and dragged the engine through 0 rpm,
+    where the GT3's makes no power and never ran again; an engine under a quarter of its idle is put back at idle;
+    never acts on a lap, so the pins are untouched), the F1's flaps (open by themselves in
     `straightWindows`: straights of 250 m+) and lap energy (`locateProgress`), and maps engine state to ours.
     A new car's first placement (wherever: the RL environment places fresh cars anywhere), and `placeAt` on that
     first-placement spot again (the start spot, which is the only place the session puts it), builds a
