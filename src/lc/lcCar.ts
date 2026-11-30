@@ -80,8 +80,9 @@ function copyTyre(from: WheelState, to: WheelState) {
 
 // The autopilot's grip plan in the wet (gripPlan): the engine's own water factor for the fitted tyre, less this share
 // per unit of the engine's wetness, for what that factor leaves out (a slick cooling out of its window, kerbs and
-// paint going slicker than the asphalt).
-const WET_PLAN_MARGIN = 0.1;
+// paint going slicker than the asphalt, and since e2430c3 the engine's rubber-temperature grip on a wet road,
+// evaluateWlfGripMultiplier, down to 0.84).
+const WET_PLAN_MARGIN = 0.2;
 
 class LcWheel implements VehicleWheel {
   grounded = false; surf = S_ASPHALT; out = false; slip = 0;
@@ -382,18 +383,23 @@ export class LcCar implements Vehicle {
     if (this.groundFor !== this.forceSurface) { v.setGround(trackGround(tr, this.forceSurface)); this.groundFor = this.forceSurface; }
 
     // --- gearbox, as Car's: one engine paddle (+1 up, -1 down) at most this tick. The engine's automatic box never
-    // enters or leaves reverse (its -1), so that is done with the paddles in either mode. Ours backs up on the brake:
+    // enters or leaves reverse (its -1), so that is done with the paddles in either mode. The engine's box is R, N, 1..
+    // (its own neutral, 0, between first and reverse, which it leaves for first on the throttle): reverse is two
+    // paddles down from first, a tick apart. Ours backs up on the brake:
     // held at a standstill it selects reverse, and the throttle near a standstill selects first again. The manual
     // box goes in and out of reverse only by the shifts.
     const autoBox = !this.manual || !!input.autoGears, g = v.gear, top = this.spec.config.gearbox.ratios.length;
     v.autoShift = autoBox;
     if (autoBox) this.neutral = false;      // the automatic box has no neutral
+    // Manual shifts wait for the one under way: the engine keeps a single paddle press while it shifts, so presses
+    // sent meanwhile would replace each other (three quick presses gave two gears).
+    this.shiftBusy = Math.max(0, this.shiftBusy - dt);
     let shift = 0;
     if (this.neutral) {
       // Neutral is the clutch held open (below) with the engine's box in a forward gear: first out of reverse, and
       // up through the gears while the road speed would over-rev the one it is in, so that leaving neutral fits.
       this.revTimer = 0;
-      if (g === -1 || (g < top && this.overRevs(g))) shift = 1;
+      if (this.pendingShift >= 0 && this.shiftBusy <= 0 && (g <= 0 || (g < top && this.overRevs(g)))) shift = 1;   // (not on the way down to reverse)
     } else if (!autoBox) this.revTimer = 0;
     else if (g === -1) {
       if (input.throttle > 0.1 && vF > -1) shift = 1;
@@ -402,16 +408,13 @@ export class LcCar implements Vehicle {
       this.revTimer += dt;
       if (this.revTimer > 0.35) shift = -1;   // down a gear a tick until reverse (a shift under way queues the next)
     } else this.revTimer = 0;
-    // Manual shifts wait for the one under way: the engine keeps a single paddle press while it shifts, so presses
-    // sent meanwhile would replace each other (three quick presses gave two gears).
-    this.shiftBusy = Math.max(0, this.shiftBusy - dt);
     if (!autoBox && this.pendingShift !== 0 && shift === 0 && this.shiftBusy <= 0) {
       // One press: reverse, neutral, first... A press in neutral is held while the box is still finding its gear.
       const dir = Math.sign(this.pendingShift);
       let held = false;
       if (this.neutral) {
         if (dir > 0) { if (g >= 1 && !this.overRevs(g)) this.neutral = false; else held = true; }
-        else if (Math.abs(vF) < 1) { shift = -1; if (g === 1) this.neutral = false; else held = true; }   // reverse, only at a standstill
+        else if (Math.abs(vF) < 1) { if (g === -1) this.neutral = false; else { shift = -1; held = true; } }   // reverse, only at a standstill
       } else if (dir > 0) {
         if (g === -1) { this.neutral = true; shift = 1; }
         else if (g < top) shift = 1;

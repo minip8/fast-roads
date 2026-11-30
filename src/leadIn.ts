@@ -101,7 +101,10 @@ export function leadSpot(car: Vehicle, tr: Track, startS: number, arrive: number
     times[j] = times[j - 1] + seg / Math.max(1, 0.5 * (v[i] + v[wrapI(i + 1, N)]));
   }
   const dist = wrapI(startS - tr.S[best], tr.L);
-  return { s: tr.S[best], speed: v[best], secs: times[n], dist, times, speeds: v };
+  // A car dropped in a bend (no straight spot in the window) starts with no yaw yet and runs wide at full cornering
+  // speed; trimming the placement speed slightly lets it turn in cleanly and still reach arrive by the start spot.
+  const speed = bend(best) > STRAIGHT ? v[best] * 0.92 : v[best];
+  return { s: tr.S[best], speed, secs: times[n], dist, times, speeds: v };
 }
 
 // The lead-in under way: started (begin) by the game for each time trial start, ticked with the session (input before

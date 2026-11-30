@@ -15,12 +15,12 @@ import { policyLaps } from './policyLap';
 const EXPECTED = {
   drift: { track: 'melbourne', car: 'drift', tc: true, time: '157.515', limit: 200 },
   driftNoTc: { track: 'melbourne', car: 'drift', tc: false, time: '157.492', limit: 200 },
-  silverstoneDrift: { track: 'silverstone', car: 'drift', tc: true, time: '169.789', limit: 220 },
+  silverstoneDrift: { track: 'silverstone', car: 'drift', tc: true, time: '169.787', limit: 220 },
   // on LibreCorsa's engine (src/lc)
-  lcGt3: { track: 'melbourne', car: 'lcgt3', tc: true, time: '133.860', limit: 170 },
-  silverstoneLcGt3: { track: 'silverstone', car: 'lcgt3', tc: true, time: '144.184', limit: 190 },
-  lcF1: { track: 'melbourne', car: 'lcf1', tc: true, time: '120.714', limit: 150 },
-  silverstoneLcF1: { track: 'silverstone', car: 'lcf1', tc: true, time: '128.304', limit: 160 },
+  lcGt3: { track: 'melbourne', car: 'lcgt3', tc: true, time: '137.786', limit: 170 },
+  silverstoneLcGt3: { track: 'silverstone', car: 'lcgt3', tc: true, time: '148.519', limit: 190 },
+  lcF1: { track: 'melbourne', car: 'lcf1', tc: true, time: '120.704', limit: 150 },
+  silverstoneLcF1: { track: 'silverstone', car: 'lcf1', tc: true, time: '128.277', limit: 160 },
 } satisfies Record<string, { track: TrackId; car: CarId; tc: boolean; time: string; limit: number }>;
 
 export function lapTest(lap: keyof typeof EXPECTED) {
@@ -31,28 +31,28 @@ export function lapTest(lap: keyof typeof EXPECTED) {
 // The rest of the calendar, TC on: run by npm run test:laps (test/calendar/<circuit>.test.ts, one file per circuit).
 type Times = Record<CarId, string>;
 const CALENDAR: Record<Exclude<TrackId, 'melbourne' | 'silverstone'>, Times> = {
-  shanghai: { lcf1: '124.091', lcgt3: '139.149', drift: '165.784' },
-  suzuka: { lcf1: '122.280', lcgt3: '137.825', drift: '167.861' },
-  miami: { lcf1: '117.089', lcgt3: '128.987', drift: '154.793' },
-  montreal: { lcf1: '97.208', lcgt3: '106.663', drift: '125.140' },
-  monaco: { lcf1: '98.678', lcgt3: '108.015', drift: '129.083' },
-  barcelona: { lcf1: '101.537', lcgt3: '114.500', drift: '139.402' },
-  spielberg: { lcf1: '87.927', lcgt3: '98.901', drift: '116.287' },
-  spa: { lcf1: '142.145', lcgt3: '158.782', drift: '193.374' },
-  hungaroring: { lcf1: '106.730', lcgt3: '118.607', drift: '141.232' },
-  zandvoort: { lcf1: '100.109', lcgt3: '111.803', drift: '134.716' },
-  monza: { lcf1: '109.782', lcgt3: '119.465', drift: '139.616' },
-  madrid: { lcf1: '132.376', lcgt3: '147.765', drift: '177.300' },
-  baku: { lcf1: '137.663', lcgt3: '152.232', drift: '174.202' },
-  singapore: { lcf1: '122.136', lcgt3: '135.727', drift: '159.088' },
-  austin: { lcf1: '133.075', lcgt3: '148.539', drift: '174.843' },
-  mexico: { lcf1: '105.431', lcgt3: '116.083', drift: '135.949' },
-  saopaulo: { lcf1: '96.772', lcgt3: '108.168', drift: '131.179' },
-  lasvegas: { lcf1: '122.029', lcgt3: '134.563', drift: '158.492' },
-  lusail: { lcf1: '117.722', lcgt3: '132.175', drift: '158.023' },
-  yasmarina: { lcf1: '117.465', lcgt3: '129.532', drift: '152.468' },
-  bahrain: { lcf1: '121.742', lcgt3: '135.226', drift: '156.183' },
-  jeddah: { lcf1: '128.500', lcgt3: '143.549', drift: '175.165' },
+  shanghai: { lcf1: '124.090', lcgt3: '143.316', drift: '165.785' },
+  suzuka: { lcf1: '122.236', lcgt3: '141.928', drift: '167.857' },
+  miami: { lcf1: '117.077', lcgt3: '132.926', drift: '154.793' },
+  montreal: { lcf1: '97.238', lcgt3: '109.777', drift: '125.142' },
+  monaco: { lcf1: '98.707', lcgt3: '110.975', drift: '129.083' },
+  barcelona: { lcf1: '101.532', lcgt3: '117.883', drift: '139.399' },
+  spielberg: { lcf1: '87.911', lcgt3: '101.871', drift: '116.288' },
+  spa: { lcf1: '142.087', lcgt3: '163.823', drift: '193.451' },
+  hungaroring: { lcf1: '106.763', lcgt3: '122.002', drift: '141.232' },
+  zandvoort: { lcf1: '100.105', lcgt3: '115.015', drift: '134.713' },
+  monza: { lcf1: '109.621', lcgt3: '123.623', drift: '139.617' },
+  madrid: { lcf1: '132.371', lcgt3: '152.072', drift: '177.288' },
+  baku: { lcf1: '137.655', lcgt3: '157.126', drift: '174.202' },
+  singapore: { lcf1: '122.165', lcgt3: '139.582', drift: '159.087' },
+  austin: { lcf1: '133.078', lcgt3: '152.843', drift: '174.846' },
+  mexico: { lcf1: '105.417', lcgt3: '119.447', drift: '135.949' },
+  saopaulo: { lcf1: '96.755', lcgt3: '111.517', drift: '131.180' },
+  lasvegas: { lcf1: '122.003', lcgt3: '139.053', drift: '158.490' },
+  lusail: { lcf1: '117.677', lcgt3: '136.147', drift: '158.021' },
+  yasmarina: { lcf1: '117.443', lcgt3: '133.531', drift: '152.470' },
+  bahrain: { lcf1: '121.734', lcgt3: '139.186', drift: '156.183' },
+  jeddah: { lcf1: '128.480', lcgt3: '148.095', drift: '175.161' },
 };
 
 // Laps pinned as they are although not clean: the drift car slides wide in Spa's fast sweepers (Blanchimont, then

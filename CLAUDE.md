@@ -46,8 +46,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   the game loop does, including the automatic resets; `until` stops early once the test has what it measures.
 - The simulation is deterministic, and Node and the browser agree to the millisecond. `test/laps.ts` pins
   autopilot lap times from the game's flying start at every circuit, so any physics or tuning change shows up
-  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.714 s (no hybrid in the time trial), `lcgt3` 133.860 s, drift car 157.515 s with TC on and 157.492 s off;
-  Silverstone `lcf1` 128.304 s, `lcgt3` 144.184 s, drift car 169.789 s. When a change is intended, check the
+  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.704 s (no hybrid in the time trial), `lcgt3` 137.786 s, drift car 157.515 s with TC on and 157.492 s off;
+  Silverstone `lcf1` 128.277 s, `lcgt3` 148.519 s, drift car 169.787 s. When a change is intended, check the
   handling still makes sense, then update the expected times and rewrite the autopilot's ghost laps (`GHOSTS=write`,
   below). Each lap test also checks that the car passes the start
   spot at the end of the lap within 2 km/h of its `TrackDef.flying` speed; `test/start.test.ts` checks the flying
@@ -116,8 +116,11 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   of the lap its file's provenance records from the trainer's evaluation: replace the file, and this checks the new
   one): Melbourne and Silverstone in `test/laps-rl.test.ts`, the other 22 with the circuit's pinned laps
   (`calendarLaps`, `npm run test:laps`). A car `policies.json` names no policy for is skipped (saying why): after an
-  `OBS_VERSION` change the old files cannot load, and a car has none until its policies are retrained (now: the GT3,
-  a specialist per circuit and `lcgt3.bin`, one policy for all 24, as its default).
+  `OBS_VERSION` change the old files cannot load, and a car has none until its policies are retrained. Now none: the
+  GT3's (a specialist per circuit and `lcgt3.bin`, still in `public/ai/`) were trained on the engine before its
+  re-vendoring at e2430c3 and are unlisted (`policies.json` is `{}`): on it none gets 500 m from the flying start (the
+  tyres start in their window now and read hot to them; with the old start heat the Melbourne specialist drives
+  off). A policy listed again must be one evaluated on the current physics, as its provenance is what this checks.
 - Multiplayer: `test/net-*.test.ts` cover `src/net/` and the relay on their own (docs/net.md, **Tests**;
   `test/net-cf.test.ts` runs the Cloudflare relay in local workerd through wrangler's `unstable_startWorker`, ~3 s);
   `test/multiplayer.test.ts` joins game Sessions (harness `session()`) through an in-process `Relay` over
@@ -554,11 +557,15 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   builds the right class; `stepPhysics` calls `car.step`, steps the Rapier world only for Rapier cars, then
   `car.readState`. Code outside `car.ts` must use `Vehicle` / `CarInfo`, never `Car` / `CarSpec`.
 - **LibreCorsa engine (`src/lc/`)**: the `lcgt3` and `lcf1` cars (menu names "GT3", "F1 2026"; the ids and their
-  best-times `storeKey`s keep the `lc` from when Rapier twins of both existed; the F1's is `.lcf1v2`, since its
-  `.lcf1` times were set with the hybrid deploying in the time trial).
-  - `lc/vendor/`: LibreCorsa's car physics (`VehiclePhysics`, github.com/KhazP/librecorsa, MIT) and the two cars'
-    data, copied nearly verbatim. Do not edit it except to re-vendor: its README lists the upstream commit, the
-    files and the four edits (one removes third-party CC BY-NC-SA rain-tyre data; keep it out). The engine runs
+  best-times `storeKey`s keep the `lc` from when Rapier twins of both existed; they are `.lcf1v3` and `.lcgt3v2`:
+  `.lcf1` times were set with the hybrid deploying in the time trial, `.lcf1v2` and `.lcgt3` on the engine before
+  its re-vendoring at e2430c3).
+  - `lc/vendor/`: LibreCorsa's car physics (`VehiclePhysics`, github.com/KhazP/librecorsa, AGPL-3.0-or-later, so the
+    game is too) and three cars' data (the GT3, the tuned LC26 and the LC25 Prototype, which is not one of the
+    game's cars yet), copied nearly verbatim. Do not edit it except to re-vendor: its README lists the upstream
+    commit, the files and the five edits (one removes third-party rain-tyre data, Cxjovich's CC BY-NC-SA curves and
+    Nuzzi's ratios used with permission given to LibreCorsa; keep them out: `withGenericRainTyres` in `cars.ts`
+    rebuilds a car's rain tyres without them). The engine runs
     fixed 2 ms steps, has its own rigid body and wall response, and has no ABS, TC or input shaping.
   - `lc/lcCar.ts`: `LcCar implements Vehicle`. Each 120 Hz tick runs 4 or 5 engine steps (25 per 6 ticks, counted in
     integers so it never drifts), with the driver around each. It owns our gearbox conventions (reverse as in the
@@ -567,12 +574,16 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     the engine side of its bite window, since the engine's clutch closes on them and dragged the engine through 0 rpm,
     where the GT3's makes no power and never ran again; an engine under a quarter of its idle is put back at idle;
     never acts on a lap, so the pins are untouched), the F1's flaps (open by themselves in
-    `straightWindows`: straights of 250 m+), its hybrid (below) and lap energy (`locateProgress`), and maps engine
+    `straightWindows`: LibreCorsa's `straightModeWindows` on our samples, straights of 250 m+ joined across short
+    gentle kinks), its hybrid (below) and lap energy (`locateProgress`), and maps engine
     state to ours. The hybrid deploys only while `Conditions.ers` (off in `TIME_TRIAL`, on in every session of a
     race weekend: `Weekend`) and the player's switch (`Vehicle.ersDeploy` / `setErsDeploy`, the `ers` key; on in a
     new car, kept on the `LcCar` through restarts) are both on: the engine's RAC mode, else `LcSpec.ersOff`, the
     unused LIC slot redefined in `cars.ts` (`withErsOffMode`) as RAC with `deployFraction` 0 (no deploy, no
-    turbo-lag fill; harvest as RAC's). `applyConditions` sets it, so also on a rebuilt engine. CHR is not that: it
+    turbo-lag fill; harvest as RAC's; under the engine's 2026 energy rules, `ers-2026.ts`, it may still superclip
+    at full throttle while the battery is not full). The game gives the engine no `ersCircuit` (the FIA's per-event
+    figures are on LibreCorsa's own lap distances) and no braking-zone table, so it runs the rules' defaults (8.5 MJ a
+    lap, the base curves); Overtake and Boost stay off. `applyConditions` sets it, so also on a rebuilt engine. CHR is not that: it
     also harvests off the engine at part throttle.
     A new car's first placement (wherever: the RL environment places fresh cars anywhere), and `placeAt` on that
     first-placement spot again (the start spot, the only place the session puts it but the lead-in's), or one with
@@ -585,10 +596,11 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     battery (48% at Albert Park; a lap leaves it at its 20% floor); the per-lap energy
     allowances reset at the line, where the progress wraps. Either way, with wear off (the time trial), the
     tyres and brakes are fresh, the discs at their start temperature and the tyres not in their blankets but at the
-    heat of a lap (`warmTyres`: `LcSpec.warmTyres`, every band's surface, bulk and core node per axle, the
-    autopilot's at the start spot after seven laps, moved by the window difference for a compound other than the
-    soft; the pressure by the engine's gas law), written before the engine's `reset` with `keepTyres`, so its settle
-    runs on them and the memo still applies. With wear on, a placement keeps the tyres (wear and heat) as they are,
+    heat of a lap (`warmTyres`: `LcSpec.warmTyres`, every band's surface, bulk and core node, the inflation gas and
+    the rim per axle, the autopilot's at the start spot after seven laps, moved by the window difference for a
+    compound other than the soft; the pressure from the gas's heat by the engine's gas law; plank wear and coolant
+    reset as the engine's own fresh set does), written before the engine's `reset` with `keepTyres`, so its settle
+    runs on them (the engine's settle memo is only for its own fresh sets, so this settle is not memoised). With wear on, a placement keeps the tyres (wear and heat) as they are,
     copied into the rebuilt engine (`copyTyre`); only `fitTyres` fits a new set. Of the engine's tyre model, heat
     (surface, carcass, I/M/O bands), pressure and brake-disc heat are always live and change grip; wear, graining,
     blistering and flat spots run at `Conditions.wearScale` (0 in the time trial: `applyConditions` sets the
@@ -604,7 +616,7 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     `Vehicle.compounds` (the default first), `compound`, `fitTyres(id, 'blanket' | 'lap')` (the engine's
     `setCompound`, brake discs kept), `tyreWear`, `wearing`, `gripPlan()`. Wetness 0..1 is `waterMm` (3 w² mm) and
     the engine's `wetness` from it; rain intensity is read by nothing in the physics. The F1's rain compounds are
-    `withGenericRainTyres` in `cars.ts` (the vendored ones use placeholder data, vendor README edit 4); the F1's
+    `withGenericRainTyres` in `cars.ts` (the vendored ones use placeholder data, vendor README edit 5); the F1's
     compounds wear at the engine's generic rate times `F1_COMPOUND_WEAR` (lc26-data's per-compound wearPerJ). The
     aids read the fitted compound at every step. Time trial runs stay bit-identical: every new number is 1 or 0
     there and `gripPlan()` is null. Tests standing for a race or testing the hybrid set `ers: true` (`test/tyres.ts`
@@ -618,10 +630,13 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     rack position, rate-limited and not scaled by speed, as LibreCorsa's (the owner asked for the speed-sensitive
     lock these cars first had to be removed; the tyres' peak is at 0.2-0.5 of the travel, see `driver.ts`).
     Autopilot `steerAngle`: straight to the road wheels. ABS is always on; the TC setting switches TC between the
-    car's "semi_pro" dial and off. Per-car numbers are `GT3_DRIVER` / `F1_DRIVER`.
+    car's "semi_pro" dials and off (the GT3: its endurance ABS maps and slip-angle TC dial, as upstream's profile;
+    the wet-road slide term on any water). Per-car numbers are `GT3_DRIVER` / `F1_DRIVER`. The port follows
+    upstream's adapter at e2430c3 (`F12026CarSim.ts` `electronicAids`, `driverCommand`, the car profiles).
   - The engine's axes are ours (x left, y up, z forward) but its steering input is + = right, and its reverse gear
-    is -1, as ours. Its box has no neutral: ours (gear 0) holds its clutch open (`inp.clutch`), with its box kept in
-    a forward gear that fits the road speed.
+    is -1, as ours. Its box is R, N, 1.. with a neutral (0) between first and reverse, left for first on the
+    throttle: reverse is two paddles down from first. Ours (gear 0) is not the engine's: it holds the clutch open
+    (`inp.clutch`), with the engine's box kept in a forward gear that fits the road speed.
 - **Car physics (`Car.step`)**: Rapier rigid body at a fixed 120 Hz (`DT`), with custom physics on top:
   - raycast suspension with anti-roll bars
   - Pacejka lateral curve with load sensitivity (`pac`, and `pacFront` for the fronts)

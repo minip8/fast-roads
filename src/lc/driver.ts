@@ -20,6 +20,7 @@ export interface DriverCar {
   electronics: CarElectronicsProfile;
   tcMinSpeedMs: number;              // the car profile's own TC floor (CarSimProfile.tcMinSpeedMs)
   dials: AidDials;                   // with TC on; TC off sets tcLevel 0
+  assisted: AidDials;                // their "assisted" preset, which the autopilot's dials move to on a wet road
   keyboardSteer: KeyboardSteerProfile;
   padLateralMu: number;              // grip the keyboard assist's yaw-rate guard assumes
   steerRatio: number;                // rim deg per road-wheel deg, for the rack-rate limit
@@ -36,6 +37,7 @@ export const GT3_DRIVER: DriverCar = {
   electronics: { ...AMG_GT3_ELECTRONICS, enduranceAbsMaps: true, tcSlipAngleDial: true },
   tcMinSpeedMs: AMG_GT3_ELECTRONICS.tcMinSpeedKmh / 3.6,
   dials: GT3_DIALS,
+  assisted: { tcLevel: 12, tc2Level: 9, absLevel: 11, tcSlipAngleLevel: 12 },
   keyboardSteer: { lowSpeedRate: 1.18, highSpeedRate: 0.78, returnRate: 1.0 },
   padLateralMu: 1.63,
   steerRatio: 14.2,
@@ -46,6 +48,7 @@ export const F1_DRIVER: DriverCar = {
   electronics: F1_ELECTRONICS,
   tcMinSpeedMs: 2,
   dials: F1_DIALS,
+  assisted: { tcLevel: 8, tc2Level: 9, absLevel: 9 },
   keyboardSteer: { lowSpeedRate: 1.3, highSpeedRate: 0.8, returnRate: 1 },
   padLateralMu: 1.75,
   steerRatio: 14,
@@ -80,7 +83,7 @@ class LcDriver implements EngineDriver {
   }
 
   frame(dt: number, input: DriveInput, tc: boolean) {
-    this.dials = tc ? this.car.dials : this.tcOff;
+    this.dials = !tc ? this.tcOff : input.steerAngle != null ? autopilotDials(this.car, this.v.wetness) : this.car.dials;
     this.steer = input.steer;
     this.analog = input.analog;
     this.angle = input.steerAngle ?? null;
@@ -117,6 +120,16 @@ class LcDriver implements EngineDriver {
   afterStep() { this.aids.afterStep(); }
   get tcActive() { return this.aids.tcActive; }
   get absActive() { return this.aids.absActive; }
+}
+
+// The autopilot's dials (F12026CarSim.ts autopilotDials): the car's own up to a wetness of 0.2, then stepped towards
+// the assisted preset's, reached at 0.8 (each dial rounded; never below the car's own). With TC off it has none.
+function autopilotDials(car: DriverCar, wetness: number): AidDials {
+  const d = car.dials, a = car.assisted, u = Math.min(1, Math.max(0, (wetness - 0.2) / 0.6));
+  if (u <= 0) return d;
+  const step = (x: number, y: number) => Math.round(x + (Math.max(x, y) - x) * u);
+  return { tcLevel: step(d.tcLevel, a.tcLevel), tc2Level: step(d.tc2Level, a.tc2Level), absLevel: step(d.absLevel, a.absLevel),
+    tcSlipAngleLevel: d.tcSlipAngleLevel !== undefined && a.tcSlipAngleLevel !== undefined ? step(d.tcSlipAngleLevel, a.tcSlipAngleLevel) : d.tcSlipAngleLevel };
 }
 
 export const makeDriver = (car: DriverCar): EngineDriverFactory => (v) => new LcDriver(v, car);

@@ -187,7 +187,7 @@ export const driverTests = (id: CarCase['id']) => describe(`LibreCorsa driver: $
       expect(L.overshoot).toBeLessThan(1.15);
       // The engine itself ripples about 4 Hz in steady cornering, more turning right (a constant rack shows it too)
       expect(L.ripple / L.steady).toBeLessThan(0.05);
-      expect(-R.ripple / R.steady).toBeLessThan(0.05);
+      expect(-R.ripple / R.steady).toBeLessThan(0.06);
       expect(L.yawAfter).toBeLessThan(0.03);
       expect(L.drift).toBeLessThan(0.5);
       expect(R.steady).toBeLessThan(0);

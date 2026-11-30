@@ -23,8 +23,10 @@ describe('wet track', () => {
     const h = await session('lcgt3', { flying: true }), v = () => (h.car as LcCar).vehicle;
     h.drive(4);
     expect(h.car.gripPlan()).toBeNull();
-    h.session.setConditions({ rain: 1, wetness: 0.7 });
-    expect(v().waterMm).toBe(waterMm(0.7));
+    // (0.4: on the e2430c3 engine slicks aquaplane in the 1.5 mm of 0.7 at the speed the car has here, 0.09 of their
+    // grip, which nothing could slow for in time)
+    h.session.setConditions({ rain: 1, wetness: 0.4 });
+    expect(v().waterMm).toBe(waterMm(0.4));
     const plan = h.car.gripPlan();
     expect(plan?.at(30)).toBeLessThan(0.9);
     let resets = 0;

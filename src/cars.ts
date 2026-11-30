@@ -220,18 +220,19 @@ const LC_F1_PAINT: Paint = { body: 0x1b2a4e, accent: 0xe8112d, stripe: 0xf5f5f5 
 export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid and flaps that open on every
   // straight. The hybrid deploys only in a race weekend (Conditions.ers), by itself (RAC mode) unless the player
-  // switches it off (ersOff); in the time trial the car runs on its engine alone. Its best times are '.lcf1v2': the
-  // '.lcf1' ones were set with the hybrid's power in the time trial too.
+  // switches it off (ersOff); in the time trial the car runs on its engine alone. Its best times are '.lcf1v3': the
+  // '.lcf1' ones were set with the hybrid's power in the time trial too, the '.lcf1v2' ones on LibreCorsa's engine
+  // before its re-vendoring at e2430c3.
   lcf1: {
-    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1v2', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL), halo: true,
+    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1v3', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL), halo: true,
     blurb: 'Single-seater with active aero', powerKw: 421,   // the engine (Lc26Tune); a race adds the MGU-K's 350 kW
     hint: 'LibreCorsa physics: flaps work themselves · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
     config: LC26_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: F1_COMPOUND_WEAR, ersOff: 'LIC',
     // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
-    // 91 deg C, 4 under the window (it heats on to 95-97 driven harder), the tread 64-69
+    // 95 deg C front, 106 rear, in the 95-110 window, the tread 62-75; the rears' gas and rims hot from the brakes
     warmTyres: {
-      front: { surface: [65, 64.5, 64], bulk: [78, 76.5, 75], core: [93.5, 91.5, 88], gas: 90, rim: 70 },
-      rear: { surface: [69, 69, 69], bulk: [79.5, 79.5, 78.5], core: [92, 91.5, 90.5], gas: 90, rim: 70 },
+      front: { surface: [75, 70, 62.5], bulk: [102, 90, 76], core: [106, 95.5, 83.5], gas: 103, rim: 113.5 },
+      rear: { surface: [74.5, 72.5, 70], bulk: [98, 94, 88], core: [110.5, 107, 101.5], gas: 149, rim: 225 },
     },
     ...lcBody(LC26_CONFIG, 35),
     rho: 1.225,
@@ -245,27 +246,29 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     race: { pitSecs: 2.5, wearScale: 1 },     // a front-running crew's four tyres; the wear the steps are set for
     cam: { up: 0.98, back: 0.3, down: 1.1 },
   },
-  // LibreCorsa's Mercedes-AMG GT3 on their engine (src/lc/vendor).
+  // LibreCorsa's Mercedes-AMG GT3 on their engine (src/lc/vendor). Its best times are '.lcgt3v2': the '.lcgt3' ones
+  // were set on the engine and car data before the re-vendoring at e2430c3 (the car is now an endurance GT3).
   lcgt3: {
-    id: 'lcgt3', name: 'GT3', storeKey: '.lcgt3', physics: 'lc', mesh: (spec) => buildGt3Mesh(spec, LC_GT3_PAINT, LC_GT3_MODEL),
-    blurb: 'Front-engined V8 GT racer', powerKw: 406,   // AmgGt3Config's crank power
+    id: 'lcgt3', name: 'GT3', storeKey: '.lcgt3v2', physics: 'lc', mesh: (spec) => buildGt3Mesh(spec, LC_GT3_PAINT, LC_GT3_MODEL),
+    blurb: 'Front-engined V8 GT racer', powerKw: 385,   // AmgGt3Config's crank power under its endurance trim (354 kW at the driveshafts)
     hint: 'LibreCorsa physics: tyre heat and pressure change the grip · ABS always on · with TC off the throttle steers it',
     config: AMG_GT3_CONFIG, driver: gt3Driver, fuelKg: 50, turbo: false, straightMode: false,
     compoundWear: {},                         // each compound has its own wear curve in the car's data
-    // As the F1's: carcass 64 front, 67 rear, a few degrees under the 70-85 window (driven at the limit it gets there)
+    // As the F1's: carcass 80 front, 82 rear, in the 70-85 window, the inner shoulders hottest
     warmTyres: {
-      front: { surface: [60.5, 59, 56], bulk: [63.5, 61, 58], core: [66.5, 64, 61], gas: 63, rim: 50 },
-      rear: { surface: [63, 62.5, 61], bulk: [65.5, 64.5, 63], core: [68.5, 67.5, 65.5], gas: 66, rim: 50 },
+      front: { surface: [71.5, 66, 57.5], bulk: [90.5, 79.5, 67], core: [89.5, 80.5, 70.5], gas: 80.5, rim: 81 },
+      rear: { surface: [78.5, 71, 60.5], bulk: [97, 84, 70], core: [93, 82.5, 71.5], gas: 74, rim: 62 },
     },
     ...lcBody(AMG_GT3_CONFIG, 50),
     rho: 1.225,                               // sea level, as their adapter runs it
     ClA: 2.5,                                 // measured on the engine: 1.53 N per (m/s)^2 of downforce at 108-252 km/h
-    // Their autopilot's cornering mu 1.6 (AmgGt3Sim), over our asphalt's 1.65 that the plan multiplies by
-    gripFront: 1.6 / 1.65, gripRear: 1.6 / 1.65,
+    // Their autopilot's cornering mu 1.52 (AmgGt3Sim since the endurance trim), over our asphalt's 1.65 that the plan
+    // multiplies by
+    gripFront: 1.52 / 1.65, gripRear: 1.52 / 1.65,
     autoGrip: 0.85, autoLong: 1.2,            // 0.85 of their envelope's 1.7 g low-speed braking, as their plan takes it
     autoCounter: 0, autoLift: 0,
-    autoUndersteer: 0.0025,                   // the 1.41 deg/g their reference manoeuvre measures on this engine
-    redline: 7900, idle: 2100, shiftPoint: 7500, shiftLightsFrom: 6200,   // their limiter, idle, upshift and shift lights
+    autoUndersteer: 0.0027,                   // the 1.54 deg/g their reference manoeuvre measures on this engine
+    redline: 7450, idle: 2100, shiftPoint: 7250, shiftLightsFrom: 5850,   // their limiter, idle and upshift; the lights 1600 rpm under it
     sound: GT3_VOICE,
     // a sprint-race tyre change with GT rules' small crew (two wheel guns); its tyres last about 4.1 times the F1's
     // laps at Melbourne (soft 170 / 43, medium 263 / 64, hard 385 / 90 at scale 1)

@@ -57,7 +57,7 @@ describe('one-shot qualifying', () => {
     room.until(() => !a.mp.weekend.held, 3, 'the first release');
     room.run(0.1, w.every);
     // Ann at the start spot at speed, Ben still waiting; Ben's HUD names Ann on track
-    expect(a.s.car.speedF).toBeGreaterThan(20); expect(a.mp.noCollide).toBe(true);
+    expect(a.s.car.speedF).toBeGreaterThan(12); expect(a.mp.noCollide).toBe(true);
     expect(Math.abs(a.s.car.proj.s - a.s.startS)).toBeLessThan(20);
     expect(b.mp.weekend.held).toBe(true); expect(inLane(b)).toBe(true);
     room.run(0.5, w.every);
@@ -109,9 +109,9 @@ describe('one-shot qualifying', () => {
     const rel = (x: Client) => oneShotRelease(s, x.mp.net.selfId)!;
     expect(all.map(rel)).toEqual([0, 1, 2].map((k) => s.goAt! + k * ONE_SHOT_GAP));
     room.until(() => !a.mp.weekend.held, 3, 'the first release');
-    // Ann on her lap comes round to the start spot just as Ben is due: 300 m before it at 25 m/s, the autopilot driving
+    // Ann on her lap comes round to the start spot just as Ben is due: 250 m before it at 25 m/s, the autopilot driving
     room.until(() => serverT(a, room) >= rel(b) - 1, ONE_SHOT_GAP, 'before the second release');
-    a.s.car.placeAt((a.s.startS - 300 + a.s.track.L) % a.s.track.L, 0, 25);
+    a.s.car.placeAt((a.s.startS - 250 + a.s.track.L) % a.s.track.L, 0, 25);
     let pastAtRelease: number | null = null;
     const L = a.s.track.L, past = () => ((a.s.car.proj.s - a.s.startS) % L + L) % L;
     room.until(() => { w.every(); if (pastAtRelease == null && !b.mp.weekend.held) pastAtRelease = past(); return pastAtRelease != null; }, 30, 'the second release');

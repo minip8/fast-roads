@@ -433,7 +433,13 @@ evaluated laps, the worker's build, a note).
 
 **In the game.** `public/ai/policies.json` names the files, per car id: `{ "lcf1": { "default": "lcf1.bin",
 "tracks": { "melbourne": "lcf1-melbourne.bin" } } }` (it is `{}` while no policy is trained on the current
-observation version; the tests that drive the game's own policy skip then). The circuit's specialist is used, else the car's default, else
+observation version, or none is trained on the current physics; the tests that drive the game's own policy skip then:
+`test/policyLap.ts` holds a listed policy within 1.5 s of the lap its provenance records, so a policy listed must have
+been evaluated on the physics the game runs now. The GT3's policies in `public/ai/` were trained on LibreCorsa's engine
+before its re-vendoring at e2430c3 and are unlisted: on the new engine none drives 500 m from the flying start, its
+tyres starting in their working window, hotter in `tyre_*_temp` than the start they were trained from: with the old
+start heat the Melbourne specialist drives off).
+The circuit's specialist is used, else the car's default, else
 the built-in autopilot drives (with a console warning); another car loads its own. `src/ai/policy.ts` parses the file
 (`parsePolicy`) and refuses one whose `obsVersion` is not the game's `OBS_VERSION`, whose `obs_dim` is not
 `observationSpec(env.obs)`'s length, or that lacks a control field; `Policy.run` computes the action (float32 between

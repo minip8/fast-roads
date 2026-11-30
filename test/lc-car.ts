@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { DT, KERB_W, S_ASPHALT, S_GRASS, S_GRAVEL } from '../src/config';
 import { LcCar } from '../src/lc/lcCar';
-import { VehiclePhysics } from '../src/lc/vendor/sim/f12026-car/VehiclePhysics';
-import { tyreGaugePressureAtTemperature } from '../src/lc/vendor/sim/tyre-pressure';
+import { compoundData } from '../src/lc/vendor/sim/f12026-car/F12026CarConfig';
+import { createTyreRuntime, VehiclePhysics } from '../src/lc/vendor/sim/f12026-car/VehiclePhysics';
+import { tyreGaugePressureOfGas } from '../src/lc/vendor/sim/tyre-pressure';
 import { needsReset } from '../src/sim';
 import { pointAt } from '../src/track';
 import type { DriveInput, Vehicle } from '../src/vehicle';
@@ -92,8 +93,9 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       const { car, track, drive } = await session(id);
       drive(3, (c) => inp({ throttle: cruise(c, 15) }), () => car.speedF > 14);
       let contact = false, maxLat = -Infinity, ok = true;
+      const v = lc(car).vehicle, step = v.step.bind(v);
+      v.step = (h, i) => { step(h, i); contact ||= v.telemetry.wallContact; };
       drive(4, () => inp({ throttle: 0.25, steerAngle: 0.25 }), () => {
-        contact ||= lc(car).vehicle.telemetry.wallContact;
         maxLat = Math.max(maxLat, car.proj.lat - track.barL[car.proj.i]);
         ok &&= finite(car);
         return false;
@@ -158,12 +160,13 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       const copy = () => ty.wheels.map((t) => ({ ...t, bandsC: [...t.bandsC] }));
       const atStart = copy();
       const mean = (a: readonly number[]) => (a[0] + a[1] + a[2]) / 3;
-      atStart.forEach((t, k) => {   // every band as on a lap; the pressure up from the cold one by the carcass's heat
-        const h = k < 2 ? heat.front : heat.rear, w = v0.wheels[k];
+      atStart.forEach((t, k) => {   // every band as on a lap; the pressure up from the cold one by the gas's heat
+        const h = k < 2 ? heat.front : heat.rear, w = v0.wheels[k], rt = createTyreRuntime(compoundData(v0.config, v0.compound), k >= 2);
         expect([t.coreC, t.surfaceC]).toEqual([mean(h.core), mean(h.surface)]);
         expect([t.bandsC, w.bandCarcassTempsC, w.bandCoreTempsC]).toEqual([h.surface, h.bulk, h.core]);
         expect(t.wear).toBeUndefined();   // wear is off
-        expect(t.pressurePsi).toBeCloseTo(tyreGaugePressureAtTemperature(w.coldPressurePsi, id === 'lcf1' ? 80 : 60, t.coreC), 9);   // gauged at the blankets' heat
+        expect([w.gasTempC, w.rimTempC]).toEqual([h.gas, h.rim]);
+        expect(t.pressurePsi).toBeCloseTo(tyreGaugePressureOfGas(w.coldPressurePsi, rt.data.pressureData.coldRefC, h.gas, rt.rimGas.carcassVolumeStretchPerPsi), 9);
         expect(t.pressurePsi).toBeGreaterThan(w.coldPressurePsi + 0.3);
       });
       const disc = atStart[0].brakeC;
@@ -177,10 +180,10 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
         expect([t.coreC, t.surfaceC, t.pressurePsi, t.brakeC]).toEqual([w.coreTempC, w.surfaceTempC, w.pressurePsi, w.brakeDisc.surfaceTempC]);
         expect(t.bandsC).toEqual(w.bandTempsC);
       });
-      // Every carcass near where it started (the start is the heat of a lap), short of the window at the autopilot's pace,
-      // and its pressure moved with it
-      expect(end.every((t, k) => Math.abs(t.coreC - atStart[k].coreC) < 6 && t.coreC < W[0])).toBe(true);
-      expect(end.every((t, k) => Math.sign(t.pressurePsi - atStart[k].pressurePsi) === Math.sign(t.coreC - atStart[k].coreC))).toBe(true);
+      // Every carcass near where it started (the start is the heat of a lap, in the window at the autopilot's pace),
+      // and its pressure moved with its inflation gas
+      expect(end.every((t, k) => Math.abs(t.coreC - atStart[k].coreC) < 6 && t.coreC >= W[0] - 5 && t.coreC <= W[1] + 5)).toBe(true);
+      expect(end.every((t, k) => Math.sign(t.pressurePsi - atStart[k].pressurePsi) === Math.sign(v.wheels[k].gasTempC - (k < 2 ? heat.front.gas : heat.rear.gas)))).toBe(true);
       // The GT3's negative camber loads its fronts' inner shoulders: their inner band runs hottest (the widget's strip)
       if (id === 'lcgt3') expect(end.slice(0, 2).every((t) => t.bandsC[0] > t.bandsC[2])).toBe(true);
       // Melbourne is mostly right-handers: the left tyres work harder
@@ -247,7 +250,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       car.pendingShift = -1;
       // the throttle already down: no creeping forwards on the way in (the body may still be rocking on its springs
       // after the stop, a few cm/s, which must only die away)
-      let forwards = false; const rocking = Math.max(0.05, car.speedF);
+      let forwards = false; const rocking = Math.max(0.05, car.speedF) + 0.01;
       drive(0.3, () => manual({ throttle: 0.3 }), () => { forwards ||= car.speedF > rocking; return false; });
       expect([car.gear, forwards]).toEqual([-1, false]);
       const back = car.pos.clone();

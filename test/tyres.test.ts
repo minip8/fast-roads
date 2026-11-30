@@ -27,7 +27,7 @@ describe('time trial', () => {
     s.setStoreTag('.race');
     expect(s.timing.storeKey).toBe(key + '.race');
     s.setCar(CARS.lcgt3);
-    expect(s.timing.storeKey).toMatch(/\.lcgt3\.race$/);
+    expect(s.timing.storeKey).toMatch(/\.lcgt3v2\.race$/);
   });
 });
 

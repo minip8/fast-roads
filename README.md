@@ -24,12 +24,10 @@ online, so a new deploy shows up on the next load.
 For development, append `?autopilot` to the URL to skip the menu and watch the built-in driver lap the circuit.
 The autopilot isn't part of the game itself. It laps every circuit cleanly in every car except the drift car at
 Spa, which slides wide in the fast sweepers there. `?autopilot=rl` has a driver trained by reinforcement learning
-drive instead (`ai/rl/`; the policies are in `public/ai/`, listed per car and circuit in `policies.json`: the
-GT3 has one for every circuit, a specialist each, fine-tuned from a policy trained on all 24, which is its fallback;
-they lap 11-21% quicker than the autopilot, e.g. Melbourne in 110.4 s against 133.9 s, and keep lapping, on the tyres
-they heat themselves, a second or two slower; each has since had a further round for a steadier steering wheel,
-at about 1% of the first lap); where there is none for the
-car and circuit, the built-in autopilot drives. `ai/rl/README.md` has how they are trained.
+drive instead (`ai/rl/`; the policies are in `public/ai/`, listed per car and circuit in `policies.json`). None is
+listed at the moment: the GT3's (a specialist for every circuit and one trained on all 24) were trained on the
+physics engine before its update to LibreCorsa's current one, and on it they no longer drive (they need retraining);
+where there is none for the car and circuit, the built-in autopilot drives. `ai/rl/README.md` has how they are trained.
 See docs/ai-env.md, **Trained policies in the game**. `?opponents=2` (that many of your car) or `?opponents=lcgt3,drift`
 (car ids: `lcf1`, `lcgt3`, `drift`) adds autopilot cars starting 30 m apart ahead of you, to drive into: a first step
 towards multiplayer, with no race rules, HUD or minimap for them. A restart puts them back too.
@@ -166,9 +164,8 @@ live delta reads zero, and it crosses the line at your best lap time, where it d
 It has no collision and casts no shadow, fades out when it is close to the camera (so in the Driver and Onboard
 cameras it never blocks the view), and shows on the track map as a light blue dot. Only a valid lap that beats your
 best becomes the ghost; it is saved with your best times, so it is there after a reload. Under Driving the ghost can
-instead be the **autopilot's** lap (the game's own driver in the same car from the same flying start: in the GT3 the
-driver trained by reinforcement learning, 11-21% quicker than the built-in one, which drives the F1's and the drift
-car's), or hidden. The autopilot's lap needs the network the first time (it is a small file per car and circuit).
+instead be the **autopilot's** lap (the game's own driver in the same car from the same flying start: the built-in
+one, or a driver trained by reinforcement learning where one is installed for the car and circuit), or hidden. The autopilot's lap needs the network the first time (it is a small file per car and circuit).
 The **delta** is to the ghost's lap: the live delta, and the one shown with a finished lap's time, count against the
 autopilot's lap while it is the ghost, and against your best lap otherwise (also with the ghost hidden).
 
