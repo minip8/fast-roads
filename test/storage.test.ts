@@ -99,15 +99,56 @@ describe('key bindings', () => {
     expect(DEFAULT_BINDINGS.throttle).toEqual(['KeyW', 'ArrowUp']);   // the defaults are never changed in place
   });
   it('give an action added since the save its default key, unless the save already uses that key', () => {
-    expect(DEFAULT_BINDINGS.lookBack).toEqual(['KeyB', null]);
-    const old = Object.fromEntries(Object.entries(DEFAULT_BINDINGS).filter(([a]) => a !== 'lookBack'));
+    expect(DEFAULT_BINDINGS.ers).toEqual(['KeyG', null]);
+    const old = { v: 2, ...Object.fromEntries(Object.entries(DEFAULT_BINDINGS).filter(([a]) => a !== 'ers')) };
     localStorage.setItem('fastroads.keys', JSON.stringify(old));
     expect(loadBindings()).toEqual(DEFAULT_BINDINGS);
-    localStorage.setItem('fastroads.keys', JSON.stringify({ ...old, help: ['KeyB', null] }));
+    localStorage.setItem('fastroads.keys', JSON.stringify({ ...old, help: ['KeyG', null] }));
     const b = loadBindings();
-    expect(b.help).toEqual(['KeyB', null]);
-    expect(b.lookBack).toEqual([null, null]);
-    expect(bindKey(b, 'lookBack', 1, 'ShiftLeft').lookBack).toEqual([null, 'ShiftLeft']);   // rebindable as any other
+    expect(b.help).toEqual(['KeyG', null]);
+    expect(b.ers).toEqual([null, null]);
+    expect(bindKey(b, 'ers', 1, 'KeyJ').ers).toEqual([null, 'KeyJ']);   // rebindable as any other
+  });
+  // Version 1 (no `v`): gearbox G, sound M, look behind B, and no ERS action.
+  const V1 = (() => {
+    const b: Record<string, unknown> = Object.fromEntries(Object.entries(DEFAULT_BINDINGS).filter(([a]) => a !== 'ers'));
+    return { ...b, gearbox: ['KeyG', null], mute: ['KeyM', null], lookBack: ['KeyB', null] };
+  })();
+  const noKeyTwice = (b: ReturnType<typeof loadBindings>) => {
+    const codes = Object.values(b).flat().filter((c) => c != null);
+    expect(new Set(codes).size).toBe(codes.length);
+  };
+  it('move a version 1 save still on the old defaults to the new ones: M gears, G ERS, B sound, Shift look behind', () => {
+    expect(DEFAULT_BINDINGS.gearbox).toEqual(['KeyM', null]);
+    expect(DEFAULT_BINDINGS.mute).toEqual(['KeyB', null]);
+    expect(DEFAULT_BINDINGS.lookBack).toEqual(['ShiftLeft', 'ShiftRight']);
+    localStorage.setItem('fastroads.keys', JSON.stringify(V1));
+    const b = loadBindings();
+    expect(b).toEqual(DEFAULT_BINDINGS);
+    noKeyTwice(b);
+    expect(loadBindings()).toEqual(b);                 // the same again on the next load
+    saveBindings(b);                                   // and once saved (as version 2)
+    expect(JSON.parse(localStorage.getItem('fastroads.keys')!).v).toBe(2);
+    expect(loadBindings()).toEqual(b);
+  });
+  it('keep the keys a version 1 save chose itself', () => {
+    // gearbox moved to X by the player: kept, and G is free for ERS; sound and look behind on the old defaults move
+    localStorage.setItem('fastroads.keys', JSON.stringify({ ...V1, gearbox: ['KeyX', null] }));
+    let b = loadBindings();
+    expect([b.gearbox, b.ers, b.mute, b.lookBack]).toEqual([['KeyX', null], ['KeyG', null], ['KeyB', null], ['ShiftLeft', 'ShiftRight']]);
+    noKeyTwice(b);
+    // G given to the camera, B to the help, Shift to shift down: the player's keys win, the moved defaults give way
+    localStorage.setItem('fastroads.keys', JSON.stringify({ ...V1, camera: ['KeyC', 'KeyG'], help: ['KeyB', null], shiftDown: ['ShiftLeft', null] }));
+    b = loadBindings();
+    expect([b.camera, b.help, b.shiftDown]).toEqual([['KeyC', 'KeyG'], ['KeyB', null], ['ShiftLeft', null]]);
+    expect([b.gearbox, b.ers, b.mute, b.lookBack]).toEqual([['KeyM', null], [null, null], [null, null], [null, 'ShiftRight']]);
+    noKeyTwice(b);
+    expect(loadBindings()).toEqual(b);
+    // a version 2 save that chose an old default (G for the gearbox) keeps it
+    saveBindings(bindKey(DEFAULT_BINDINGS, 'gearbox', 0, 'KeyG'));
+    b = loadBindings();
+    expect([b.gearbox, b.ers]).toEqual([['KeyG', null], [null, null]]);
+    noKeyTwice(b);
   });
   it('label keys briefly', () => {
     expect(['KeyW', 'Digit3', 'ArrowLeft', 'Numpad8', 'ShiftLeft', 'Space', 'F5'].map(keyLabel)).toEqual(['W', '3', '←', 'Num 8', 'L Shift', 'Space', 'F5']);

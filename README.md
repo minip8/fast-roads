@@ -448,12 +448,12 @@ The default keys (all but Esc can be changed in the menu's Controls tab):
 | N | Race weekends: the tyres the next pit stop fits (also the d-pad up) |
 | V | Mouse steering on/off (also in the menu) |
 | C | Cycle camera (onboard / driver / chase / far) |
-| B | Look behind (hold) |
-| G | Automatic / manual gears (also in the menu) |
+| Shift (either) | Look behind (hold) |
+| M | Automatic / manual gears (also in the menu) |
 | E / Q | Shift up / down (manual): reverse, neutral, first... A downshift that would over-rev is refused, and reverse is selected only at a standstill. In R the throttle drives backwards and the brake brakes |
 | T | Traction control on/off |
 | Esc / P | Open the menu (pauses, except a multiplayer race you are in) |
-| M / H | Mute / show or hide the key help |
+| B / H | Mute / show or hide the key help |
 
 Gamepad: RT throttle, LT brake, left stick steer, RB/LB shift up/down, Y camera, right stick click (hold) look behind,
 X or Back restart, d-pad down the pit request and d-pad up the next pit stop's tyres (race weekends), Start menu.

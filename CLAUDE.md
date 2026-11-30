@@ -362,8 +362,9 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
 - `settings.ts`: setting types, menu rows (`SETTING_DEFS`: label, section, optional hint, options, `slider`),
   defaults, load/save
 - `keys.ts`: keyboard actions and their two rebindable keys each (`Bindings`, saved in `localStorage`
-  `fastroads.keys`, apart from the settings), `bindKey` (a key moves from whatever action had it), `keyLabel`.
-  Esc (`MENU_KEY`) is fixed: it opens and closes the menu and cancels a rebind
+  `fastroads.keys`, apart from the settings, with a version `v`), `bindKey` (a key moves from whatever action had
+  it), `keyLabel`. `loadBindings` moves a version 1 save (no `v`) still on an old default (gearbox G, sound M, look
+  behind B) to the new one (M, B, both Shift keys; G is ERS), keeping every key the player chose. Esc (`MENU_KEY`) is fixed: it opens and closes the menu and cancels a rebind
 - `catalog.ts`: what the menu shows about each circuit (`circuitInfo`: place, length and an SVG outline from the
   centreline CSV), from `TRACKS` alone; optional `country` / `lengthKm` on a `TrackDef` are used if present
 - `menu.ts`: `Menu`, which talks to `main.ts` only through the `MenuHost` callbacks. A header with the main action
