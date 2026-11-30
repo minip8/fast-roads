@@ -33,9 +33,20 @@ describe('dash values', () => {
     expect(v.tc).toBeGreaterThanOrEqual(1);
     dashValues(car, timing, s.session.simTime, 0, 'mph', leds, 0, v);
     expect(v.speed).toBe(Math.round(Math.abs(car.speedF) * 2.236936));
-    // only the 2026 F1 has a battery and movable flaps
-    if (id === 'lcf1') { expect(v.battery).toBeGreaterThan(0); expect(v.battery).toBeLessThanOrEqual(100); expect([0, 1]).toContain(v.flaps); }
-    else { expect(v.battery).toBe(-1); expect(v.flaps).toBe(-1); }
+    // only the 2026 F1 has a battery, a hybrid (not deploying in the time trial; in a race on until switched off) and
+    // movable flaps
+    if (id === 'lcf1') { expect(v.battery).toBeGreaterThan(0); expect(v.battery).toBeLessThanOrEqual(100); expect([0, 1]).toContain(v.flaps); expect(v.ers).toBe(2); }
+    else { expect(v.battery).toBe(-1); expect(v.flaps).toBe(-1); expect(v.ers).toBe(-1); expect(car.ersDeploy).toBeUndefined(); }
+    if (id === 'lcf1') {
+      const ers = () => dashValues(car, timing, s.session.simTime, 0, 'kmh', leds, 0, v).ers;
+      s.session.setConditions({ ers: true });
+      expect(ers()).toBe(1);
+      car.setErsDeploy!(false);
+      expect(ers()).toBe(0);
+      s.session.setConditions({ ers: false });
+      expect(ers()).toBe(2);
+      car.setErsDeploy!(true);
+    }
     car.tc = false;
     dashValues(car, timing, s.session.simTime, 0, 'kmh', leds, 0, v);
     expect(v.tc).toBe(0);

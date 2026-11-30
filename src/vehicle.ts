@@ -66,6 +66,13 @@ export interface Vehicle {
   // Instruments (the cockpit display shows what a car has; undefined: the car has none)
   readonly tcActive: boolean; readonly absActive: boolean;   // traction control / ABS cut in during the last tick
   readonly battery?: number;         // energy store charge, 0..1 (hybrids)
+  // The hybrid's deployment (a car with a hybrid; undefined: none). It deploys while both are on: `ersAllowed`, the
+  // session's conditions (Conditions.ers: off in the time trial, on in a race weekend), and `ersDeploy`, the player's
+  // switch (on in a new car; placements, so restarts, keep it). Off, the hybrid only harvests. The autopilot never
+  // switches it.
+  readonly ersDeploy?: boolean;
+  readonly ersAllowed?: boolean;
+  setErsDeploy?(on: boolean): void;
   readonly flapsOpen?: boolean;      // movable wings open (cars that have them)
   readonly tyres?: VehicleTyres;     // tyre temperatures and pressures (cars whose physics models them)
   readonly shape: ContactShape;      // footprint and mass for car-to-car contact (collide.ts)

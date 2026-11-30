@@ -3,7 +3,7 @@ import { buildCarMesh, buildDriftMesh, buildGt3Mesh, type CarMesh, LC_F1_MODEL, 
 import type { EngineDriverFactory } from './lc/engineDriver';
 import { f1Driver, gt3Driver } from './lc/driver';
 import type { CompoundId } from './conditions';
-import { compoundData, deriveRainCompound, type CarPhysicsConfig } from './lc/vendor/sim/f12026-car/F12026CarConfig';
+import { compoundData, deriveRainCompound, type CarPhysicsConfig, type PerformanceModeName } from './lc/vendor/sim/f12026-car/F12026CarConfig';
 import { LC26_TUNED_CONFIG } from './lc/vendor/sim/f12026-car/Lc26Tune';
 import { LC26_TYRES } from './lc/vendor/sim/lc26-data';
 import { AMG_GT3_CONFIG } from './lc/vendor/sim/gt3/AmgGt3Config';
@@ -111,6 +111,9 @@ export interface LcSpec extends CarInfo {
   // Multiplier on the engine's wear rate per compound (absent: 1), for a car whose compounds have no wear data of
   // their own in the engine (the F1's: see F1_COMPOUND_WEAR).
   compoundWear: Partial<Record<CompoundId, number>>;
+  // The engine's performance mode with the MGU-K's deployment switched off (Vehicle.ersDeploy), for a
+  // hybrid the player controls; deployment on is RAC. Absent: no hybrid to control.
+  ersOff?: PerformanceModeName;
 }
 export interface TyreHeat { surface: Band3; bulk: Band3; core: Band3 }
 type Band3 = [inner: number, middle: number, outer: number];
@@ -173,7 +176,14 @@ function withGenericRainTyres(cfg: CarPhysicsConfig): CarPhysicsConfig {
     },
   };
 }
-const LC26_CONFIG = withGenericRainTyres(LC26_TUNED_CONFIG);
+// ERS deployment off: RAC as it is (its harvest under braking and on the lift, its store floor), with the MGU-K
+// deploying nothing (deployFraction 0: no deploy and no turbo-lag fill), in the LIC slot, which the game never uses.
+// CHR is not this: it also harvests off the engine at part throttle and in top gear, which costs power.
+function withErsOffMode(cfg: CarPhysicsConfig): CarPhysicsConfig {
+  const rac = cfg.performanceModes.RAC;
+  return { ...cfg, performanceModes: { ...cfg.performanceModes, LIC: { ...rac, performance_mode_name: 'LIC', deployFraction: 0 } } };
+}
+const LC26_CONFIG = withErsOffMode(withGenericRainTyres(LC26_TUNED_CONFIG));
 
 // The F1's compounds have no wear data in the engine (VehiclePhysics wears them all at its one generic rate), but
 // LibreCorsa's LC26 data gives each a wear rate (lc26-data.ts wearPerJ: the medium 0.65 and the hard 0.45 of the
@@ -188,13 +198,15 @@ const LC_GT3_PAINT: Paint = { body: 0xc3c7cc, accent: 0x00a19b, stripe: 0x00a19b
 const LC_F1_PAINT: Paint = { body: 0x1b2a4e, accent: 0xe8112d, stripe: 0xf5f5f5 };   // navy, red (the built body, until its model loads; the model is painted the same)
 
 export const CARS: Record<CarId, AnyCarSpec> = {
-  // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid that deploys and harvests by itself
-  // (RAC mode), and flaps that open on every straight.
+  // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid and flaps that open on every
+  // straight. The hybrid deploys only in a race weekend (Conditions.ers), by itself (RAC mode) unless the player
+  // switches it off (ersOff); in the time trial the car runs on its engine alone. Its best times are '.lcf1v2': the
+  // '.lcf1' ones were set with the hybrid's power in the time trial too.
   lcf1: {
-    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL), halo: true,
-    blurb: 'Hybrid single-seater with active aero', powerKw: 771,   // 421 kW engine (Lc26Tune) + 350 kW MGU-K
-    hint: 'LibreCorsa physics: hybrid and flaps work themselves · ABS always on · keep TC on unless you like spinning',
-    config: LC26_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: F1_COMPOUND_WEAR,
+    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1v2', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL), halo: true,
+    blurb: 'Single-seater with active aero', powerKw: 421,   // the engine (Lc26Tune); a race adds the MGU-K's 350 kW
+    hint: 'LibreCorsa physics: flaps work themselves · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
+    config: LC26_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: F1_COMPOUND_WEAR, ersOff: 'LIC',
     // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
     // 91 deg C, 4 under the window (it heats on to 95-97 driven harder), the tread 64-69
     warmTyres: {

@@ -10,7 +10,7 @@ import { policyLaps } from './policyLap';
 // Autopilot lap times from the game's flying start, pinned to the millisecond. The simulation is deterministic, so
 // they only change when physics or car tuning changes (or the start: TrackDef.startBack and .flying, before the last
 // corners: the drift car's laps come out the same as a lap after a lap, to a few ms; the LibreCorsa cars' depend on
-// what the run-up leaves them: tyres placed at the heat of a lap, and the F1's battery, which a restart fills). If you changed handling on purpose, check the car still behaves, then update them here.
+// what the run-up leaves them: tyres placed at the heat of a lap; the F1 runs without its hybrid, as the time trial does). If you changed handling on purpose, check the car still behaves, then update them here.
 // Each lap has its own test file (laps-*.test.ts), so Vitest runs them in parallel.
 const EXPECTED = {
   drift: { track: 'melbourne', car: 'drift', tc: true, time: '157.515', limit: 200 },
@@ -19,8 +19,8 @@ const EXPECTED = {
   // on LibreCorsa's engine (src/lc)
   lcGt3: { track: 'melbourne', car: 'lcgt3', tc: true, time: '133.860', limit: 170 },
   silverstoneLcGt3: { track: 'silverstone', car: 'lcgt3', tc: true, time: '144.184', limit: 190 },
-  lcF1: { track: 'melbourne', car: 'lcf1', tc: true, time: '116.548', limit: 150 },
-  silverstoneLcF1: { track: 'silverstone', car: 'lcf1', tc: true, time: '123.931', limit: 160 },
+  lcF1: { track: 'melbourne', car: 'lcf1', tc: true, time: '120.714', limit: 150 },
+  silverstoneLcF1: { track: 'silverstone', car: 'lcf1', tc: true, time: '128.304', limit: 160 },
 } satisfies Record<string, { track: TrackId; car: CarId; tc: boolean; time: string; limit: number }>;
 
 export function lapTest(lap: keyof typeof EXPECTED) {
@@ -31,28 +31,28 @@ export function lapTest(lap: keyof typeof EXPECTED) {
 // The rest of the calendar, TC on: run by npm run test:laps (test/calendar/<circuit>.test.ts, one file per circuit).
 type Times = Record<CarId, string>;
 const CALENDAR: Record<Exclude<TrackId, 'melbourne' | 'silverstone'>, Times> = {
-  shanghai: { lcf1: '120.174', lcgt3: '139.149', drift: '165.784' },
-  suzuka: { lcf1: '118.488', lcgt3: '137.825', drift: '167.861' },
-  miami: { lcf1: '113.803', lcgt3: '128.987', drift: '154.793' },
-  montreal: { lcf1: '93.796', lcgt3: '106.663', drift: '125.140' },
-  monaco: { lcf1: '95.415', lcgt3: '108.015', drift: '129.083' },
-  barcelona: { lcf1: '98.597', lcgt3: '114.500', drift: '139.402' },
-  spielberg: { lcf1: '84.080', lcgt3: '98.901', drift: '116.287' },
-  spa: { lcf1: '137.918', lcgt3: '158.782', drift: '193.374' },
-  hungaroring: { lcf1: '103.014', lcgt3: '118.607', drift: '141.232' },
-  zandvoort: { lcf1: '97.017', lcgt3: '111.803', drift: '134.716' },
-  monza: { lcf1: '106.156', lcgt3: '119.465', drift: '139.616' },
-  madrid: { lcf1: '128.259', lcgt3: '147.765', drift: '177.300' },
-  baku: { lcf1: '132.938', lcgt3: '152.232', drift: '174.202' },
-  singapore: { lcf1: '118.152', lcgt3: '135.727', drift: '159.088' },
-  austin: { lcf1: '128.476', lcgt3: '148.539', drift: '174.843' },
-  mexico: { lcf1: '101.737', lcgt3: '116.083', drift: '135.949' },
-  saopaulo: { lcf1: '94.338', lcgt3: '108.168', drift: '131.179' },
-  lasvegas: { lcf1: '117.605', lcgt3: '134.563', drift: '158.492' },
-  lusail: { lcf1: '114.683', lcgt3: '132.175', drift: '158.023' },
-  yasmarina: { lcf1: '113.081', lcgt3: '129.532', drift: '152.468' },
-  bahrain: { lcf1: '117.158', lcgt3: '135.226', drift: '156.183' },
-  jeddah: { lcf1: '125.261', lcgt3: '143.549', drift: '175.165' },
+  shanghai: { lcf1: '124.091', lcgt3: '139.149', drift: '165.784' },
+  suzuka: { lcf1: '122.280', lcgt3: '137.825', drift: '167.861' },
+  miami: { lcf1: '117.089', lcgt3: '128.987', drift: '154.793' },
+  montreal: { lcf1: '97.208', lcgt3: '106.663', drift: '125.140' },
+  monaco: { lcf1: '98.678', lcgt3: '108.015', drift: '129.083' },
+  barcelona: { lcf1: '101.537', lcgt3: '114.500', drift: '139.402' },
+  spielberg: { lcf1: '87.927', lcgt3: '98.901', drift: '116.287' },
+  spa: { lcf1: '142.145', lcgt3: '158.782', drift: '193.374' },
+  hungaroring: { lcf1: '106.730', lcgt3: '118.607', drift: '141.232' },
+  zandvoort: { lcf1: '100.109', lcgt3: '111.803', drift: '134.716' },
+  monza: { lcf1: '109.782', lcgt3: '119.465', drift: '139.616' },
+  madrid: { lcf1: '132.376', lcgt3: '147.765', drift: '177.300' },
+  baku: { lcf1: '137.663', lcgt3: '152.232', drift: '174.202' },
+  singapore: { lcf1: '122.136', lcgt3: '135.727', drift: '159.088' },
+  austin: { lcf1: '133.075', lcgt3: '148.539', drift: '174.843' },
+  mexico: { lcf1: '105.431', lcgt3: '116.083', drift: '135.949' },
+  saopaulo: { lcf1: '96.772', lcgt3: '108.168', drift: '131.179' },
+  lasvegas: { lcf1: '122.029', lcgt3: '134.563', drift: '158.492' },
+  lusail: { lcf1: '117.722', lcgt3: '132.175', drift: '158.023' },
+  yasmarina: { lcf1: '117.465', lcgt3: '129.532', drift: '152.468' },
+  bahrain: { lcf1: '121.742', lcgt3: '135.226', drift: '156.183' },
+  jeddah: { lcf1: '128.500', lcgt3: '143.549', drift: '175.165' },
 };
 
 // Laps pinned as they are although not clean: the drift car slides wide in Spa's fast sweepers (Blanchimont, then

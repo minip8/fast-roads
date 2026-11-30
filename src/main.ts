@@ -490,6 +490,11 @@ export async function main() {
     if (input.takeAction('shiftDown')) car.pendingShift = Math.max(car.pendingShift - 1, -2);
     if (car.shiftDenied) { car.shiftDenied = false; hud.showMsg('Downshift blocked<small>Engine would over-rev</small>', 1); }
     if (input.takeAction('tc')) { cycleSetting('tc'); hud.showMsg(`Traction control ${car.tc ? 'ON' : 'OFF'}`, 1.2); }
+    if (input.takeAction('ers')) {
+      if (car.ersDeploy == null || !car.setErsDeploy) hud.showMsg(`ERS<small>${car.spec.name} has no hybrid to control</small>`, 1.2);
+      else if (!car.ersAllowed) hud.showMsg('No ERS in the time trial<small>The engine alone: the hybrid deploys in race weekends</small>', 1.8);
+      else { car.setErsDeploy(!car.ersDeploy); hud.showMsg(car.ersDeploy ? 'ERS deployment ON<small>The hybrid deploys and harvests by itself</small>' : 'ERS deployment OFF<small>Harvesting only: saving the battery</small>', 1.5); }
+    }
     if (input.takeAction('mute')) { cycleSetting('sound'); hud.showMsg(audio.muted ? 'Sound off' : 'Sound on', 1); }
     if (input.takeAction('steering')) {
       cycleSetting('steering');

@@ -112,6 +112,7 @@ export class LcCar implements Vehicle {
   // driver-facing state
   gear = 1; rpm = 0; steer = 0; throttle = 0; brake = 0;
   tcActive = false; absActive = false;      // the aids cut in on any engine step of the last tick
+  private ersOn = true;                     // ERS deployment (ersDeploy)
   tc = true; manual = false; assist = false;
   pendingShift = 0; shiftDenied = false;
   forceSurface?: number;
@@ -263,12 +264,14 @@ export class LcCar implements Vehicle {
 
   // The conditions as the engine takes them: its wear scale (times the compound's rate where the car's data has no
   // wear of its own: LcSpec.compoundWear), the water film on the road and how wet that makes it act, the air and track
-  // temperatures. The time trial's are what build() always gave the engine, so its laps are unchanged.
+  // temperatures, and the hybrid's mode (RAC while it may deploy and the player has it on, else the spec's mode
+  // without deployment: ersOff). The time trial's tyres, water and temperatures are what build() always gave the engine.
   private applyConditions(v: VehiclePhysics) {
-    const c = this.conditions, mm = waterMm(c.wetness);
+    const c = this.conditions, mm = waterMm(c.wetness), off = this.spec.ersOff;
     v.realism.tyreWearScale = c.wearScale * (this.spec.compoundWear[this.compound.id] ?? 1);
     v.waterMm = mm; v.wetness = wetnessFromWater(mm);
     v.ambientC = c.airC; v.trackTempC = c.trackC;
+    if (off) v.setPerformanceMode(c.ers && this.ersOn ? 'RAC' : off);
   }
 
   // The autopilot's plan (Vehicle.gripPlan): the fitted compound's peak grip over the soft's, the grip left at the
@@ -486,6 +489,15 @@ export class LcCar implements Vehicle {
   // Instruments: the 2026 F1's battery and flaps (the GT3 has neither; its engine keeps a 1 J store for the maths).
   get battery() { const v = this.vehicle, max = v.config.ers.ERS_MAX_CHARGE; return max > 1000 ? v.ersEnergyJ / max : undefined; }
   get flapsOpen() { return this.spec.straightMode ? this.vehicle.drsOpen : undefined; }
+  // The hybrid (Vehicle.ersDeploy / ersAllowed): the player's switch, kept on the car, so a rebuilt engine (a restart)
+  // starts in it too; it deploys only while the conditions allow it as well (applyConditions).
+  get ersDeploy() { return this.spec.ersOff ? this.ersOn : undefined; }
+  get ersAllowed() { return this.spec.ersOff ? this.conditions.ers : undefined; }
+  setErsDeploy(on: boolean) {
+    if (!this.spec.ersOff) return;
+    this.ersOn = on;
+    this.applyConditions(this.vehicle);
+  }
 
   // Our view of the engine's driver-facing and wheel state after a tick.
   private refresh() {

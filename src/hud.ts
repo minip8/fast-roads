@@ -106,7 +106,7 @@ export class Hud {
       `${k('pit')} pit request: box this lap · ${k('tyre')} next pit stop tyres (race weekends)`,
       `${k('gearbox')} auto / manual gears · ${k('shiftUp')} ${k('shiftDown')} shift up / down`,
       `${k('steering')} mouse steering (L/R click throttle/brake, scroll shift)`,
-      `${k('camera')} camera · ${k('lookBack')} look behind (hold) · ${k('tc')} traction control · ${k('mute')} sound`,
+      `${k('camera')} camera · ${k('lookBack')} look behind (hold) · ${k('tc')} traction control · ${k('ers')} ERS deployment (F1) · ${k('mute')} sound`,
       `<kbd>${keyLabel(MENU_KEY)}</kbd> ${k('menu')} menu and settings · ${k('help')} hide this`,
       '<span class="muted">Gamepad: RT throttle, LT brake, left stick steer, right stick click look behind, d-pad down pit request, d-pad up next tyres, Start menu</span>',
     ].map((r) => `<div>${r}</div>`).join('');
@@ -166,7 +166,8 @@ export class Hud {
     let surf = 0;
     for (const w of car.wheels) surf = Math.max(surf, w.surf);
     const surfName = SURF[surf].name;
-    setText(el.flags, `${car.manual ? 'MANUAL' : 'AUTO'} · TC ${car.tc ? 'ON' : 'OFF'}${f.autoOn ? ' · AUTOPILOT' : ''}${f.paused ? ' · PAUSED' : ''}${f.netGhost ? ' · GHOST' : ''}${surfName !== 'asphalt' ? ' · ' + surfName.toUpperCase() : ''}`);
+    const ers = car.ersDeploy == null || !car.ersAllowed ? '' : ` · ERS ${car.ersDeploy ? 'ON' : 'OFF'}${car.battery != null ? ` ${Math.round(clamp(car.battery, 0, 1) * 100)}%` : ''}`;
+    setText(el.flags, `${car.manual ? 'MANUAL' : 'AUTO'} · TC ${car.tc ? 'ON' : 'OFF'}${ers}${f.autoOn ? ' · AUTOPILOT' : ''}${f.paused ? ' · PAUSED' : ''}${f.netGhost ? ' · GHOST' : ''}${surfName !== 'asphalt' ? ' · ' + surfName.toUpperCase() : ''}`);
     if (this.msgTimer > 0 && (this.msgTimer -= dt) <= 0) el.msg.classList.remove('show');
     if (f.mouseSteer != null) setStyle(el.mouseKnob, 'left', (50 - f.mouseSteer * 50) + '%');
     if (this.helpTimer > 0 && (this.helpTimer -= dt) <= 0) { this.helpShown = false; this.syncHelp(); }

@@ -128,7 +128,7 @@ describe('autopilot through the environment', () => {
     }
     const i = e.info;
     expect(i[INFO.end_reason]).toBe(END.lapDone);
-    expect(i[INFO.lap_time].toFixed(3)).toBe('116.548');   // as test/laps.ts pins it
+    expect(i[INFO.lap_time].toFixed(3)).toBe('120.714');   // as test/laps.ts pins it
     expect(i[INFO.lap_valid]).toBe(1);
     expect(i[INFO.sector1] + i[INFO.sector2] + i[INFO.sector3]).toBeCloseTo(i[INFO.lap_time], 6);
     // the progress reward sums to the distance from the start spot round to the line (to within the last step)
@@ -240,7 +240,8 @@ describe('random starts', () => {
           expect(worked).not.toBeCloseTo(start, 2);
           e.reset({ car, s: 700, lat: 1.5, heading: 0.1, speed: 30 });
           expect(e.car.tyres!.wheels[2].coreC).toBeCloseTo(start, 6);
-          if (car === 'lcf1') expect(e.car.battery).toBeGreaterThan(bat!);
+          // the time trial's F1 deploys nothing, so its battery is full throughout (and full in the fresh car)
+          if (car === 'lcf1') expect([bat, e.car.battery]).toEqual([1, 1]);
         }
       }
     });

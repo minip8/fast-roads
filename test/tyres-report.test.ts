@@ -25,7 +25,7 @@ const lcCompounds = (car: CarId): CompoundId[] => car === 'drift' ? ['allweather
 // n laps from the flying start (placed again in these conditions, so at their start speed), after `then`.
 async function laps(carId: CarId, compound: CompoundId, n: number, conditions: Partial<Conditions>, then?: (s: Awaited<ReturnType<typeof session>>) => void) {
   const h = await session(carId, { flying: true });
-  h.session.setConditions(conditions);
+  h.session.setConditions({ ers: true, ...conditions });   // a race's: the F1's hybrid deploys
   if (compound !== h.car.compound.id) h.car.fitTyres(compound, 'lap');
   h.session.restart();
   then?.(h);

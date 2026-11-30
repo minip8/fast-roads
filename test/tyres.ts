@@ -24,13 +24,14 @@ export function stretch(h: Harness) {
   return { time: timing.lapStart == null ? NaN : s.simTime - timing.lapStart, resets };
 }
 
-// A fresh session on `compound` (at the heat of a lap, as the time trial's start) in `conditions`, its car placed
-// again so the start speed is the one for them, then `before` (wear set, say), then the stretch.
+// A fresh session on `compound` (at the heat of a lap, as the time trial's start) in `conditions` (a race's: the F1's
+// hybrid deploys unless they say `ers: false`), its car placed again so the start speed is the one for them, then
+// `before` (wear set, say), then the stretch.
 export async function timedStretch(carId: CarId, { compound, conditions = {}, before }: {
   compound?: CompoundId; conditions?: Partial<Conditions>; before?: (h: Harness) => void;
 } = {}) {
   const h = await session(carId, { flying: true });
-  h.session.setConditions(conditions);
+  h.session.setConditions({ ers: true, ...conditions });
   if (compound && compound !== h.car.compound.id) h.car.fitTyres(compound, 'lap');
   if (compound || Object.keys(conditions).length) h.session.restart();
   before?.(h);

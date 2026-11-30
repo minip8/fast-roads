@@ -140,6 +140,7 @@ export class Weekend {
     this.strikes = new Strikes(notify, PIT.limitKmh / 3.6);
     this.nextCompound = session.car.compound.id;
     session.setStoreTag('.mp');
+    session.setConditions({ ers: true });   // the hybrid deploys in every session of a weekend (not in the time trial)
     session.autoReset = () => this.autoReset();
   }
 
@@ -149,7 +150,7 @@ export class Weekend {
     s.autoReset = null;
     s.timing.pitLaneInvalid = true;
     s.timing.runup = this.def.startBack;
-    s.setConditions({ wearScale: 0, rain: 0, wetness: 0 });
+    s.setConditions({ wearScale: 0, rain: 0, wetness: 0, ers: false });
     s.setStoreTag('');
     s.car.fitTyres(s.car.compounds[0].id, 'lap');
     s.restart();
@@ -632,7 +633,7 @@ export class Weekend {
     const car = this.session.car;
     this.session.setConditions({
       wearScale: this.net.settings.tyreWear * car.spec.race.wearScale,
-      rain: Math.round(c.rain * 200) / 200, wetness: Math.round(c.wet * 200) / 200,
+      rain: Math.round(c.rain * 200) / 200, wetness: Math.round(c.wet * 200) / 200, ers: true,
     });
     if (this.phase === 'lobby') return;
     const raining = c.rain > (this.wasRaining ? 0.08 : 0.15), wet = c.wet > (this.wasWet ? 0.25 : 0.4);

@@ -106,6 +106,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
 
     it('is put back on the track (same car, fresh tyres) and restarted (a fresh car at the start)', async () => {
       const { car, track, drive, session: s } = await session(id, { walls: false });
+      s.setConditions({ ers: true });                   // the F1's hybrid deploys, as in a race, to have spent some battery
       const first = lc(car).vehicle, start = first.wheels.map((w) => w.surfaceTempC);
       drive(6, (c, t) => inp({ throttle: cruise(c, 30, 0.6), steerAngle: 0.02 * Math.sin(t) }));
       const v = lc(car).vehicle, battery = v.ersEnergyJ, deployed = v.lapDeployJ, at = car.proj.s;
@@ -149,6 +150,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
     // The engine's tyre and brake heat as Vehicle.tyres reports it (the HUD's tyre widget), over the pinned flying lap
     it('reports its tyres: warm as on a lap at the start, worked over a lap, back to that on a restart', async () => {
       const { car, timing, drive, session: s } = await session(id, { flying: true });
+      s.setConditions({ ers: true });   // the F1's hybrid on, as in a race: its MGU-K's harvest brakes the rear axle (below)
       const ty = car.tyres!, v0 = lc(car).vehicle, heat = lc(car).spec.warmTyres;
       const W = id === 'lcf1' ? [95, 110] : [70, 85];   // the compounds' full-grip carcass temperatures
       expect(ty.windowC).toEqual([W, W]);
@@ -243,8 +245,10 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       drive(1, () => manual({ brake: 1 }));
       expect(car.gear).toBe(0);
       car.pendingShift = -1;
-      let forwards = false;                                // the throttle already down: no creeping forwards on the way in
-      drive(0.3, () => manual({ throttle: 0.3 }), () => { forwards ||= car.speedF > 0.05; return false; });
+      // the throttle already down: no creeping forwards on the way in (the body may still be rocking on its springs
+      // after the stop, a few cm/s, which must only die away)
+      let forwards = false; const rocking = Math.max(0.05, car.speedF);
+      drive(0.3, () => manual({ throttle: 0.3 }), () => { forwards ||= car.speedF > rocking; return false; });
       expect([car.gear, forwards]).toEqual([-1, false]);
       const back = car.pos.clone();
       drive(2, () => manual({ throttle: 0.3 }));

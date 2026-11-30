@@ -75,6 +75,7 @@ export interface DashValues {
   delta: number;       // live delta to the best lap in hundredths, NONE without one
   last: number; best: number;   // ms, -1 without one
   battery: number;     // % charge, -1 without a battery
+  ers: number;         // the hybrid's deployment: -1 no hybrid, 0 switched off, 1 on, 2 not in this session (time trial)
   flaps: number;       // -1 none, 0 shut, 1 open
   tc: number; abs: number;      // 0 off, 1 on, 2 cutting in (ABS is always on)
   throttle: number; brake: number;   // 0..10
@@ -83,9 +84,9 @@ export interface DashValues {
 }
 export const NONE = 1e9;
 const KEYS: (keyof DashValues)[] = ['gear', 'speed', 'rpm', 'lights', 'flash', 'lap', 'lapNo', 'valid', 'delta', 'last', 'best',
-  'battery', 'flaps', 'tc', 'abs', 'throttle', 'brake', 'tyre', 'compound'];
+  'battery', 'ers', 'flaps', 'tc', 'abs', 'throttle', 'brake', 'tyre', 'compound'];
 export const blankValues = (): DashValues => ({ gear: -9, speed: -1, rpm: -1, lights: -1, flash: -1, lap: -2, lapNo: -1, valid: -1, delta: -1,
-  last: -2, best: -2, battery: -2, flaps: -2, tc: -1, abs: -1, throttle: -1, brake: -1, tyre: -2, compound: -2 });
+  last: -2, best: -2, battery: -2, ers: -2, flaps: -2, tc: -1, abs: -1, throttle: -1, brake: -1, tyre: -2, compound: -2 });
 
 // Shift lights lit out of n: they fill from the car's shiftLightsFrom to its upshift point (as the HUD's).
 export function shiftLights(spec: CarInfo, gear: number, rpm: number, n: number) {
@@ -108,6 +109,7 @@ export function dashValues(car: Vehicle, timing: Timing, simTime: number, alpha:
   out.last = timing.lastLap ? Math.round(timing.lastLap.time * 1000) : -1;
   out.best = timing.store.bestLap != null ? Math.round(timing.store.bestLap * 1000) : -1;
   out.battery = car.battery == null ? -1 : Math.round(clamp(car.battery, 0, 1) * 100);
+  out.ers = car.ersDeploy == null ? -1 : !car.ersAllowed ? 2 : car.ersDeploy ? 1 : 0;
   out.flaps = car.flapsOpen == null ? -1 : car.flapsOpen ? 1 : 0;
   out.tc = !car.tc ? 0 : car.tcActive ? 2 : 1;
   out.abs = car.absActive ? 2 : 1;
@@ -256,14 +258,15 @@ function drawF1(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, unit: S
   box(ctx, 0, 148, side - 4, h - 148, deltaColour(v.delta));
   text(ctx, deltaText(v.delta), (side - 4) / 2, 204, 54, deltaColour(v.delta));
   text(ctx, 'DELTA', (side - 4) / 2, 166, 20, C.label);
-  // right: battery charge with a bar, flaps
-  const x0 = w - side + 4, bw = side - 4;
-  text(ctx, 'BATT', x0 + 4, 20, 22, C.label, 'left');
-  text(ctx, v.battery < 0 ? '--' : String(v.battery), x0 + bw - 32, 62, 72, C.text, 'right');
+  // right: battery charge with a bar (switched off: ERS OFF and a grey bar; no hybrid in the session: NO ERS, no
+  // charge), flaps
+  const x0 = w - side + 4, bw = side - 4, off = v.ers === 0, none = v.ers === 2;
+  text(ctx, none ? 'NO ERS' : off ? 'ERS OFF' : 'BATT', x0 + 4, 20, 22, off ? C.amber : C.label, 'left');
+  text(ctx, v.battery < 0 || none ? '--' : String(v.battery), x0 + bw - 32, 62, 72, none ? C.dim : C.text, 'right');
   text(ctx, '%', x0 + bw - 4, 72, 28, C.label, 'right');
   box(ctx, x0, 98, bw, 30);
-  if (v.battery > 0) {
-    ctx.fillStyle = v.battery < 20 ? C.amber : C.green;
+  if (v.battery > 0 && !none) {
+    ctx.fillStyle = off ? C.dim : v.battery < 20 ? C.amber : C.green;
     ctx.fillRect(x0 + 5, 103, (bw - 10) * v.battery / 100, 20);
   }
   // the flaps' lamp, sharing its row with the tyres while they wear

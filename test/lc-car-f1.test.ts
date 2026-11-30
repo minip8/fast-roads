@@ -58,7 +58,8 @@ describe('lcf1', () => {
   });
 
   it('resets its lap energy allowance as it crosses the line', async () => {
-    const { car, track, drive } = await session('lcf1');
+    const { car, track, drive, session: s } = await session('lcf1');
+    s.setConditions({ ers: true });                     // the hybrid deploys, as in a race
     const v = lc(car).vehicle;
     car.placeAt(track.L - 370);                       // the start of the straight, to be past 100 km/h well before the line
     // The engine wraps its lap at the centre of mass during a tick; proj is where the tick started
@@ -73,5 +74,42 @@ describe('lcf1', () => {
     expect(after).toBeGreaterThanOrEqual(0);
     expect(after).toBeLessThan(10e3);                 // and starting again from nothing after it
     expect(at).toBeLessThan(car.speedF * DT + 0.1);   // within the tick that crossed the line
+  });
+
+  // The hybrid: no deployment in the time trial (the default conditions), so the battery stays full and the car is
+  // slower down a straight; in a race (Conditions.ers) it deploys while the player's switch is on (the default). The
+  // switch off deploys nothing again, a restart keeps it, and back on it deploys as before.
+  it('deploys its hybrid only in a race, and only while the player has it on', async () => {
+    const run = async (ers: boolean, on: boolean) => {
+      const { car, track, drive, session: s } = await session('lcf1');
+      const v = lc(car).vehicle;
+      expect([car.ersDeploy, car.ersAllowed, v.performanceMode]).toEqual([true, false, 'LIC']);
+      s.setConditions({ ers });
+      if (!on) car.setErsDeploy!(false);
+      car.placeAt(track.L - 400, 0, 30);              // rolling down the start straight at 108 km/h
+      const charge = v.ersEnergyJ;
+      drive(3, () => inp({ throttle: 1 }));
+      return { car, v, s, drive, spent: charge - v.ersEnergyJ, speed: car.speedF };
+    };
+    const race = await run(true, true), tt = await run(false, true), off = await run(true, false);
+    expect(race.v.performanceMode).toBe('RAC');
+    expect(race.spent).toBeGreaterThan(300e3);
+    for (const r of [tt, off]) {
+      expect(r.v.performanceMode).toBe('LIC');
+      expect(r.spent).toBeLessThanOrEqual(0);         // nothing deployed (harvesting is still on)
+      expect(r.speed).toBeLessThan(race.speed - 5);   // about half the power
+    }
+    expect([tt.speed, tt.v.ersEnergyJ]).toEqual([off.speed, off.v.ersEnergyJ]);   // the same car either way
+    expect(off.car.ersDeploy).toBe(false);
+    off.s.restart();
+    expect([off.car.ersDeploy, lc(off.car).vehicle.performanceMode]).toEqual([false, 'LIC']);   // a fresh engine, still off
+    off.car.setErsDeploy!(true);
+    off.car.placeAt(off.s.track.L - 400, 0, 30);
+    const v = lc(off.car).vehicle, charge = v.ersEnergyJ;
+    off.drive(3, () => inp({ throttle: 1 }));
+    expect(charge - v.ersEnergyJ).toBeCloseTo(race.spent, -3);   // as if it had never been off
+    // back in the time trial (leaving a room): no deployment, whatever the switch
+    off.s.setConditions({ ers: false });
+    expect([off.car.ersDeploy, v.performanceMode]).toEqual([true, 'LIC']);
   });
 });

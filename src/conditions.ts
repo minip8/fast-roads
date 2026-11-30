@@ -3,9 +3,9 @@ import { clamp } from './util';
 // ============================================================================
 // Session conditions: how a session runs the cars' physics, whichever engine drives them. The Session owns them
 // (Session.conditions, setConditions) and hands them to every car it has or builds; each engine maps them to its own
-// model (LcCar: LibreCorsa's wear, water and temperatures; Car: the drift car's simple grip scale). The defaults are
-// the time trial, which runs exactly as before conditions existed (the pinned laps): no wear, a dry track, and the
-// temperatures the LibreCorsa engine always had.
+// model (LcCar: LibreCorsa's wear, water, temperatures and hybrid; Car: the drift car's simple grip scale). The
+// defaults are the time trial: no wear, a dry track, the temperatures the LibreCorsa engine always had, and no hybrid
+// power.
 // ============================================================================
 export interface Conditions {
   // Tyre wear rate: 0 = no wear (time trial), 1 = real, higher to make a short race's tyres go off as a long one's
@@ -19,10 +19,14 @@ export interface Conditions {
   wetness: number;
   airC: number;                      // air temperature (deg C): tyre and brake cooling, tyre pressure
   trackC: number;                    // track surface temperature (deg C): tyre cooling through the contact patch
+  // The hybrid's deployment allowed (a car with a hybrid: the F1's MGU-K). Off in the time trial, where the F1 runs on
+  // its engine alone; on in a race weekend, where the player can still switch it off (Vehicle.setErsDeploy).
+  ers: boolean;
 }
 
-// The time trial: LibreCorsa's engine defaults (27 deg C air, 41 deg C track), which our LibreCorsa cars always ran at.
-export const TIME_TRIAL: Readonly<Conditions> = Object.freeze({ wearScale: 0, rain: 0, wetness: 0, airC: 27, trackC: 41 });
+// The time trial: LibreCorsa's engine defaults (27 deg C air, 41 deg C track), which our LibreCorsa cars always ran at,
+// and no hybrid deployment.
+export const TIME_TRIAL: Readonly<Conditions> = Object.freeze({ wearScale: 0, rain: 0, wetness: 0, airC: 27, trackC: 41, ers: false });
 
 // Conditions with every number finite and in range (a bad keyframe must not reach the physics); missing or
 // non-finite fields take `base`'s.
@@ -34,11 +38,12 @@ export function normalizeConditions(c: Partial<Conditions>, base: Readonly<Condi
     wetness: clamp(num(c.wetness, base.wetness), 0, 1),
     airC: clamp(num(c.airC, base.airC), -20, 60),
     trackC: clamp(num(c.trackC, base.trackC), -20, 80),
+    ers: typeof c.ers === 'boolean' ? c.ers : base.ers,
   };
 }
 
 export const sameConditions = (a: Readonly<Conditions>, b: Readonly<Conditions>) =>
-  a.wearScale === b.wearScale && a.rain === b.rain && a.wetness === b.wetness && a.airC === b.airC && a.trackC === b.trackC;
+  a.wearScale === b.wearScale && a.rain === b.rain && a.wetness === b.wetness && a.airC === b.airC && a.trackC === b.trackC && a.ers === b.ers;
 
 // Water film on the road (mm) for a track wetness, as LibreCorsa's engine takes it: 3 mm at 1, rising with the square
 // so the scale's lower half is the damp-to-wet range where the grip changes most. On the engine's own labels
@@ -50,8 +55,9 @@ export function waterMm(wetness: number): number {
   return MAX_WATER_MM * w * w;
 }
 
-// The development URL flags (main.ts): ?wear= (wearScale), wet= (wetness), rain=, airc=, trackc= (deg C) and
-// compound= (a CompoundId, fitted where the car has it). Null without any of them.
+// The development URL flags (main.ts): ?wear= (wearScale), wet= (wetness), rain=, airc=, trackc= (deg C), ers= (1: the
+// hybrid deploys, as in a race; 0: not) and compound= (a CompoundId, fitted where the car has it). Null without any of
+// them.
 export function conditionsFromUrl(params: URLSearchParams): { conditions: Partial<Conditions>; compound?: CompoundId } | null {
   const keys = { wear: 'wearScale', wet: 'wetness', rain: 'rain', airc: 'airC', trackc: 'trackC' } as const;
   const conditions: Partial<Conditions> = {};
@@ -63,6 +69,8 @@ export function conditionsFromUrl(params: URLSearchParams): { conditions: Partia
     const n = Number(v);
     if (v !== '' && Number.isFinite(n)) conditions[k] = n;
   }
+  const ers = params.get('ers');
+  if (ers !== null) { any = true; if (ers === '1' || ers === '0') conditions.ers = ers === '1'; }
   const c = params.get('compound');
   if (c !== null) any = true;
   return any ? { conditions, compound: isCompoundId(c) ? c : undefined } : null;
