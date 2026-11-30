@@ -46,8 +46,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   the game loop does, including the automatic resets; `until` stops early once the test has what it measures.
 - The simulation is deterministic, and Node and the browser agree to the millisecond. `test/laps.ts` pins
   autopilot lap times from the game's flying start at every circuit, so any physics or tuning change shows up
-  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 116.548 s, `lcgt3` 133.860 s, drift car 157.515 s with TC on and 157.492 s off;
-  Silverstone `lcf1` 123.931 s, `lcgt3` 144.184 s, drift car 169.789 s. When a change is intended, check the
+  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.714 s (no hybrid in the time trial), `lcgt3` 133.860 s, drift car 157.515 s with TC on and 157.492 s off;
+  Silverstone `lcf1` 128.304 s, `lcgt3` 144.184 s, drift car 169.789 s. When a change is intended, check the
   handling still makes sense, then update the expected times and rewrite the autopilot's ghost laps (`GHOSTS=write`,
   below). Each lap test also checks that the car passes the start
   spot at the end of the lap within 2 km/h of its `TrackDef.flying` speed; `test/start.test.ts` checks the flying
@@ -238,7 +238,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   browser on first use (`userData.owned`: disposed with the car). `CockpitDisplay.update` (from `main.ts`'s frame
   loop) redraws it only in the Driver camera, when a value of `dashValues` changes, at most 30 Hz; its `unit` is the
   speed unit. A model's own screen is hidden in the car's copy and the live one placed over it (`CarModelDef.screen`).
-  Extra readouts come from `Vehicle` (`tcActive`, `absActive`, optional `battery`, `flapsOpen`). Tests:
+  Extra readouts come from `Vehicle` (`tcActive`, `absActive`, optional `battery`, `ersDeploy` / `ersAllowed`,
+  `flapsOpen`). Tests:
   `test/cockpitDisplay.test.ts` (values, meshes, disposal; no drawing in Node).
 - `tracks.ts`: the circuits (`TRACKS`, `TrackDef`, in calendar order): names, display data for the circuit picker
   (`country`, official `lengthKm`, 2026 `round`, none for the cancelled Bahrain and Jeddah), best-times key, start
@@ -539,7 +540,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   builds the right class; `stepPhysics` calls `car.step`, steps the Rapier world only for Rapier cars, then
   `car.readState`. Code outside `car.ts` must use `Vehicle` / `CarInfo`, never `Car` / `CarSpec`.
 - **LibreCorsa engine (`src/lc/`)**: the `lcgt3` and `lcf1` cars (menu names "GT3", "F1 2026"; the ids and their
-  best-times `storeKey`s keep the `lc` from when Rapier twins of both existed).
+  best-times `storeKey`s keep the `lc` from when Rapier twins of both existed; the F1's is `.lcf1v2`, since its
+  `.lcf1` times were set with the hybrid deploying in the time trial).
   - `lc/vendor/`: LibreCorsa's car physics (`VehiclePhysics`, github.com/KhazP/librecorsa, MIT) and the two cars'
     data, copied nearly verbatim. Do not edit it except to re-vendor: its README lists the upstream commit, the
     files and the four edits (one removes third-party CC BY-NC-SA rain-tyre data; keep it out). The engine runs
@@ -551,16 +553,23 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
     the engine side of its bite window, since the engine's clutch closes on them and dragged the engine through 0 rpm,
     where the GT3's makes no power and never ran again; an engine under a quarter of its idle is put back at idle;
     never acts on a lap, so the pins are untouched), the F1's flaps (open by themselves in
-    `straightWindows`: straights of 250 m+) and lap energy (`locateProgress`), and maps engine state to ours.
+    `straightWindows`: straights of 250 m+), its hybrid (below) and lap energy (`locateProgress`), and maps engine
+    state to ours. The hybrid deploys only while `Conditions.ers` (off in `TIME_TRIAL`, on in every session of a
+    race weekend: `Weekend`) and the player's switch (`Vehicle.ersDeploy` / `setErsDeploy`, the `ers` key; on in a
+    new car, kept on the `LcCar` through restarts) are both on: the engine's RAC mode, else `LcSpec.ersOff`, the
+    unused LIC slot redefined in `cars.ts` (`withErsOffMode`) as RAC with `deployFraction` 0 (no deploy, no
+    turbo-lag fill; harvest as RAC's). `applyConditions` sets it, so also on a rebuilt engine. CHR is not that: it
+    also harvests off the engine at part throttle.
     A new car's first placement (wherever: the RL environment places fresh cars anywhere), and `placeAt` on that
     first-placement spot again (the start spot, the only place the session puts it but the lead-in's), or one with
     `fresh` (the time trial's lead-in, before the start spot: not made the first-placement spot), builds a
     fresh engine instance (full battery, fuel; cheap because the engine memoises that settle),
     rolling at the given speed through the engine's own rolling start; anywhere else (tests) it is a teleport that
-    keeps battery and lap energy (20–40 ms: the engine settles the car by simulating). The start spot is before
-    the last corners, so the F1 crosses the line with what the run-up left in the battery (48% at Albert Park; a
-    lap leaves it at its 20% floor, so a restart's lap still starts better off than a second lap); the per-lap
-    energy allowances reset at the line, where the progress wraps. Either way, with wear off (the time trial), the
+    keeps battery and lap energy (20–40 ms: the engine settles the car by simulating). In the time trial the F1's
+    battery stays full (nothing deployed, so nothing to harvest), so every lap starts the same; with the hybrid on
+    (a race) the start spot before the last corners means the F1 crosses the line with what the run-up left in the
+    battery (48% at Albert Park; a lap leaves it at its 20% floor); the per-lap energy
+    allowances reset at the line, where the progress wraps. Either way, with wear off (the time trial), the
     tyres and brakes are fresh, the discs at their start temperature and the tyres not in their blankets but at the
     heat of a lap (`warmTyres`: `LcSpec.warmTyres`, every band's surface, bulk and core node per axle, the
     autopilot's at the start spot after seven laps, moved by the window difference for a compound other than the
@@ -576,14 +585,16 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
     stays. There are no punctures or tyre failures in the engine: a finished tyre (wear 1) only grips less.
   - **Conditions and compounds** (`src/conditions.ts`, engine-neutral; docs: README **Race conditions**):
     `Session.conditions` (`TIME_TRIAL` by default) and `setConditions(partial)` (clamped, any time, every car; a car
-    built later gets them in `newCar`), `Session.setStoreTag` (best times apart from the time trial's). Per car:
+    built later gets them in `newCar`), `Session.setStoreTag` (best times apart from the time trial's).
+    `Conditions.ers`: the hybrid may deploy (false in `TIME_TRIAL`; `?ers=1`). Per car:
     `Vehicle.compounds` (the default first), `compound`, `fitTyres(id, 'blanket' | 'lap')` (the engine's
     `setCompound`, brake discs kept), `tyreWear`, `wearing`, `gripPlan()`. Wetness 0..1 is `waterMm` (3 w² mm) and
     the engine's `wetness` from it; rain intensity is read by nothing in the physics. The F1's rain compounds are
     `withGenericRainTyres` in `cars.ts` (the vendored ones use placeholder data, vendor README edit 4); the F1's
     compounds wear at the engine's generic rate times `F1_COMPOUND_WEAR` (lc26-data's per-compound wearPerJ). The
     aids read the fitted compound at every step. Time trial runs stay bit-identical: every new number is 1 or 0
-    there and `gripPlan()` is null.
+    there and `gripPlan()` is null. Tests standing for a race or testing the hybrid set `ers: true` (`test/tyres.ts`
+    `timedStretch` and the tyres report by default).
   - `lc/ground.ts`: the engine's ground (our surfaces mapped to its road/kerb/grass/gravel table, kerb height on
     top of flat ground) and walls (the road-facing face of each barrier cuboid) from a `Track`. Lookups use a
     per-track grid and no search hint, so they are stateless, which the engine's settle memo requires.

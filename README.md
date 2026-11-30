@@ -78,7 +78,8 @@ are hidden in the Driver camera unless **Driver camera hands** is set to Shown (
 F1 for a clear view from the Driver camera; it is a display preference, so every F1 you see goes without it: yours,
 the ghost car and other players' cars.
 In the Driver camera the instruments are live: the F1's steering-wheel screen (speed, gear, live delta to the ghost's
-lap, battery charge, straight-mode flaps, TC) under 15 shift lights; the GT3's dash display (rpm bar, gear, speed,
+lap, battery charge, straight-mode flaps, TC; the battery reads NO ERS in the time trial and ERS OFF while you have
+switched deployment off) under 15 shift lights; the GT3's dash display (rpm bar, gear, speed,
 lap time, delta, last lap, ABS and TC lights, pedals) under its 10 LEDs; the drift car's cluster (tachometer, gear,
 speed, lap time, TC and ABS lights) with a shift light on top. The shift lights fill as the HUD's do and flash at
 the upshift point.
@@ -134,9 +135,12 @@ and Driver cameras or hide it. It hides while you look back, in the menu, and on
     fits fresh tyres (at that start heat) and brakes, and gives the F1 a full battery. In the time trial the
     tyres do not wear (nor grain, blister or flat-spot) and the track is dry; race conditions turn both on (see
     **Race conditions** below). No fuel is burnt.
-  - **The F1's hybrid and flaps work themselves.** The battery deploys and harvests by itself (its "race" mode,
-    with the per-lap energy allowance of the 2026 rules), and the front and rear flaps open on every straight of at
-    least 250 m while the throttle is down and close on the brakes.
+  - **The F1's flaps work themselves, and its hybrid only races.** The front and rear flaps open on every straight
+    of at least 250 m while the throttle is down and close on the brakes. In the time trial the F1 runs on its 421 kW
+    engine alone: the MGU-K deploys nothing (and, the battery full, harvests nothing). In a race weekend its 350 kW
+    join in: the battery deploys and harvests by itself (its "race" mode, with the per-lap energy allowance of the
+    2026 rules), and **G** switches deployment off and on again, to save the battery for where you want it (off, it
+    still harvests under braking and on the lift). A new car starts with it on; a restart keeps your choice.
   - **Steering depends on the device.** Keys go through LibreCorsa's keyboard assist, which turns in at a rate set
     by speed and holds the front tyres just under their peak slip: a held key corners at 94–100% of the limit
     without spinning. Mouse and stick go straight to the steering rack, as in LibreCorsa, with no scaling for
@@ -146,7 +150,7 @@ and Driver cameras or hide it. It hides while you look back, in the menu, and on
     F1 spins, so at speed steer with small movements (a lower Mouse sensitivity spreads them over more of the
     screen). Pedals from keys and mouse buttons are eased on over about 0.2 s.
   - **Numbers** (measured in the tests): GT3 0–100 km/h 3.5 s, 1.9 g braking from 200 km/h, 1.6–2.0 g cornering
-    from 80 to 220 km/h; F1 0–100 km/h 2.7 s, 2.9 g braking from 200 km/h, 2.0–3.9 g cornering from 80 to 220 km/h.
+    from 80 to 220 km/h; F1 (with the hybrid) 0–100 km/h 2.7 s, 2.9 g braking from 200 km/h, 2.0–3.9 g cornering from 80 to 220 km/h.
   Both cars are 3D models (see Credits): the GT3 is VTX's Red Bull Racing Mercedes-AMG GT3, the F1 2026 is
   LibreCorsa's (Qvist Designs' F1 2026 concept with the AM26's steering wheel) in a navy and red livery of its own,
   its front and rear wing flaps opening and closing with the car's. Not used from LibreCorsa: fuel use, track
@@ -173,7 +177,7 @@ at Monaco out of the Swimming Pool before La Rascasse), already at the speed the
 gear for it. Drive those corners onto the start straight: the lap starts as you cross the line, at whatever speed
 you carried through them. The run-up takes 8–20 s depending on the circuit and car (about 12 s in the GT3 at Albert
 Park). **R** (or Enter, or Restart lap in the menu) puts you back there at any time and drops the lap you were on;
-so does the game when the car ends up on its roof. The start speed is fixed per car and circuit (131 km/h for the
+so does the game when the car ends up on its roof. The start speed is fixed per car and circuit (125 km/h for the
 F1 2026 at Albert Park, accelerating out of turn 12; 216 km/h before Vale at Silverstone), so every attempt begins
 the same way. Track limits count in the run-up too: put all four wheels off the road there (cutting the last
 chicane, say) and the lap that follows is deleted, as is the one you were on if you were finishing a lap.
@@ -191,9 +195,9 @@ the start exactly as described above; there is none in a multiplayer room or wit
 
 ## Race conditions (tyre wear, compounds, a wet track)
 
-The time trial runs on fresh tyres on a dry track. Race weekends run the cars in **conditions**
-(`src/conditions.ts`, owned by the session): a tyre wear rate, rain and track wetness (0 dry to 1 flooded, which may
-change during a session), and air and track temperatures. On the F1 2026 and the GT3 all of it is LibreCorsa's own
+The time trial runs on fresh tyres on a dry track, the F1 without its hybrid. Race weekends run the cars in
+**conditions** (`src/conditions.ts`, owned by the session): a tyre wear rate, rain and track wetness (0 dry to 1
+flooded, which may change during a session), air and track temperatures, and the F1's hybrid deploying. On the F1 2026 and the GT3 all of it is LibreCorsa's own
 physics: tread wear against the compound's wear curve (or the engine's generic one), graining, blistering and flat
 spots; a water film that lubricates the contact, slicks that lose most of their grip, treaded rain tyres that clear
 water up to a depth and aquaplane beyond it, kerbs and grass that go slicker than the asphalt, water cooling the
@@ -215,12 +219,13 @@ catches the car when the tail steps out, and starts the flying lap slower when t
 conditions single-player: `?wear=3` (the wear
 rate: 1 is real, more makes a short run wear like a long one), `wet=0.6` (track wetness 0–1), `rain=0.5` (0–1; the
 physics only reads the wetness), `compound=medium` (`soft`, `medium`, `hard`, `intermediate`, `wet`; the drift car's
-is `allweather`), `airc=18&trackc=24` (°C). For example `?autopilot&wear=20&wet=0.3&compound=intermediate`. Laps
+is `allweather`), `airc=18&trackc=24` (°C), `ers=1` (the F1's hybrid deploys, as in a race; G switches it). For example `?autopilot&wear=20&wet=0.3&compound=intermediate`. Laps
 driven that way keep best times of their own, apart from the time trial's. While the tyres wear, the HUD's tyre
 widget shows the compound fitted (a badge between the tyres, in its colour) and each tyre's tread left, and so do
 the F1's and GT3's dashes and the drift car's cluster.
 
-**Numbers** (Melbourne, the autopilot's laps from the flying start; `test/tyres-report.test.ts` measures them).
+**Numbers** (Melbourne, the autopilot's laps from the flying start, the F1 with its hybrid, as in a race;
+`test/tyres-report.test.ts` measures them).
 Fresh: a lap on new tyres. Wear a lap: of the most worn tyre, at wear rate 1. Laps to finished: until that tyre's
 tread is gone (wear 1). Lap time lost: per lap of wear early in a stint (to half worn) and late (half to three
 quarters worn; past that the laps fall off quickly).
@@ -349,8 +354,9 @@ tyre wear, weather, collisions, track limits) are set in the lobby; the relay ti
 - **Conditions.** Every room runs with tyre wear (the room's rate: 0.5-20, as fast as the F1's tyres wear, which the
   formats set from the race length; each car's
   is scaled so a rate means about the same number of laps in every car: at 12 an F1 soft lasts about 4 laps of
-  Melbourne, a medium 5, a hard 7-8) and the relay's weather, rain and a track that gets wet and dries. Laps in a
-  room keep best times of their own, never the time trial's.
+  Melbourne, a medium 5, a hard 7-8) and the relay's weather, rain and a track that gets wet and dries, and the F1's
+  hybrid deploys in every session (G switches it off and on). Laps in a room keep best times of their own, never the
+  time trial's.
 - **Sessions.** At each session's start the car is put at the flying start on a fresh set (the one you chose for the
   weekend, or Auto, the weather's: wets from a wetness of 0.65, intermediates from 0.2, else softs, mediums for the
   race). One-shot
@@ -432,7 +438,8 @@ in a corner and cools on a straight within seconds (the grip reads a quarter of 
 carcass temperatures and pressures only, bottom left. In race conditions with tyre wear, a badge between the tyres shows the compound (S M H I W, in its colour) and each tile the tread left (amber under half, red under a fifth); the drift car then shows the tread left alone. Top left: the lap time, live delta to the ghost's lap (your best lap, unless the ghost is the autopilot's), sectors (purple: your best ever, green: best
 this session, yellow: slower), last / best / optimal laps and the laps driven. Under it, in a multiplayer room: the room's board and notices. Top right: the track map. Top centre: the rear-view mirror. Bottom left
 for the first seconds of driving: the keys, as currently bound (then a small reminder of the help and menu keys).
-What shows, and how big, is set in the menu's HUD settings.
+The line under the gear and speed shows the gearbox (AUTO / MANUAL), TC and, in the F1 in a race weekend, ERS ON or
+OFF with the battery's charge. What shows, and how big, is set in the menu's HUD settings.
 
 ## Controls
 
@@ -449,6 +456,7 @@ The default keys (all but Esc can be changed in the menu's Controls tab):
 | V | Mouse steering on/off (also in the menu) |
 | C | Cycle camera (onboard / driver / chase / far) |
 | Shift (either) | Look behind (hold) |
+| G | F1, race weekends: ERS deployment off / on (the time trial has no hybrid power) |
 | M | Automatic / manual gears (also in the menu) |
 | E / Q | Shift up / down (manual): reverse, neutral, first... A downshift that would over-rev is refused, and reverse is selected only at a standstill. In R the throttle drives backwards and the brake brakes |
 | T | Traction control on/off |

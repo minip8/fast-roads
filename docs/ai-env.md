@@ -83,7 +83,7 @@ plan, exactly as in the game and the pinned lap tests) drive that step, at 120 H
 reports the equivalent absolute action (`autopilot_steer`, `autopilot_pedal`: its last tick's command), and the
 observation's command fields follow it, so a policy can take over smoothly. Useful for demonstrations and to fill a
 replay buffer; with only autopilot steps from the flying start, the lap time equals the pinned one (lcf1 Melbourne
-116.548 s).
+120.714 s).
 
 ### Observation
 
@@ -125,7 +125,7 @@ hard-coded indices. Everything is track-relative or car-relative except the car 
 | 59 + 6k ... | `look{k}_curv`, `_wl`, `_wr`, `_sin`, `_cos`, `_pit` | 1, 0.1, 0.1, 1, 1, 1 | | sample k = 0..15 at R x ((k+1)/16)^1.5 along the centreline: curvature as sign(c) sqrt(abs(c) x 50 m) (+ = left; a 50 m radius reads 1), half-widths to the left/right edge (m), sin/cos of the bearing of that centreline point from the car's nose (+ = left), and the pit lane open there: +1 on the left, -1 on the right, 0 none (at the nearer track sample) |
 | 155 | `tyres_present` | 1 | | the car models tyre temperatures (lcf1, lcgt3) |
 | 156-159 | `tyre_{fl,fr,rl,rr}_temp` | 1 | | carcass temperature, 0 at the bottom of that axle's working window, 1 at its top (0 if absent) |
-| 160, 161 | `battery_present`, `battery` | 1 | | hybrid battery (lcf1 only), charge 0..1 |
+| 160, 161 | `battery_present`, `battery` | 1 | | hybrid battery (lcf1 only), charge 0..1 (1 throughout: the environment is the time trial, where the hybrid deploys nothing) |
 | 162, 163 | `flaps_fitted`, `flaps_open` | 1 | | movable wings (lcf1 only: they open by themselves on straights) |
 
 **Where the pit lane is open** (`pit_left`, `pit_right`, `look{k}_pit`; `src/ai/pitOpen.ts`): a per-sample flag for
@@ -185,7 +185,8 @@ does are never used by the environment.
 
 ### Resets
 
-Each reset builds a **fresh car** on the chosen circuit: a new engine instance for the LibreCorsa cars (full
+Every environment runs the time trial's conditions (`TIME_TRIAL`: no tyre wear, a dry track, and no hybrid
+deployment, so the F1 runs on its engine alone). Each reset builds a **fresh car** on the chosen circuit: a new engine instance for the LibreCorsa cars (full
 battery and fuel, brake discs at their start temperature, tyres at the heat of a lap: `LcSpec.warmTyres`, carcass
 about 91 °C on the F1 and 64 / 67 °C front / rear on the GT3, pressures to match; no lap energy used), a new Rapier body for the drift
 car; lap timing cleared (no best times either: the worker keeps none); every controller state (targets, slew
@@ -203,7 +204,7 @@ what ran before (checked: an episode is bit-identical whether or not other episo
   8–20 s), chosen with probability `flyingProb` (0.1), or always with `start: 'flying'`.
 - **Evaluation** (`eval: true`): the flying start, and the episode ends (truncated, `lap_done`) when the first timed
   lap is complete; `info` then has the game's lap time, validity and sector times. The baselines are the autopilot's
-  pinned laps (`test/laps.ts`, e.g. lcf1 Melbourne 116.548 s, lcgt3 133.860 s, drift 157.515 s; every circuit in its
+  pinned laps (`test/laps.ts`, e.g. lcf1 Melbourne 120.714 s, lcgt3 133.860 s, drift 157.515 s; every circuit in its
   `CALENDAR`).
 
 Random numbers come from a seeded generator per environment (sfc32); there is no `Math.random` in the environment
