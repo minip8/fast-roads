@@ -7,7 +7,8 @@ loading, audio, their game adapter `F12026CarSim.ts` or the `*Sim.ts` car profil
 
 - Source: https://github.com/KhazP/librecorsa, commit `c31ac202e4890100241b86616a25e163b8a02328`.
 - Licence: MIT, copyright (c) 2026 KhazP; see `LICENSE` (copied unchanged from their repository root). Some of the
-  data carries extra conditions, see *Data provenance* below.
+  data carries extra conditions, see *Data provenance* below. (LibreCorsa moved to AGPL-3.0-or-later on 15 Nov 2026,
+  after this commit; the game's own code is AGPL-3.0-or-later, see the root `LICENSE`.)
 - Only external dependency: `three` (they build against 0.187; it runs on our 0.185.1).
 
 ## Files

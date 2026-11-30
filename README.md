@@ -68,7 +68,8 @@ The game opens on a menu with **Drive** at the top right and four tabs:
 
 Settings and keys are remembered in the browser. While driving, **Esc** (or **P**, or Start on a gamepad) opens it as a
 pause menu, with **Resume** and **Restart lap** at the top. Mouse, keyboard (↑ ↓ move, ← → change, Enter select, Esc
-resume) and gamepad (d-pad, A select, B / Start resume, LB / RB change tab) all work in the menu.
+resume) and gamepad (d-pad, A select, B / Start resume, LB / RB change tab) all work in the menu. At its foot,
+**Source** links to the game's source code (**Licence**, below).
 
 Cameras: **Onboard** (above the F1's airbox, on the other cars' bonnets), **Driver** (from the driver's eyes, with
 the cockpit, steering wheel and the driver's arms; the wheel turns with the road wheels at each car's steering
@@ -646,6 +647,18 @@ and override the mouse while held.
 Tests (`npm test`, and `npm run test:laps` for the circuits beyond the first two) run the same physics headless in Node and check autopilot lap times to the millisecond, so any
 change to handling shows up. In the browser, `window.__game.simulate(seconds, true)` does the same with the autopilot.
 
+## Licence
+
+The game's code is free software under the [GNU Affero General Public License](LICENSE), version 3 or (at your
+option) any later version (AGPL-3.0-or-later), copyright (c) 2026 Matthew Yang. It has to be: it contains
+LibreCorsa's physics engine, which is AGPL-3.0-or-later. The multiplayer relay (`server/`, which bundles `src/net/`)
+is under the same licence. The AGPL's section 13 asks that people who play the game over a network can get its
+source: the menu links to it (Source, at the bottom), github.com/minip8/fast-roads. Anyone serving a changed copy
+must offer their own source the same way.
+
+The assets keep their own licences (Credits, below): track data, pit lanes, the car models. The GT3's model is
+CC BY-NC-SA 4.0, so **the game as distributed is non-commercial**, whatever the code's licence allows.
+
 ## Credits
 
 - **GT3 body**: "Mercedes-AMG GT3 Red Bull Racing" by VTX
@@ -676,7 +689,8 @@ under CC BY 4.0, which allows commercial use with credit (the steering wheel's o
 not what makes the game non-commercial, the GT3 is. Its navy and red livery is the game's own. Remove the file and
 the F1 falls back to its built body.
 
-- **LibreCorsa** (github.com/KhazP/librecorsa, MIT): the physics engine and car data in `src/lc/vendor/` (licence
+- **LibreCorsa** (github.com/KhazP/librecorsa, AGPL-3.0-or-later; code released before 15 Nov 2026 was MIT): the
+  physics engine and car data in `src/lc/vendor/` (licence
   and provenance in its README) and the ports of its driver aids in `src/lc/`.
 - **Keyboard steering assist** (`src/lc/steering.ts`): ported from LibreCorsa's, which is adapted from
   [AC-Advanced-Gamepad-Assist](https://github.com/adam10603/AC-Advanced-Gamepad-Assist) v1.5.5 by Adam D.
@@ -732,4 +746,4 @@ under the Open Database License (ODbL 1.0), fitted to the circuits above. Each f
 Circuit names are used to say which real circuit a layout follows; the game is not affiliated with Formula 1 or the
 circuits.
 The physics engine and the F1 2026 and GT3 car data:
-[KhazP/librecorsa](https://github.com/KhazP/librecorsa) (MIT; see `src/lc/vendor/README.md`).
+[KhazP/librecorsa](https://github.com/KhazP/librecorsa) (AGPL-3.0-or-later; see `src/lc/vendor/README.md`).

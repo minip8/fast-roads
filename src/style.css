@@ -412,6 +412,9 @@ button.link.armed { color: var(--red); }
 .menu-hint { text-align: center; font-size: 12px; color: var(--muted); margin: 10px 0 0; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.06); }
 kbd { font: inherit; font-weight: 700; color: var(--text); background: rgba(255,255,255,.1); border-radius: 4px; padding: 0 5px; }
 .menu-hint kbd { font-size: 11px; padding: 0 4px; margin: 0 1px; }
+.menu-foot { text-align: center; font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+.menu-foot a { color: inherit; }
+.menu-foot a:hover, .menu-foot a:focus-visible { color: var(--text); }
 
 /* keyboard focus: the whole row for settings (← → change it), the button itself otherwise */
 #menu button:focus, #menu input:focus { outline: none; }

@@ -174,7 +174,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
 
 ## Architecture (`src/`)
 
-`index.html` is just the page markup (HUD, menu); styles are in `src/style.css`. Modules:
+`index.html` is just the page markup (HUD, menu; the menu's foot links to the source, which the AGPL-3.0-or-later
+licence's section 13 asks for: README **Licence**); styles are in `src/style.css`. Modules:
 - `boot.ts`: the entry point; checks for WebAssembly/WebGL 2, then `import('./main')` and calls `main()`. Startup
   failures (missing feature, failed chunk or wasm download, other errors) go to `startup.ts`, which shows a message
   with a retry button in `#loadState`. The build preloads the dynamically imported chunks from `index.html`.
