@@ -22,7 +22,7 @@ export interface Settings {
   // controls
   steering: 'keyboard' | 'mouse'; mouseSens: MouseSensitivity; mouseDeadzone: MouseDeadzone; padDeadzone: PadDeadzone;
   // camera
-  camera: CamMode; fov: number; speedFov: OnOff; shake: OnOff; hands: OnOff;
+  camera: CamMode; fov: number; speedFov: OnOff; shake: OnOff; hands: OnOff; halo: OnOff;
   // HUD
   units: 'kmh' | 'mph'; timingPanel: 'full' | 'compact' | 'off'; delta: OnOff; minimap: 'off' | 'small' | 'medium' | 'large';
   tyres: OnOff; mirror: MirrorMode; mouseBar: OnOff; help:'auto' | 'always' | 'off'; fps: OnOff; hudScale: number; hudOpacity: number;
@@ -77,6 +77,7 @@ export const SETTING_DEFS: { [K in SettingKey]: SettingDef<K> } = {
   speedFov: { label: 'Widen view with speed', section: 'camera', options: onOff() },
   shake: { label: 'Camera shake', section: 'camera', hint: 'Rumble on kerbs, grass and gravel', options: onOff() },
   hands: { label: 'Driver camera hands', section: 'camera', options: [['off', 'Hidden'], ['on', 'Shown']] },
+  halo: { label: 'F1 halo', section: 'camera', hint: 'The hoop over the F1’s cockpit: hidden for a clear view from the Driver camera, on every F1 you see', options: onOff('Shown', 'Hidden') },
 
   units: { label: 'Speed units', section: 'hud', options: [['kmh', 'km/h'], ['mph', 'mph']] },
   timingPanel: { label: 'Timing panel', section: 'hud', hint: 'Compact: lap time, delta and best lap only', options: [['full', 'Full'], ['compact', 'Compact'], ['off', 'Hidden']] },
@@ -105,7 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   track: 'melbourne', car: 'lcf1',
   gearbox: 'auto', tc: 'on', assist: 'off', ghost: 'best', leadIn: 'on',
   steering: 'keyboard', mouseSens: 'medium', mouseDeadzone: 'small', padDeadzone: 'medium',
-  camera: 'onboard', fov: 0, speedFov: 'on', shake: 'on', hands: 'off',
+  camera: 'onboard', fov: 0, speedFov: 'on', shake: 'on', hands: 'off', halo: 'on',
   units: 'kmh', timingPanel: 'full', delta: 'on', minimap: 'medium', tyres: 'on', mirror: 'on', mouseBar: 'on', help: 'auto', fps: 'off', hudScale: 100, hudOpacity: 70,
   resolution: 100, shadows: 'high', brightness: 100, weather: 'full', time: 'circuit', scenery: 'high',
   sound: 'on', volume: 100,

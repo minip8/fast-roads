@@ -224,12 +224,15 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   the live one put over it on the dash or, on the F1, on the steering wheel (`CarModelDef.screen.on`). Flaps
   (`flap_*`, the F1's six) each hang on a pivot at its hinge (`Flap`); `poseFlaps(mesh, pos)` turns them by how
   far open the car has them (0..1, eased in and out), which `LcCar` moves each tick with `easeFlaps` towards
-  `drsOpen` (over `FLAP_SECS`) and `RemoteCars` towards the state's flaps flag; the ghost's stay shut. A loaded model
+  `drsOpen` (over `FLAP_SECS`) and `RemoteCars` towards the state's flaps flag; the ghost's stay shut. The F1's halo
+  (`halo`, cut from the body by the converter: `mesh.halo`) follows `showHalo(on)` (the F1 halo setting), a display
+  preference for every car drawn, so a model swapped in later, the ghost and other players' cars read it too (the
+  meshes with a halo are kept in a set until disposed; the procedural F1 body draws none). A loaded model
   is cached and shared by every car built from it (`userData.shared`: never disposed). `scripts/cars/convert.mjs`
-  makes the files from the downloads (per car: `part`, `cabin`, `flap`, `materials`; part names and `extras.frame`
-  documented there); `test/carModels.test.ts` checks them against the specs' axles (the screens over the model's
-  own, the flaps' hinges and travel). The vite config finds every `public/cars/<id>/model.glb` by itself
-  (`__CAR_MODELS__`).
+  makes the files from the downloads (per car: `part`, `cabin`, `flap`, `pieces`, `materials`; part names and
+  `extras.frame` documented there); `test/carModels.test.ts` checks them against the specs' axles (the screens over
+  the model's own, the flaps' hinges and travel, the halo over the cockpit). The vite config finds every
+  `public/cars/<id>/model.glb` by itself (`__CAR_MODELS__`).
 - `cockpitDisplay.ts`: the live instruments in the Driver camera (`Cockpit.screen`): one unlit mesh per car (the
   screen plus its shift-light strip, `buildScreen`, built with the body, Node too) textured by a canvas made in the
   browser on first use (`userData.owned`: disposed with the car). `CockpitDisplay.update` (from `main.ts`'s frame

@@ -3,6 +3,7 @@ import type { PolicyMeta } from './ai/policy';
 import { EngineAudio } from './audio';
 import { autopilot } from './autopilot';
 import { CameraRig } from './camera';
+import { showHalo } from './carMeshes';
 import { CARS, type CarId } from './cars';
 import { CockpitDisplay } from './cockpitDisplay';
 import { conditionsFromUrl, type CompoundId } from './conditions';
@@ -369,6 +370,7 @@ export async function main() {
     speedFov: (v) => { cam.speedFov = v === 'on'; },
     shake: (v) => { cam.shake = v === 'on'; },
     hands: (v) => { cam.hands = v === 'on'; },
+    halo: (v) => showHalo(v === 'on'),
     units: (v) => { hud.setUnits(v); cockpitDisplay.unit = v; },
     timingPanel: (v) => hud.setTimingPanel(v),
     delta: (v) => hud.setDelta(v === 'on'),

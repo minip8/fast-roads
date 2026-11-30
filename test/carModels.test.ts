@@ -3,17 +3,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, poseFlaps, setCarModelSource } from '../src/carMeshes';
+import { type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, poseFlaps, setCarModelSource, showHalo } from '../src/carMeshes';
 import { CARS, type CarId } from '../src/cars';
 
-// Per model: its licence, the materials that must turn with the steering wheel (besides its own) and its flaps.
-interface Expect { licence: RegExp; onWheel: string[]; flaps: string[] }
+// Per model: its licence, the materials that must turn with the steering wheel (besides its own), its flaps and
+// whether it has a halo (the material it is in).
+interface Expect { licence: RegExp; onWheel: string[]; flaps: string[]; halo: string | null }
 const MODELS: [CarId, CarModelDef, Expect][] = [
   // The Red Bull model keeps the wheel's button labels in its interior stickers mesh: they must turn with the wheel.
-  ['lcgt3', LC_GT3_MODEL, { licence: /CC BY-NC-SA 4\.0/, onWheel: ['MI_Mercedes_AMG_GT3_Evo_Interior_Stickers'], flaps: [] }],
+  ['lcgt3', LC_GT3_MODEL, { licence: /CC BY-NC-SA 4\.0/, onWheel: ['MI_Mercedes_AMG_GT3_Evo_Interior_Stickers'], flaps: [], halo: null }],
   // The F1's display and rev lights are on its steering wheel.
   ['lcf1', LC_F1_MODEL, { licence: /CC BY 4\.0/, onWheel: ['INT_DISPLAY', 'vehicle_revs_type1'],
-    flaps: ['flap_R1', 'flap_R2', 'flap_FL1', 'flap_FL2', 'flap_FR1', 'flap_FR2'] }],
+    flaps: ['flap_R1', 'flap_R2', 'flap_FL1', 'flap_FL2', 'flap_FR1', 'flap_FR2'], halo: 'EXT_PAINT_SECONDARY' }],
 ];
 const PARTS = ['body', 'steering_wheel', 'brake_light', ...['FL', 'FR', 'RL', 'RR'].flatMap((c) => [`wheel_${c}`, `hub_${c}`])];
 
@@ -110,6 +111,20 @@ describe.each(MODELS)('%s model file', (id, def, ex) => {
     }
   });
 
+  // The F1 halo setting hides it, so it is a part of its own: over the driver's head, from behind the helmet to its
+  // pillar in front of the steering wheel, in the body's frame.
+  it(ex.halo ? 'has its halo as a part of its own, over the cockpit' : 'has no halo', () => {
+    const json = glbJson(file), node = json.nodes.find((n) => n.name === 'halo');
+    expect(!!spec.halo).toBe(!!ex.halo);
+    if (!ex.halo) { expect(node).toBeUndefined(); return; }
+    expect(node!.extras!.frame).toEqual({ origin: [0, 0, 0], rake: 0 });
+    const [x, y, z] = partBounds(json, node!, ex.halo), eye = def.driver.head[0] + (def.driver.eye?.[0] ?? 0.02);
+    const wheel = (json.nodes.find((n) => n.name === 'steering_wheel')!.extras!.frame as { origin: number[] }).origin;
+    expect(Math.abs(x[0] + x[1])).toBeLessThan(0.01); expect(x[1] - x[0]).toBeGreaterThan(0.5);   // across the cockpit
+    expect(y[1]).toBeGreaterThan(eye); expect(y[0]).toBeLessThan(eye - 0.05);   // over the eye, its feet on the tub
+    expect(z[0]).toBeLessThan(def.driver.head[1]); expect(z[1]).toBeGreaterThan(wheel[2]);
+  });
+
   it('is small, and carries its licence and credits', () => {
     expect(readFileSync(file).length).toBeLessThan(4.5e6);
     const licence = file.replace(/model\.glb$/, 'LICENSE.md');
@@ -135,6 +150,7 @@ function standIn() {
     add(`wheel_${c}`, [x, -0.06, z], { radius: 0.34 }); add(`hub_${c}`, [x, -0.06, z]);
   });
   add('flap_R1', [0, 0.52, -1.95], { open: [-0.1392, 0, 0, 0.9903] });   // 16 deg about x
+  add('halo', [0, 0, 0]);
   return { scene, geo, mat };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -142,7 +158,34 @@ const disposed = (o: { addEventListener(t: 'dispose', f: () => void): void }) =>
 const procedural = (mesh: CarMesh) => (mesh.root.children.find((c) => !mesh.wheels.some((w) => w.pivot === c))!.children.find((c) => c instanceof THREE.Mesh) as THREE.Mesh);
 
 describe('model swap', () => {
-  afterEach(() => setCarModelSource(null));
+  afterEach(() => { setCarModelSource(null); showHalo(true); });
+
+  // A display preference for every car drawn: hidden before the model arrives, it arrives hidden; a car built or
+  // switched to later, and the ghost (another body of the same spec), follow the setting too.
+  it('shows or hides the halo as the setting says, whenever the model arrives', async () => {
+    const m = standIn();
+    setCarModelSource(async () => m.scene);
+    const spec = CARS.lcf1, a = spec.mesh(spec);
+    expect(a.halo).toBeNull();                                              // the built body has none
+    showHalo(false);
+    await settle();
+    const halo = a.halo!;
+    expect(halo.name).toBe('halo');
+    expect(halo.parent?.parent).toBe(a.root);                               // in the body
+    expect(halo.visible).toBe(false);
+    showHalo(true);
+    const b = spec.mesh(spec);
+    await settle();
+    expect(halo.visible).toBe(true); expect(b.halo!.visible).toBe(true);
+    showHalo(false);
+    expect(halo.visible).toBe(false); expect(b.halo!.visible).toBe(false);
+    expect(m.scene.getObjectByName('halo')!.visible).toBe(true);           // the shared model itself is left alone
+    a.dispose();
+    showHalo(true);
+    expect(halo.visible).toBe(false);                                       // a disposed car is let go
+    expect(b.halo!.visible).toBe(true);
+    b.dispose();
+  });
 
   it('replaces the built body, wheels and steering wheel, and leaves the shared model alone on dispose', async () => {
     const m = standIn();

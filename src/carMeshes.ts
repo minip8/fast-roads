@@ -13,7 +13,17 @@ export interface CarMesh {
   brakeLight: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   cockpit: Cockpit;
   flaps: Flap[];                     // movable wing flaps (a loaded model's; none on a built body), posed by poseFlaps
+  halo: THREE.Object3D | null;       // the F1 model's halo, shown as showHalo says (null: none, as on a built body)
   dispose(): void;                   // free its GPU resources (not a loaded model's shared ones) and cancel a pending swap
+}
+
+// The F1's halo, shown or hidden (the F1 halo setting). A display preference: every car drawn follows it, the
+// player's, the ghost and other cars, and so does a model swapped in later.
+let haloShown = true;
+const withHalo = new Set<CarMesh>();   // the live meshes that have one (until disposed)
+export function showHalo(on: boolean) {
+  haloShown = on;
+  for (const m of withHalo) m.halo!.visible = on;
 }
 
 // A flap turns about its hinge (the pivot's origin) from closed (the pivot's identity) to `open`.
@@ -192,7 +202,8 @@ function disposeTree(obj: THREE.Object3D) {
 }
 
 function carMesh(root: THREE.Group, wheels: CarMesh['wheels'], brakeLight: CarMesh['brakeLight'], cockpit: Cockpit): CarMesh {
-  const mesh: CarMesh = { root, wheels, brakeLight, cockpit, flaps: [], dispose: () => { disposed.add(mesh); disposeTree(root); } };
+  const mesh: CarMesh = { root, wheels, brakeLight, cockpit, flaps: [], halo: null,
+    dispose: () => { disposed.add(mesh); withHalo.delete(mesh); disposeTree(root); } };
   return mesh;
 }
 const disposed = new WeakSet<CarMesh>();
@@ -522,7 +533,8 @@ function part(model: THREE.Object3D, name: string) {
   return { obj, origin, rake, data: src.userData };
 }
 
-// Replaces the procedural body, wheels and steering wheel with the model's, adds its flaps, and seats a driver in it.
+// Replaces the procedural body, wheels and steering wheel with the model's, adds its flaps and halo, and seats a
+// driver in it.
 function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: CarModelDef) {
   prepareModel(model);
   const body = part(model, 'body'), steering = part(model, 'steering_wheel');
@@ -545,6 +557,10 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     pivot.add(flap.obj); bodyGroup.add(pivot);
     flaps.push({ pivot, open: q ? new THREE.Quaternion(q[0], q[1], q[2], q[3]) : new THREE.Quaternion() });
   }
+
+  // The halo (the F1's), shown or not as the setting says.
+  const halo = part(model, 'halo');
+  if (halo) { halo.obj.visible = haloShown; bodyGroup.add(halo.obj); }
 
   // The brake light gets its own material, lit by render().
   const light = part(model, 'brake_light');
@@ -591,4 +607,6 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
   mesh.brakeLight = brakeLight;
   mesh.cockpit = cockpit;
   mesh.flaps = flaps;
+  mesh.halo = halo?.obj ?? null;
+  if (mesh.halo) withHalo.add(mesh);
 }

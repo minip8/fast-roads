@@ -50,7 +50,7 @@ The game opens on a menu with **Drive** at the top right and four tabs:
 - **Settings**, in five sections:
   - *Driving*: gears (automatic / manual), traction control, countersteer assist (drift car), ghost car (your best lap / the autopilot's / hidden), start lights (on / off: the lead-in before each lap, below).
   - *Camera*: camera, field of view (−15° to +20° on every camera), widen the view with speed, camera shake on kerbs
-    and off track, driver camera hands.
+    and off track, driver camera hands, F1 halo (shown / hidden).
   - *HUD*: speed units (km/h / mph), timing panel (full / compact / hidden), live delta, track map (hidden / small /
     medium / large), tyre temperatures (shown / hidden), rear-view mirror (hidden / onboard & driver cameras / all cameras), mouse steering bar, key help (at start / always / hidden), frame rate counter, HUD size (70–150%)
     and panel background (0–100%).
@@ -74,6 +74,9 @@ Cameras: **Onboard** (above the F1's airbox, on the other cars' bonnets), **Driv
 the cockpit, steering wheel and the driver's arms; the wheel turns with the road wheels at each car's steering
 ratio), **Chase** and **Far**. Every car carries a driver, visible from outside too. The driver's arms and gloves
 are hidden in the Driver camera unless **Driver camera hands** is set to Shown (they always show from outside).
+**F1 halo** set to Hidden takes the halo (the hoop over the cockpit, and its pillar in front of the driver) off the
+F1 for a clear view from the Driver camera; it is a display preference, so every F1 you see goes without it: yours,
+the ghost car and other players' cars.
 In the Driver camera the instruments are live: the F1's steering-wheel screen (speed, gear, live delta to the ghost's
 lap, battery charge, straight-mode flaps, TC) under 15 shift lights; the GT3's dash display (rpm bar, gear, speed,
 lap time, delta, last lap, ABS and TC lights, pedals) under its 10 LEDs; the drift car's cluster (tachometer, gear,
@@ -530,10 +533,11 @@ and override the mouse while held.
   The GT3 and the F1 instead show 3D models (`public/cars/<id>/`: the GT3 about 4.3 MB, 155k triangles, most of
   them in the cabin; the F1 about 0.9 MB, 99k): the built body shows until the model has downloaded, and stays if it
   can't. `scripts/cars/convert.mjs` makes them from the downloads (turned, scaled to the car's axles, split into
-  body, wheels, calipers or brake drums, steering wheel, brake lights and the F1's six wing flaps, simplified, WebP
-  textures, meshopt geometry). The F1's flaps ease open and shut over 0.4 s as the car's do (another player's car's
-  from the flag in its state; the ghost car's stay shut), and its live screen and rev lights are on its steering
-  wheel, turning with it. The service worker keeps a model once it has been downloaded rather than precaching it.
+  body, wheels, calipers or brake drums, steering wheel, brake lights, the F1's six wing flaps and its halo (which
+  the F1 halo setting hides), simplified, WebP textures, meshopt geometry). The F1's flaps ease open and shut over
+  0.4 s as the car's do (another player's car's from the flag in its state; the ghost car's stay shut), and its
+  live screen and rev lights are on its steering wheel, turning with it. The service worker keeps a model once it
+  has been downloaded rather than precaching it.
 - **Weather** (`src/weather.ts`, visuals and sound only), from two numbers the game sets every frame: rain (0 a dry
   sky, 1 a downpour) and track wetness (0 dry, about 0.3 damp, 1 standing water), independent of each other (the
   track stays wet after the rain stops; a damp track under a clearing sky keeps the sun). Rain greys the sky over

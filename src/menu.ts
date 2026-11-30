@@ -76,7 +76,8 @@ type Armed = 'best' | 'settings' | 'keys' | 'leave' | 'skip' | 'abort' | 'circui
 // One stop for ↑ ↓. cycle: what ← → do on it; update: bring it in line with the settings after a change.
 interface MenuItem { el: HTMLElement; target?: () => HTMLElement; run?: () => void; cycle?: (dir: number) => void; update?: () => void }
 
-// Rows that only matter with mouse steering; dimmed while steering by keyboard (so is the assist row on a car without one).
+// Rows that only matter with mouse steering; dimmed while steering by keyboard (so are the assist and halo rows on a
+// car without one).
 const MOUSE_ROWS: SettingKey[] = ['mouseSens', 'mouseDeadzone', 'mouseBar'];
 const SEARCH_FROM = 7;   // circuits: a search box once there are this many
 
@@ -870,7 +871,8 @@ export class Menu {
     })));
     row.append(lab);
     const dim = () => (MOUSE_ROWS.includes(key) && host.settings.steering !== 'mouse')
-      || (key === 'assist' && !hasAssist(CARS[host.settings.car]));   // this car has no assist
+      || (key === 'assist' && !hasAssist(CARS[host.settings.car]))    // this car has no assist
+      || (key === 'halo' && !CARS[host.settings.car].halo);           // ...or no halo
     let target: () => HTMLElement, sync: () => void;
     if (d.slider) {
       const wrap = h('div', 'slider'), input = h('input'), out = h('output', 'num');

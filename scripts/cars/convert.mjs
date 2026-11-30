@@ -25,6 +25,7 @@
 //   steering_wheel       turned about its own z axis
 //   brake_light          its own material, lit while braking
 //   flap_*               movable wing flaps (cars that have them): turned about their frame's origin by extras.open
+//   halo                 the F1's halo, cut from the body (`pieces`), so the game can hide it (the F1 halo setting)
 // Each moving part carries extras.frame = { origin, rake }: where the part's own origin sits in the body (wheel
 // centre, steering-wheel centre, flap hinge) and the steering wheel's rake. The node's own transform can differ from
 // that frame (quantization moves it), so the game places a part by frame^-1 * node transform. extras.grip on the
@@ -56,7 +57,10 @@ const CORNERS = ['FL', 'FR', 'RL', 'RR'];
 // dash, cage, pillars, door cards, mirrors, roof; interior outside it counts as hidden. `centre` is inside the glass,
 // for telling its outer faces from inner ones. `flap(node)` (cars with movable wings): for a source node that is a
 // flap, its output name and its closed and open transforms (4x4, column-major, relative to its parent); everything
-// under it becomes that part.
+// under it becomes that part. `pieces` (optional): parts of the body the game can hide, by name: every connected
+// piece of the body in `material` that lies wholly inside `box` (game body coordinates, after placing) becomes that
+// node, at the detail it had in the body, with every body triangle in each `with` entry's material that has a corner
+// in its box (the fairing it stands on); the openings it leaves in the body are capped (step 3c).
 // ---------------------------------------------------------------------------------------------------------------
 const linear = (hex) => [16, 8, 0].map((s) => { const c = ((hex >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const CARS = {
@@ -98,6 +102,13 @@ const CARS = {
     // through, so it gets the exterior's detail.
     detail: { ext: [0.0008, 0.55], hidden: [0.0008, 0.55], wheel: [0.003, 0.5], hub: [0.006, 0.4] },
     cabin: { x: 0.45, y: 0.1, z: [-0.4, 1.35] },   // the cockpit opening, the halo and the top of the nose
+    // The halo (the game can hide it): a piece of its own in the source's body mesh in the secondary paint (1469
+    // triangles, x ±0.32, y 0.41-0.60, z 0.27-1.03 here), its ends meeting the body's (open) at three openings: its
+    // rear legs on the ends of the ridges either side of the cockpit, and its pillar on top of a fairing that rises
+    // from the nose in front of the steering wheel, which goes with it (the body above y 0.376 there, the nose's
+    // height).
+    pieces: { halo: { material: 'EXT_PAINT_SECONDARY', box: { min: [-0.4, 0.35, 0.2], max: [0.4, 0.65, 1.1] },
+      with: [{ material: 'EXT_PAINT_PRIMARY', box: { min: [-0.022, 0.376, 0.88], max: [0.022, 0.5, 1.12] } }] } },
     part(names, mat) {
       if (names.includes('STEER_BASE')) return [names[0] === 'steering_wheel_force_india_steeringwheel_0' ? 'steerRim' : 'steer'];
       if (names.some((n) => /^WHEEL_.._TYRE$/.test(n))) return ['tyre'];
@@ -299,6 +310,100 @@ for (const [key, s] of [...soups]) {
   }
 }
 
+// A vertex position (at P[o]) as a key, to 0.01 mm.
+const posKey = (P, o) => `${Math.round(P[o] * 1e5)},${Math.round(P[o + 1] * 1e5)},${Math.round(P[o + 2] * 1e5)}`;
+// Connected pieces of a soup (triangles sharing a vertex position): each triangle's piece, as an index.
+function pieceOf(s) {
+  const nTri = s.pos.length / 9, parent = new Int32Array(nTri).map((_, i) => i), byVertex = new Map();
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  for (let t = 0; t < nTri; t++) for (let v = 0; v < 3; v++) {
+    const key = posKey(s.pos, t * 9 + v * 3), other = byVertex.get(key);
+    if (other === undefined) byVertex.set(key, t); else parent[find(t)] = find(other);
+  }
+  return Int32Array.from({ length: nTri }, (_, t) => find(t));
+}
+// Moves the triangles of soup s whose piece is in `pieces` to soup d.
+function movePieces(s, piece, pieces, d) {
+  const keep = { pos: [], nrm: [], uv: [] };
+  for (let t = 0; t < piece.length; t++) {
+    const to = pieces.has(piece[t]) ? d : keep;
+    to.pos.push(...s.pos.slice(t * 9, t * 9 + 9)); to.nrm.push(...s.nrm.slice(t * 9, t * 9 + 9)); to.uv.push(...s.uv.slice(t * 6, t * 6 + 6));
+  }
+  Object.assign(s, keep);
+}
+
+// --- 3c. The parts of the body the game can hide (car.pieces), keeping their detail level: the pieces wholly in the
+// part's box, then the body's triangles with a corner inside each of its `with` boxes. Where the body is left open
+// (where it met the part), it is capped: each opening a fan of triangles from its centre, wound and shaded as the body
+// round it, so the body is whole without the part (and the caps are inside the part when it shows). ------------------
+const inBox = (P, t, { min, max }) => { for (let k = 0; k < 9; k++) if (P[t * 9 + k] < min[k % 3] || P[t * 9 + k] > max[k % 3]) return false; return true; };
+const touches = (P, t, { min, max }) => [0, 3, 6].some((v) => [0, 1, 2].every((k) => P[t * 9 + v + k] >= min[k] && P[t * 9 + v + k] <= max[k]));
+for (const [name, rule] of Object.entries(car.pieces ?? {})) {
+  let moved = 0;
+  for (const s of [...soups.values()]) {
+    if (s.kind !== 'body' || s.material?.getName() !== rule.material) continue;
+    const piece = pieceOf(s), outside = new Set();
+    for (let t = 0; t < piece.length; t++) if (!inBox(s.pos, t, rule.box)) outside.add(piece[t]);
+    const inside = new Set([...piece].filter((p) => !outside.has(p)));
+    moved += [...piece].filter((p) => inside.has(p)).length;
+    movePieces(s, piece, inside, soup(name, s.detail, s.material));
+  }
+  if (!moved) throw new Error(`${name}: no piece of ${rule.material} lies inside its box`);
+  let around = 0;
+  for (const w of rule.with ?? []) for (const s of [...soups.values()]) {
+    if (s.kind !== 'body' || s.material?.getName() !== w.material) continue;
+    const take = Int32Array.from({ length: s.pos.length / 9 }, (_, t) => (touches(s.pos, t, w.box) ? 1 : 0));
+    around += take.reduce((a, b) => a + b, 0);
+    movePieces(s, take, new Set([1]), soup(name, s.detail, s.material));
+  }
+  // The openings: edges of the body used by one body triangle and by the part.
+  const partEdges = new Set(), bodyEdges = new Map();   // undirected edge -> count; directed body edges below
+  const edge = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  for (const s of soups.values()) for (let t = 0; t < s.pos.length / 9; t++) {
+    if (s.kind !== name && s.kind !== 'body') continue;
+    const v = [0, 1, 2].map((k) => posKey(s.pos, t * 9 + k * 3));
+    for (let k = 0; k < 3; k++) {
+      const e = edge(v[k], v[(k + 1) % 3]);
+      if (s.kind === name) partEdges.add(e); else bodyEdges.set(e, (bodyEdges.get(e) ?? 0) + 1);
+    }
+  }
+  const next = new Map(), at = new Map();   // cap edges (the body's, reversed): from -> [to]; a vertex's position, normal, soup
+  for (const s of soups.values()) for (let t = 0; t < s.pos.length / 9; t++) {
+    if (s.kind !== 'body') continue;
+    const v = [0, 1, 2].map((k) => posKey(s.pos, t * 9 + k * 3));
+    for (let k = 0; k < 3; k++) {
+      const a = v[k], b = v[(k + 1) % 3], e = edge(a, b);
+      if (bodyEdges.get(e) !== 1 || !partEdges.has(e)) continue;
+      if (!next.has(b)) next.set(b, []);
+      next.get(b).push(a);
+      for (const [key, j] of [[a, k], [b, (k + 1) % 3]]) at.set(key, { p: s.pos.slice(t * 9 + j * 3, t * 9 + j * 3 + 3), n: s.nrm.slice(t * 9 + j * 3, t * 9 + j * 3 + 3), s });
+    }
+  }
+  let caps = 0, capTris = 0;
+  for (const start of [...next.keys()]) {
+    while (next.get(start)?.length) {
+      const loop = [start];
+      for (let u = start; ;) {
+        const v = next.get(u)?.shift();
+        if (v === undefined || v === start) break;
+        loop.push(v); u = v;
+      }
+      if (loop.length < 3) continue;
+      const pts = loop.map((k) => at.get(k).p), c = [0, 1, 2].map((k) => pts.reduce((a, p) => a + p[k], 0) / pts.length);
+      // shaded as the body round it: its normals at the edge, their mean at the centre
+      const nrm = loop.map((k) => at.get(k).n), m = [0, 1, 2].map((k) => nrm.reduce((a, n) => a + n[k], 0)), l = Math.hypot(...m) || 1;
+      const d = soup('body', at.get(start).s.detail, at.get(start).s.material);
+      for (let i = 0; i < pts.length; i++) {
+        const j = (i + 1) % pts.length;
+        d.pos.push(...pts[i], ...pts[j], ...c); d.nrm.push(...nrm[i], ...nrm[j], m[0] / l, m[1] / l, m[2] / l);
+        d.uv.push(0, 0, 0, 0, 0, 0);
+      }
+      caps++; capTris += pts.length;
+    }
+  }
+  console.log(`  ${name}: ${moved} triangles of ${rule.material} and ${around} round it cut from the body; ${caps} openings capped (${capTris} triangles)`);
+}
+
 // --- 4. The steering wheel's axis: the direction most of its surface faces (the largest principal axis of its
 // area-weighted face normals; the shape alone is ambiguous, a GT3 wheel being nearly as deep as it is tall). -------
 const rim = [...soups.values()].filter((s) => s.kind === 'steerRim').flatMap((s) => s.pos);
@@ -337,25 +442,14 @@ const inWheel = (p) => p[0] > rimBox.min[0] - 0.01 && p[0] < rimBox.max[0] + 0.0
 const moved = new Map();
 for (const s of [...soups.values()]) {
   if (s.kind !== 'body') continue;
-  const nTri = s.pos.length / 9, parent = new Int32Array(nTri).map((_, i) => i), byVertex = new Map();
-  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
-  for (let t = 0; t < nTri; t++) for (let v = 0; v < 3; v++) {
-    const o = t * 9 + v * 3, key = `${Math.round(s.pos[o] * 1e5)},${Math.round(s.pos[o + 1] * 1e5)},${Math.round(s.pos[o + 2] * 1e5)}`;
-    const other = byVertex.get(key);
-    if (other === undefined) byVertex.set(key, t); else parent[find(t)] = find(other);
-  }
-  const outside = new Set();
-  for (let t = 0; t < nTri; t++) for (let v = 0; v < 3; v++) {
+  const piece = pieceOf(s), outside = new Set();
+  for (let t = 0; t < piece.length; t++) for (let v = 0; v < 3; v++) {
     const o = t * 9 + v * 3;
-    if (!inWheel(local(s.pos[o], s.pos[o + 1], s.pos[o + 2]))) outside.add(find(t));
+    if (!inWheel(local(s.pos[o], s.pos[o + 1], s.pos[o + 2]))) outside.add(piece[t]);
   }
-  const keep = { pos: [], nrm: [], uv: [] }, take = soup('steer', 'steer', s.material);
-  for (let t = 0; t < nTri; t++) {
-    const d = outside.has(find(t)) ? keep : take;
-    d.pos.push(...s.pos.slice(t * 9, t * 9 + 9)); d.nrm.push(...s.nrm.slice(t * 9, t * 9 + 9)); d.uv.push(...s.uv.slice(t * 6, t * 6 + 6));
-    if (d === take) moved.set(s.material?.getName(), (moved.get(s.material?.getName()) ?? 0) + 1);
-  }
-  Object.assign(s, keep);
+  const inside = new Set([...piece].filter((p) => !outside.has(p))), count = [...piece].filter((p) => inside.has(p)).length;
+  if (count) moved.set(s.material?.getName(), (moved.get(s.material?.getName()) ?? 0) + count);
+  movePieces(s, piece, inside, soup('steer', 'steer', s.material));
 }
 console.log(`  steering wheel ${[0, 1, 2].map((k) => (rimBox.max[k] - rimBox.min[k]).toFixed(3)).join(' x ')} m (width, height, depth); moved onto it: ${[...moved].map(([m, n]) => `${m} ${n}`).join(', ') || 'nothing'}`);
 
@@ -365,6 +459,7 @@ CORNERS.forEach((c, k) => { frames[`wheel_${c}`] = frames[`hub_${c}`] = { origin
 frames.steering_wheel = { origin: steerCentre, rake };
 frames.brake_light = frames.body;
 for (const [name, f] of flaps) frames[name] = { origin: place(f.pivot), rake: 0 };
+for (const name of Object.keys(car.pieces ?? {})) frames[name] = frames.body;
 const partOf = (kind) => (kind === 'steer' ? 'steering_wheel' : kind === 'brake' ? 'brake_light' : kind);
 const scene = doc.createScene('car');
 const nodes = new Map();

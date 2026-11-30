@@ -36,6 +36,16 @@ describe('loadSettings', () => {
   });
 });
 
+describe('the F1 halo setting', () => {
+  it('shows the halo unless hidden on purpose', () => {
+    expect(loadSettings().halo).toBe('on');
+    for (const [saved, now] of [['off', 'off'], ['on', 'on'], [false, 'on'], ['hidden', 'on']]) {
+      localStorage.setItem('fastroads.settings', JSON.stringify({ halo: saved }));
+      expect(loadSettings().halo).toBe(now);
+    }
+  });
+});
+
 describe('the ghost car setting', () => {
   it('loads a save from when it was only shown or hidden: shown is your best lap, hidden stays hidden', () => {
     for (const [old, now] of [['on', 'best'], ['off', 'off'], ['auto', 'auto'], ['best', 'best'], ['nope', 'best']]) {

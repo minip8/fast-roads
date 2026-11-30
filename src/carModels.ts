@@ -5,6 +5,8 @@ import { setCarModelSource } from './carMeshes';
 // Loads the car model files (public/cars/<id>/model.glb) for carMeshes.ts: once each, kept for the session, so
 // switching back to a car reuses it. Browser only (the stage installs it); in Node cars keep their built bodies.
 // The loader itself (GLTFLoader, meshopt decoder) is a chunk of its own, fetched with the first model.
+// carMeshes.ts finds a model's parts by the names scripts/cars/convert.mjs gives them: body, wheel_FL/FR/RL/RR,
+// hub_FL/FR/RL/RR, steering_wheel, brake_light, flap_* and halo (the F1's, which the F1 halo setting hides).
 // ============================================================================
 
 // Content hashes of the model files (vite.config.ts), in the URL so a changed model is never served from a cache.

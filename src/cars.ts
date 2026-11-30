@@ -25,6 +25,7 @@ export interface CarInfo {
   storeKey: string;                         // this car's suffix on the circuit's localStorage key for best times
   physics: PhysicsId;                       // which engine drives it
   mesh: (spec: CarInfo) => CarMesh;
+  halo?: boolean;                           // its body has a halo the F1 halo setting hides (the menu dims the row without)
   // body
   mass: number;
   comHeight: number; wheelRadius: number; trackHalf: number;
@@ -190,7 +191,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid that deploys and harvests by itself
   // (RAC mode), and flaps that open on every straight.
   lcf1: {
-    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL),
+    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL), halo: true,
     blurb: 'Hybrid single-seater with active aero', powerKw: 771,   // 421 kW engine (Lc26Tune) + 350 kW MGU-K
     hint: 'LibreCorsa physics: hybrid and flaps work themselves · ABS always on · keep TC on unless you like spinning',
     config: LC26_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: F1_COMPOUND_WEAR,

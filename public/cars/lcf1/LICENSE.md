@@ -33,6 +33,9 @@ Made by `scripts/cars/convert.mjs` (see its header to reproduce it from the down
   tyres on the road) and split into separately moving parts: the body, the four wheels (tyre and rim), the four
   brake drums, the steering wheel (with its display and shift lights), the rain light (lit under braking), and the
   six wing flaps, each with the turn that opens it (from LibreCorsa's open and closed poses).
+- The halo made a part of its own, so the game can hide it: the halo itself and the fairing its pillar stands on
+  in front of the cockpit, with the openings they leave in the body (on the nose and at the ends of the ridges
+  either side of the cockpit) closed by new faces.
 - Simplified from about 177,000 to about 99,000 triangles; the cockpit and the steering wheel the least, and the
   lower tub (floor, footwell, pedals) no more than the outside.
 - Painted: the three paint zones navy, black and red, with new colours and finishes for the carbon, tyres and rims;
