@@ -93,7 +93,10 @@ const CARS = {
     // the LC26's: lcBody(LC26_CONFIG) (wheelbase 3.40 m, as the model's)
     target: { zFront: 1.8564, zRear: -1.5436, wheelRadius: 0.35375, comHeight: 0.287 },
     turn: 0,   // already on the game's axes, in metres
-    detail: { ext: [0.0008, 0.55], wheel: [0.003, 0.5], hub: [0.006, 0.4] },   // LibreCorsa has simplified it once already
+    // LibreCorsa has simplified it once already. Its interior below the cabin box is the lower tub (floor, footwell,
+    // pedals), in sight from the seat: simplified as hard as hidden parts, it fell apart into slits the road showed
+    // through, so it gets the exterior's detail.
+    detail: { ext: [0.0008, 0.55], hidden: [0.0008, 0.55], wheel: [0.003, 0.5], hub: [0.006, 0.4] },
     cabin: { x: 0.45, y: 0.1, z: [-0.4, 1.35] },   // the cockpit opening, the halo and the top of the nose
     part(names, mat) {
       if (names.includes('STEER_BASE')) return [names[0] === 'steering_wheel_force_india_steeringwheel_0' ? 'steerRim' : 'steer'];
