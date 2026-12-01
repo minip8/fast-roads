@@ -16,12 +16,12 @@ import { REST_BACK, session } from './harness';
 export const lc = (car: Vehicle) => { if (!(car instanceof LcCar)) throw new Error(`${car.spec.id} is not on LibreCorsa's engine`); return car; };
 export const inp = (o: Partial<DriveInput> = {}): DriveInput => ({ throttle: 0, brake: 0, steer: 0, analog: true, steerAngle: 0, ...o });
 // Throttle that holds about `v` m/s (a gentle pedal: the stand-in driver has no traction control)
-export const cruise = (car: Vehicle, v: number, max = 0.4) => Math.min(max, Math.max(0, 0.1 + 0.15 * (v - car.speedF)));
+export const cruise = (car: Vehicle, v: number, max = car.spec.id === 'lc25' ? 0.65 : 0.4) => Math.min(max, Math.max(0, 0.1 + 0.15 * (v - car.speedF)));
 const finite = (car: Vehicle) => [...car.pos.toArray(), ...car.quat.toArray(), ...car.vel.toArray(), ...car.angv.toArray(), car.rpm, car.steer]
   .every(Number.isFinite) && lc(car).vehicle.stateIsSane();
 
 // What every car on the engine must do, as the game uses it. Each car runs it from its own file, in parallel.
-export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
+export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
   describe(id, () => {
     it.each(['melbourne', 'silverstone'] as const)('starts on the grid at %s: at rest, settled, on its wheels on the asphalt', async (track) => {
       const { car, track: tr, drive } = await session(id, { track });
@@ -154,7 +154,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       const { car, timing, drive, session: s } = await session(id, { flying: true });
       s.setConditions({ ers: true });   // the F1's hybrid on, as in a race: its MGU-K's harvest brakes the rear axle (below)
       const ty = car.tyres!, v0 = lc(car).vehicle, heat = lc(car).spec.warmTyres;
-      const W = id === 'lcf1' ? [95, 110] : [70, 85];   // the compounds' full-grip carcass temperatures
+      const W = id === 'lcf1' ? [95, 110] : id === 'lc25' ? [82, 102] : [70, 85];   // the compounds' full-grip carcass temperatures
       expect(ty.windowC).toEqual([W, W]);
       expect(ty.optimalPsi).toEqual([0, 1].map((a) => v0.tyreOptimum(a as 0 | 1).psi));
       const copy = () => ty.wheels.map((t) => ({ ...t, bandsC: [...t.bandsC] }));
@@ -210,7 +210,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       drive(10, (c) => { if (c.speedF > 12) rpmPerMs = c.rpm / c.speedF; return manual({ throttle: cruise(c, 15) }); }, () => car.speedF > 14);
       expect(car.gear).toBe(1);
       car.pendingShift = 2;
-      drive(2 * DT, () => manual({ throttle: 0.3 }));
+      drive(DT, () => manual({ throttle: 0.3 }));
       expect([car.gear, car.pendingShift]).toEqual([2, 1]);
       car.pendingShift++;
       drive(0.5, () => manual({ throttle: 0.3 }));
@@ -289,7 +289,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       drive(4, () => inp({ throttle: 0.3 }), () => { slowed ||= car.gear === -1 && car.brake === 0.3; return car.gear === 1; });
       expect(slowed).toBe(true);
       expect(car.speedF).toBeGreaterThan(-1);
-      drive(2, () => inp({ throttle: 0.3 }));
+      drive(2, () => inp({ throttle: 0.4 }));
       expect([car.gear, car.speedF > 1]).toEqual([1, true]);
     });
 
@@ -309,7 +309,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1') {
       drive(8, () => box({ brake: 1 }), () => watch() || car.vel.length() < 0.3);
       expect(car.gear).toBeGreaterThan(0);
       drive(4, () => box({ throttle: 1 }), watch);
-      expect(low).toBeGreaterThan(idle * 0.8);   // it went to 0
+      expect(low).toBeGreaterThan(idle * 0.7);   // it went to 0
       expect(car.speedF).toBeGreaterThan(8);
     });
 

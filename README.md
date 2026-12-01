@@ -29,7 +29,7 @@ listed at the moment: the GT3's (a specialist for every circuit and one trained 
 physics engine before its update to LibreCorsa's current one, and on it they no longer drive (they need retraining);
 where there is none for the car and circuit, the built-in autopilot drives. `ai/rl/README.md` has how they are trained.
 See docs/ai-env.md, **Trained policies in the game**. `?opponents=2` (that many of your car) or `?opponents=lcgt3,drift`
-(car ids: `lcf1`, `lcgt3`, `drift`) adds autopilot cars starting 30 m apart ahead of you, to drive into: a first step
+(car ids: `lcf1`, `lc25`, `lcgt3`, `drift`) adds autopilot cars starting 30 m apart ahead of you, to drive into: a first step
 towards multiplayer, with no race rules, HUD or minimap for them. A restart puts them back too.
 `?rain=0.7&wet=0.5` shows that weather (each 0..1: rain from a dry sky to a downpour, the track from dry through damp
 at about 0.3 to standing water at 1; `?rain` alone wets the track to match). These flags set what you see and hear
@@ -112,12 +112,16 @@ and Driver cameras or hide it. It hides while you look back, in the menu, and on
   Nothing steers for you unless you turn on **Countersteer assist** in the menu (off by default). It stops at about
   1.4 g, 100 km/h to rest in under 30 m. It uses a bonnet camera for the onboard view.
 
-- **F1 2026** and **GT3**: the 2026 F1 car and the Mercedes-AMG GT3 of [LibreCorsa](https://github.com/KhazP/librecorsa),
+- **F1 2026**, **F1 2025** and **GT3**: the 2026 F1 car (LC26), the 2025 ground-effect F1 car (LC25 Prototype) and the Mercedes-AMG GT3 of [LibreCorsa](https://github.com/KhazP/librecorsa),
   an open-source simulator whose GT3 is fitted to real GT3 telemetry, running on LibreCorsa's physics engine itself
-  (`src/lc/vendor/`, MIT) in place of this game's: a 500 Hz rigid body with brush tyres that
+  (`src/lc/vendor/`, AGPL-3.0-or-later) in place of this game's: a 500 Hz rigid body with brush tyres that
   heat up, double-wishbone suspension solved from its hardpoints, a limited-slip differential, an engine, clutch
   and gearbox with their own inertia, brakes that heat, and downforce that changes with ride height. On flat ground
   the vendored engine gives the same numbers as LibreCorsa's own code to four decimals (`test/lc-engine.test.ts`).
+  The **F1 2025** (`lc25`) has a 608 kW 1.6 l V6 turbo ICE plus 120 kW MGU-K and 75 kW MGU-H (deploying in race
+  weekends, as the F1 2026), ground-effect Venturi floor downforce (~6.45 m² CL·A), rear-wing DRS that opens on
+  straights, an 8-speed seamless gearbox (13,000 rpm redline) and five Pirelli compounds (Soft, Medium, Hard,
+  Intermediate, Wet).
   - **The wheels really spin and lock.** The engine has no driver aids of its own, so the game adds LibreCorsa's:
     ABS (always on) and traction control (the menu's setting). With traction control off, a held throttle swings
     the GT3's tail 20° out mid-corner and spins the F1 out of slow corners.

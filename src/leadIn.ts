@@ -25,6 +25,7 @@ const STRAIGHT_M = 15;                   // ...for this far either side
 // which is the most a car may do through the corners, capped by what this lets it reach out of them.
 const ACCEL: Record<CarId, readonly number[]> = {
   lcf1: [9, 9, 9, 9, 9, 9, 8.5, 8, 7.3, 5.8, 5.3, 3.4, 2.6, 2.3, 1.1, 0.5, 0],   // (measured with no hybrid deployment)
+  lc25: [9.5, 9.5, 9.5, 9.5, 9.5, 9.5, 9.5, 9, 8.5, 7.5, 6.8, 5.5, 4.5, 3.6, 2.5, 1.5, 0.7, 0],
   lcgt3: [7.8, 7.8, 7.8, 7.8, 7.8, 7.8, 6.4, 5.7, 4.7, 4.2, 3.4, 2.9, 2.35, 1.9, 1.3, 1.0, 0],
   drift: [8.5, 8.5, 8.5, 8.5, 8.6, 8.1, 9.2, 7.5, 7.2, 5.6, 5.2, 4.5, 0],
 };

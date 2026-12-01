@@ -46,8 +46,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   the game loop does, including the automatic resets; `until` stops early once the test has what it measures.
 - The simulation is deterministic, and Node and the browser agree to the millisecond. `test/laps.ts` pins
   autopilot lap times from the game's flying start at every circuit, so any physics or tuning change shows up
-  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.704 s (no hybrid in the time trial), `lcgt3` 137.786 s, drift car 157.515 s with TC on and 157.492 s off;
-  Silverstone `lcf1` 128.277 s, `lcgt3` 148.519 s, drift car 169.787 s. When a change is intended, check the
+  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.704 s (no hybrid in the time trial), `lc25` 111.269 s, `lcgt3` 137.786 s, drift car 157.515 s with TC on and 157.492 s off;
+  Silverstone `lcf1` 128.277 s, `lc25` 117.427 s, `lcgt3` 148.519 s, drift car 169.787 s. When a change is intended, check the
   handling still makes sense, then update the expected times and rewrite the autopilot's ghost laps (`GHOSTS=write`,
   below). Each lap test also checks that the car passes the start
   spot at the end of the lap within 2 km/h of its `TrackDef.flying` speed; `test/start.test.ts` checks the flying
@@ -539,7 +539,7 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   `buildTrack` turns it into a closed spline sampled every ~2 m (arrays `X, Z, TX, TZ, NX, NZ, K, S, WL, WR`, kerb/
   gravel/barrier offsets; `{ street: true }`, from `TrackDef.street`, means no gravel and walls `STREET_RUNOFF` from
   the edge). Almost everything works in track coordinates `(s, lat)` via `projectOnTrack` / `pointAt`.
-- **Car specs (`CARS`)**: the cars are `lcf1` (the default; menu name "F1 2026"), `lcgt3` ("GT3") and `drift`. The ids
+- **Car specs (`CARS`)**: the cars are `lcf1` (the default; menu name "F1 2026"), `lc25` ("F1 2025"), `lcgt3` ("GT3") and `drift`. The ids
   of removed cars are not reused: `loadSettings` maps the saved ids of the removed Rapier cars (`f1`, `gt3`) to their
   LibreCorsa twins. Each spec holds every physics, engine, gearbox, steering, collider, camera, sound and autopilot
   number for its car, plus its mesh builder, its engine voice (`sound`, an `EngineVoice` from `audioGraph.ts`),
@@ -556,13 +556,12 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   adds our physics numbers; `LcSpec` (`'lc'`) adds a LibreCorsa car config and driver. `createVehicle` in `sim.ts`
   builds the right class; `stepPhysics` calls `car.step`, steps the Rapier world only for Rapier cars, then
   `car.readState`. Code outside `car.ts` must use `Vehicle` / `CarInfo`, never `Car` / `CarSpec`.
-- **LibreCorsa engine (`src/lc/`)**: the `lcgt3` and `lcf1` cars (menu names "GT3", "F1 2026"; the ids and their
-  best-times `storeKey`s keep the `lc` from when Rapier twins of both existed; they are `.lcf1v3` and `.lcgt3v2`:
+- **LibreCorsa engine (`src/lc/`)**: the `lcgt3`, `lcf1` and `lc25` cars (menu names "GT3", "F1 2026", "F1 2025"; the ids and their
+  best-times `storeKey`s keep the `lc` from when Rapier twins of both existed; they are `.lcf1v3`, `.lc25` and `.lcgt3v2`:
   `.lcf1` times were set with the hybrid deploying in the time trial, `.lcf1v2` and `.lcgt3` on the engine before
   its re-vendoring at e2430c3).
   - `lc/vendor/`: LibreCorsa's car physics (`VehiclePhysics`, github.com/KhazP/librecorsa, AGPL-3.0-or-later, so the
-    game is too) and three cars' data (the GT3, the tuned LC26 and the LC25 Prototype, which is not one of the
-    game's cars yet), copied nearly verbatim. Do not edit it except to re-vendor: its README lists the upstream
+    game is too) and three cars' data (the GT3, the tuned LC26 and the LC25 Prototype), copied nearly verbatim. Do not edit it except to re-vendor: its README lists the upstream
     commit, the files and the five edits (one removes third-party rain-tyre data, Cxjovich's CC BY-NC-SA curves and
     Nuzzi's ratios used with permission given to LibreCorsa; keep them out: `withGenericRainTyres` in `cars.ts`
     rebuilds a car's rain tyres without them). The engine runs

@@ -4,6 +4,7 @@ import type { EngineDriverFactory } from './lc/engineDriver';
 import { f1Driver, gt3Driver } from './lc/driver';
 import type { CompoundId } from './conditions';
 import { compoundData, deriveRainCompound, type CarPhysicsConfig, type PerformanceModeName } from './lc/vendor/sim/f12026-car/F12026CarConfig';
+import { LC25_CAR_CONFIG } from './lc/vendor/sim/f12025-car/Lc25Config';
 import { LC26_TUNED_CONFIG } from './lc/vendor/sim/f12026-car/Lc26Tune';
 import { LC26_TYRES } from './lc/vendor/sim/lc26-data';
 import { AMG_GT3_CONFIG } from './lc/vendor/sim/gt3/AmgGt3Config';
@@ -121,7 +122,7 @@ type Band3 = [inner: number, middle: number, outer: number];
 // A spec for any engine: a union of each engine's spec type, told apart by `physics`.
 export type AnyCarSpec = CarSpec | LcSpec;
 
-export type CarId = 'drift' | 'lcgt3' | 'lcf1';
+export type CarId = 'drift' | 'lcgt3' | 'lcf1' | 'lc25';
 
 // Whether the Countersteer assist setting does anything on this car.
 export const hasAssist = (spec: AnyCarSpec) => spec.physics === 'rapier' && spec.counterSteer[0] !== 0;
@@ -204,6 +205,7 @@ function withErsOffMode(cfg: CarPhysicsConfig): CarPhysicsConfig {
   return { ...cfg, performanceModes: { ...cfg.performanceModes, LIC: { ...rac, performance_mode_name: 'LIC', deployFraction: 0 } } };
 }
 const LC26_CONFIG = withErsOffMode(withGenericRainTyres(LC26_TUNED_CONFIG));
+const LC25_CONFIG = withErsOffMode(withGenericRainTyres(LC25_CAR_CONFIG));
 
 // The F1's compounds have no wear data in the engine (VehiclePhysics wears them all at its one generic rate), but
 // LibreCorsa's LC26 data gives each a wear rate (lc26-data.ts wearPerJ: the medium 0.65 and the hard 0.45 of the
@@ -216,6 +218,7 @@ const F1_COMPOUND_WEAR: Partial<Record<CompoundId, number>> = {
 
 const LC_GT3_PAINT: Paint = { body: 0xc3c7cc, accent: 0x00a19b, stripe: 0x00a19b };   // silver, teal (the built body, until its model loads)
 const LC_F1_PAINT: Paint = { body: 0x1b2a4e, accent: 0xe8112d, stripe: 0xf5f5f5 };   // navy, red (the built body, until its model loads; the model is painted the same)
+const LC25_PAINT: Paint = { body: 0xc8102e, accent: 0x18181b, stripe: 0xf5f5f5 };    // scarlet, charcoal, white
 
 export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid and flaps that open on every
@@ -244,6 +247,31 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     redline: 12500, idle: 4000, shiftPoint: 12200, shiftLightsFrom: 10800,
     sound: F1_VOICE,
     race: { pitSecs: 2.5, wearScale: 1 },     // a front-running crew's four tyres; the wear the steps are set for
+    cam: { up: 0.98, back: 0.3, down: 1.1 },
+  },
+  // LibreCorsa's 2025 ground-effect F1 car (LC25 Prototype) on their engine: 800 kg, 608 kW ICE + 120 kW MGU-K
+  // + 75 kW MGU-H, rear-wing DRS on straights. Hybrid deploys only in race weekends (Conditions.ers), as the F1 2026.
+  lc25: {
+    id: 'lc25', name: 'F1 2025', storeKey: '.lc25', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC25_PAINT),
+    blurb: 'Ground-effect F1 with DRS', powerKw: 608,   // the engine (Lc25Config); a race adds the MGU-K's 120 kW
+    hint: 'LibreCorsa physics: DRS works itself on straights · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
+    config: LC25_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: {}, ersOff: 'LIC',
+    // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
+    // 105 deg C front, 104 rear, just above the 82-102 window, the tread 66.5-85
+    warmTyres: {
+      front: { surface: [85, 78, 66.5], bulk: [115.5, 100.5, 82.5], core: [118, 106, 91.5], gas: 117.5, rim: 133.5 },
+      rear: { surface: [83, 77, 67.5], bulk: [110, 98, 82.5], core: [115, 105, 92.5], gas: 124.5, rim: 160.5 },
+    },
+    ...lcBody(LC25_CONFIG, 35),
+    rho: 1.225,
+    ClA: 5.8,                                 // ground-effect floor + wings, DRS shut (effective in corners)
+    gripFront: 1.68 / 1.65, gripRear: 1.68 / 1.65,
+    autoGrip: 0.85, autoLong: 1.2,
+    autoCounter: 0, autoLift: 0,
+    autoUndersteer: 0,
+    redline: 13000, idle: 4000, shiftPoint: 11950, shiftLightsFrom: 10500,
+    sound: F1_VOICE,
+    race: { pitSecs: 2.5, wearScale: 0.65 },
     cam: { up: 0.98, back: 0.3, down: 1.1 },
   },
   // LibreCorsa's Mercedes-AMG GT3 on their engine (src/lc/vendor). Its best times are '.lcgt3v2': the '.lcgt3' ones

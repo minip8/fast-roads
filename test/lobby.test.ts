@@ -174,7 +174,7 @@ describe('presets', () => {
     expect(s.car).toBe('lcgt3');
     expect(presetOf(s)).toBe(DEFAULT_PRESET);
     expect(normaliseSettings(s)).toEqual(s);
-    expect(ROOM_FIELDS.find((f) => f.key === 'car')!.options.map(([v]) => v)).toEqual(['lcf1', 'lcgt3', 'drift', '']);
+    expect(ROOM_FIELDS.find((f) => f.key === 'car')!.options.map(([v]) => v)).toEqual(['lcf1', 'lc25', 'lcgt3', 'drift', '']);
     for (const p of PRESETS) expect(withPreset(s, p).car).toBe('lcgt3');   // a format keeps the car
   });
   it('know when they were changed, and follow the room to another circuit', () => {

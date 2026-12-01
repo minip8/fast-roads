@@ -59,28 +59,28 @@ const def = (id: TrackId, d: Def): TrackDef => ({ id, storeKey: `fastroads.v1.${
 export const TRACKS: Record<TrackId, TrackDef> = {
   melbourne: def('melbourne', {
     name: 'Albert Park', place: 'Melbourne', country: 'Australia', lengthKm: 5.278, round: 1,
-    startBack: 560, flying: { drift: 104, lcgt3: 105, lcf1: 125 },
+    startBack: 560, flying: { drift: 104, lcgt3: 105, lcf1: 125, lc25: 132 },
     pit: [-205, 35], stands: [16, 3],
     skyline: true, trees: 1800, pitSide: -1,
     scene: 'park', hills: 15, light: 'clear', sunAz: 320,
   }),
   shanghai: def('shanghai', {
     name: 'Shanghai International Circuit', place: 'Shanghai', country: 'China', lengthKm: 5.451, round: 2,
-    startBack: 419, flying: { drift: 172, lcgt3: 173, lcf1: 200 },
+    startBack: 419, flying: { drift: 172, lcgt3: 173, lcf1: 200, lc25: 229 },
     pit: [5, 395], stands: [8, 10],
     skyline: true, trees: 400, pitSide: -1,
     scene: 'country', hills: 10, light: 'haze', sunAz: 235,
   }),
   suzuka: def('suzuka', {
     name: 'Suzuka', place: 'Suzuka', country: 'Japan', lengthKm: 5.807, round: 3,
-    startBack: 589, flying: { drift: 184, lcgt3: 193, lcf1: 215 },
+    startBack: 589, flying: { drift: 184, lcgt3: 193, lcf1: 215, lc25: 255 },
     pit: [-170, 400], stands: [2, 12],
     skyline: false, trees: 3500, pitSide: -1,
     scene: 'forest', flora: 'mixed', hills: 160, light: 'golden', sunAz: 240,
   }),
   miami: def('miami', {
     name: 'Miami International Autodrome', place: 'Miami', country: 'United States', lengthKm: 5.412, round: 4,
-    startBack: 580, flying: { drift: 110, lcgt3: 111, lcf1: 132 },
+    startBack: 580, flying: { drift: 110, lcgt3: 111, lcf1: 132, lc25: 144 },
     // by hand: the rule's spot, before the hairpin (T17), is a 21 s run-up for the GT3
     startManual: 'out of the hairpin, before T18',
     pit: [-230, 185], stands: [6, 7],
@@ -90,14 +90,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   montreal: def('montreal', {
     name: 'Circuit Gilles Villeneuve', place: 'Montreal', country: 'Canada', lengthKm: 4.361, round: 5,
-    startBack: 690, flying: { drift: 218, lcgt3: 247, lcf1: 276 },
+    startBack: 690, flying: { drift: 218, lcgt3: 247, lcf1: 276, lc25: 317 },
     pit: [-295, 60], stands: [13, 0],
     skyline: true, trees: 900, pitSide: 1,
     scene: 'park', hills: 70, light: 'clear', sunAz: 230,
   }),
   monaco: def('monaco', {
     name: 'Monaco', place: 'Monte Carlo', country: 'Monaco', lengthKm: 3.337, round: 6,
-    startBack: 517, flying: { drift: 103, lcgt3: 102, lcf1: 121 },
+    startBack: 517, flying: { drift: 103, lcgt3: 102, lcf1: 121, lc25: 129 },
     // by hand: the rule's spot, between the two Swimming Pool chicanes, is a 24 s run-up for the GT3
     startManual: 'out of the Swimming Pool, before La Rascasse (a gentle curve, radius 260 m or more)',
     pit: [-140, -40], stands: [1, 2],
@@ -107,14 +107,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   barcelona: def('barcelona', {
     name: 'Barcelona-Catalunya', place: 'Montmeló', country: 'Spain', lengthKm: 4.657, round: 7,
-    startBack: 581, flying: { drift: 155, lcgt3: 158, lcf1: 181 },
+    startBack: 581, flying: { drift: 155, lcgt3: 158, lcf1: 181, lc25: 210 },
     pit: [-120, 255], stands: [12, 12],
     skyline: false, trees: 900, pitSide: -1,
     scene: 'dry', flora: 'mixed', hills: 280, light: 'high', sunAz: 225,
   }),
   spielberg: def('spielberg', {
     name: 'Red Bull Ring', place: 'Spielberg', country: 'Austria', lengthKm: 4.318, round: 8,
-    startBack: 444, flying: { drift: 135, lcgt3: 143, lcf1: 169 },
+    startBack: 444, flying: { drift: 135, lcgt3: 143, lcf1: 169, lc25: 191 },
     pit: [-40, 265], stands: [6, 12],
     skyline: false, trees: 3500, pitSide: -1,
     scene: 'forest', flora: 'conifer', hills: 700, light: 'clear', sunAz: 225,
@@ -124,42 +124,42 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // and the pit complex on the inside (right) of the straight.
   silverstone: def('silverstone', {
     name: 'Silverstone', place: 'England', country: 'United Kingdom', lengthKm: 5.891, round: 9,
-    startBack: 542, flying: { drift: 183, lcgt3: 189, lcf1: 218 },
+    startBack: 542, flying: { drift: 183, lcgt3: 189, lcf1: 218, lc25: 251 },
     pit: [-5, 360], stands: [3, 13],
     skyline: false, trees: 900, pitSide: -1,
     scene: 'country', hills: 15, light: 'northern', sunAz: 225,
   }),
   spa: def('spa', {
     name: 'Spa-Francorchamps', place: 'Stavelot', country: 'Belgium', lengthKm: 7.004, round: 10,
-    startBack: 453, flying: { drift: 199, lcgt3: 216, lcf1: 236 },
+    startBack: 453, flying: { drift: 199, lcgt3: 216, lcf1: 236, lc25: 283 },
     pit: [-25, 320], stands: [5, 12],
     skyline: false, trees: 5000, pitSide: -1,
     scene: 'forest', flora: 'conifer', hills: 220, light: 'northern', sunAz: 230,
   }),
   hungaroring: def('hungaroring', {
     name: 'Hungaroring', place: 'Budapest', country: 'Hungary', lengthKm: 4.381, round: 11,
-    startBack: 457, flying: { drift: 131, lcgt3: 135, lcf1: 159 },
+    startBack: 457, flying: { drift: 131, lcgt3: 135, lcf1: 159, lc25: 180 },
     pit: [-25, 350], stands: [5, 14],
     skyline: false, trees: 1200, pitSide: -1,
     scene: 'dry', hills: 110, light: 'haze', sunAz: 235,
   }),
   zandvoort: def('zandvoort', {
     name: 'Zandvoort', place: 'Zandvoort', country: 'Netherlands', lengthKm: 4.259, round: 12,
-    startBack: 590, flying: { drift: 126, lcgt3: 130, lcf1: 149 },
+    startBack: 590, flying: { drift: 126, lcgt3: 130, lcf1: 149, lc25: 167 },
     pit: [70, 255], stands: [10, 12],
     skyline: false, trees: 1500, pitSide: -1,
     scene: 'dunes', flora: 'scrub', hills: 30, light: 'northern', sunAz: 230,
   }),
   monza: def('monza', {
     name: 'Monza', place: 'Monza', country: 'Italy', lengthKm: 5.793, round: 13,
-    startBack: 865, flying: { drift: 218, lcgt3: 246, lcf1: 272 },
+    startBack: 865, flying: { drift: 218, lcgt3: 246, lcf1: 272, lc25: 312 },
     pit: [10, 240], stands: [10, 16],
     skyline: false, trees: 4000, pitSide: -1,
     scene: 'forest', hills: 15, light: 'haze', sunAz: 230,
   }),
   madrid: def('madrid', {
     name: 'Madring', place: 'Madrid', country: 'Spain', lengthKm: 5.414, round: 14,
-    startBack: 562, flying: { drift: 165, lcgt3: 161, lcf1: 189 },
+    startBack: 562, flying: { drift: 165, lcgt3: 161, lcf1: 189, lc25: 215 },
     pit: [-415, 175], stands: [12, 5],
     skyline: true, trees: 300, pitSide: -1,
     scene: 'city', hills: 150, light: 'clear', sunAz: 235,
@@ -167,7 +167,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   baku: def('baku', {
     name: 'Baku City Circuit', place: 'Baku', country: 'Azerbaijan', lengthKm: 6.003, round: 15,
-    startBack: 1180, flying: { drift: 187, lcgt3: 183, lcf1: 219 },
+    startBack: 1180, flying: { drift: 187, lcgt3: 183, lcf1: 219, lc25: 248 },
     // by hand: the last corner of radius 150 m or less is 1.4 km back (a 28 s run-up for the GT3)
     startManual: 'before the last corner the cars brake for; the kinks after it to the line are flat out',
     pit: [-140, 160], stands: [14, 4],
@@ -177,7 +177,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   singapore: def('singapore', {
     name: 'Marina Bay', place: 'Singapore', country: 'Singapore', lengthKm: 4.927, round: 16,
-    startBack: 643, flying: { drift: 167, lcgt3: 164, lcf1: 191 },
+    startBack: 643, flying: { drift: 167, lcgt3: 164, lcf1: 191, lc25: 218 },
     pit: [-355, -25], stands: [12, 3],
     skyline: true, trees: 600, pitSide: 1, street: true,
     scene: 'city', flora: 'palm', hills: 0, light: 'night', sunAz: 240,
@@ -185,14 +185,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   austin: def('austin', {
     name: 'Circuit of the Americas', place: 'Austin', country: 'United States', lengthKm: 5.513, round: 17,
-    startBack: 297, flying: { drift: 167, lcgt3: 164, lcf1: 190 },
+    startBack: 297, flying: { drift: 167, lcgt3: 164, lcf1: 190, lc25: 217 },
     pit: [0, 365], stands: [4, 14],
     skyline: false, trees: 500, pitSide: 1,
     scene: 'dry', hills: 60, light: 'golden', sunAz: 230,
   }),
   mexico: def('mexico', {
     name: 'Autódromo Hermanos Rodríguez', place: 'Mexico City', country: 'Mexico', lengthKm: 4.304, round: 18,
-    startBack: 556, flying: { drift: 103, lcgt3: 113, lcf1: 131 },
+    startBack: 556, flying: { drift: 103, lcgt3: 113, lcf1: 131, lc25: 141 },
     // by hand: the rule's spot, before the stadium, is a 25 s run-up for the GT3
     startManual: 'in the stadium, on the short straight before its last corners',
     pit: [-285, 150], stands: [9, 18],
@@ -201,14 +201,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   saopaulo: def('saopaulo', {
     name: 'Interlagos', place: 'São Paulo', country: 'Brazil', lengthKm: 4.309, round: 19,
-    startBack: 750, flying: { drift: 167, lcgt3: 178, lcf1: 205 },
+    startBack: 750, flying: { drift: 167, lcgt3: 178, lcf1: 205, lc25: 235 },
     pit: [-135, 305], stands: [7, 9],
     skyline: true, trees: 900, pitSide: 1,
     scene: 'park', hills: 120, light: 'high', sunAz: 300,
   }),
   lasvegas: def('lasvegas', {
     name: 'Las Vegas Strip Circuit', place: 'Las Vegas', country: 'United States', lengthKm: 6.201, round: 20,
-    startBack: 454, flying: { drift: 213, lcgt3: 238, lcf1: 267 },
+    startBack: 454, flying: { drift: 213, lcgt3: 238, lcf1: 267, lc25: 306 },
     pit: [-195, 100], stands: [7, 2],
     skyline: true, trees: 300, pitSide: 1, street: true,
     scene: 'city', flora: 'palm', hills: 900, light: 'night', sunAz: 240,
@@ -216,14 +216,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   lusail: def('lusail', {
     name: 'Lusail International Circuit', place: 'Lusail', country: 'Qatar', lengthKm: 5.419, round: 21,
-    startBack: 885, flying: { drift: 187, lcgt3: 194, lcf1: 227 },
+    startBack: 885, flying: { drift: 187, lcgt3: 194, lcf1: 227, lc25: 259 },
     pit: [-490, 195], stands: [15, 14],
     skyline: true, trees: 350, pitSide: -1,
     scene: 'desert', flora: 'palm', hills: 10, light: 'night', sunAz: 240,
   }),
   yasmarina: def('yasmarina', {
     name: 'Yas Marina', place: 'Abu Dhabi', country: 'United Arab Emirates', lengthKm: 5.281, round: 22,
-    startBack: 428, flying: { drift: 141, lcgt3: 139, lcf1: 163 },
+    startBack: 428, flying: { drift: 141, lcgt3: 139, lcf1: 163, lc25: 183 },
     // the real exit passes under the track in a tunnel after T1; this world is flat, so the lane rejoins on its own
     // side before T1 (pitLane.ts cutLane)
     pit: [-265, 120], stands: [9, 8], pitCut: { at: 560, merge: 80 },
@@ -233,14 +233,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // On the 2026 calendar as published, then cancelled (no round).
   bahrain: def('bahrain', {
     name: 'Bahrain International Circuit', place: 'Sakhir', country: 'Bahrain', lengthKm: 5.412,
-    startBack: 700, flying: { drift: 208, lcgt3: 229, lcf1: 262 },
+    startBack: 700, flying: { drift: 208, lcgt3: 229, lcf1: 262, lc25: 297 },
     pit: [-85, 440], stands: [12, 15],
     skyline: false, trees: 700, pitSide: -1,
     scene: 'desert', flora: 'scrub', hills: 30, light: 'night', sunAz: 240,
   }),
   jeddah: def('jeddah', {
     name: 'Jeddah Corniche Circuit', place: 'Jeddah', country: 'Saudi Arabia', lengthKm: 6.174,
-    startBack: 904, flying: { drift: 196, lcgt3: 243, lcf1: 250 },
+    startBack: 904, flying: { drift: 196, lcgt3: 243, lcf1: 250, lc25: 298 },
     pit: [-100, 395], stands: [15, 13],
     skyline: true, trees: 300, pitSide: 1, street: true,
     scene: 'city', flora: 'palm', hills: 15, light: 'night', sunAz: 245,
