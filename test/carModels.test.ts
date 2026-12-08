@@ -3,8 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, poseFlaps, setCarModelSource, showHalo } from '../src/carMeshes';
-import { CARS, type CarId } from '../src/cars';
+import { type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, modelFit, poseFlaps, setCarModelSource, showHalo } from '../src/carMeshes';
+import { CARS, type CarId, LC25_MODEL } from '../src/cars';
 
 // Per model: its licence, the materials that must turn with the steering wheel (besides its own), its flaps and
 // whether it has a halo (the material it is in).
@@ -137,25 +137,69 @@ describe.each(MODELS)('%s model file', (id, def, ex) => {
   });
 });
 
+// The F1 2025 rides on the F1 2026's file, fitted to its own axles and in its own paint.
+describe('lc25 on the F1 2026 model', () => {
+  const json = glbJson(`public/${LC_F1_MODEL.url}`), byName = new Map(json.nodes.map((n) => [n.name, n]));
+  const origin = (name: string) => (byName.get(name)!.extras!.frame as { origin: number[] }).origin;
+  it('is the F1 2026\'s file, made for its axles', () => {
+    expect(LC25_MODEL.url).toBe(LC_F1_MODEL.url);
+    const f1 = CARS.lcf1;
+    expect(LC25_MODEL.madeFor).toMatchObject({ zFront: f1.zFront, zRear: f1.zRear, trackHalf: f1.trackHalf, comHeight: f1.comHeight });
+    expect(CARS.lc25.halo).toBe(true);
+    for (const f of LC25_MODEL.flaps!) expect(f).toMatch(/^flap_R/);   // DRS: the rear wing's
+    for (const f of LC25_MODEL.flaps!) expect(byName.has(f)).toBe(true);
+    const mats = json.materials.map((m) => m.name);
+    for (const z of Object.values(LC_F1_MODEL.paint!)) expect(mats).toContain(z);
+  });
+
+  it('puts the fitted wheels on the spec\'s axles and its tyres on the road', () => {
+    const spec = CARS.lc25, fit = modelFit(LC25_MODEL.madeFor, spec);
+    expect(fit.sz).toBeGreaterThan(1); expect(fit.sx).toBeGreaterThan(1);   // a longer wheelbase, a wider track
+    ['FL', 'FR', 'RL', 'RR'].forEach((c, k) => {
+      const [x, y, z] = origin(`wheel_${c}`), r = byName.get(`wheel_${c}`)!.extras!.radius as number;
+      expect(z * fit.sz + fit.dz).toBeCloseTo(k < 2 ? spec.zFront : spec.zRear, 2);
+      expect(Math.abs(x * fit.sx - (k % 2 ? -spec.trackHalf : spec.trackHalf))).toBeLessThan(0.05);
+      expect(Math.abs(r - spec.wheelRadius)).toBeLessThan(0.02);
+      expect(Math.abs(y + fit.dy - r + spec.comHeight)).toBeLessThan(0.01);
+    });
+    // the steering wheel and the helmet move with the body: still in the cockpit, under the halo
+    const sw = origin('steering_wheel'), head = LC25_MODEL.driver.head;
+    expect(head[1] * fit.sz + fit.dz).toBeLessThan(sw[2] * fit.sz + fit.dz);
+    expect(fit.dy).toBeLessThan(0);   // its centre of mass sits higher above the road
+  });
+
+  it('changes nothing for the car the file was made for', () => {
+    expect(modelFit(undefined, CARS.lcf1)).toEqual({ sx: 1, sz: 1, dy: 0, dz: 0 });
+    const f = modelFit(LC25_MODEL.madeFor, CARS.lcf1);
+    expect(f.sx).toBeCloseTo(1, 12); expect(f.sz).toBeCloseTo(1, 12); expect(f.dy).toBeCloseTo(0, 12); expect(f.dz).toBeCloseTo(0, 12);
+  });
+});
+
 // A stand-in for a loaded model: the parts the converter writes, each a box, with the extras the game reads.
-function standIn() {
+function standIn(axles = { zFront: 1.378, zRear: -1.272, x: 0.84 }) {
   const scene = new THREE.Group(), geo = new THREE.BoxGeometry(0.1, 0.1, 0.1), mat = new THREE.MeshStandardMaterial();
-  const add = (name: string, origin: number[], extras: Record<string, unknown> = {}) => {
-    const m = new THREE.Mesh(geo, mat);
+  // the F1's paint zones, in its colours (navy, red)
+  const primary = new THREE.MeshStandardMaterial({ name: 'EXT_PAINT_PRIMARY', color: 0x1b2a4e });
+  const accent = new THREE.MeshStandardMaterial({ name: 'EXT_PAINT_ACCENT', color: 0xe8112d });
+  const add = (name: string, origin: number[], extras: Record<string, unknown> = {}, material: THREE.Material = mat) => {
+    const m = new THREE.Mesh(geo, material);
     m.name = name; m.position.set(origin[0], origin[1], origin[2]);
     m.userData = { frame: { origin, rake: 0 }, ...extras };
     scene.add(m);
   };
-  add('body', [0, 0, 0]);
+  add('body', [0, 0, 0], {}, primary);
+  scene.getObjectByName('body')!.add(new THREE.Mesh(geo, accent), new THREE.Mesh(geo, mat));
   add('brake_light', [0, 0, 0]);
   add('steering_wheel', [0.4, 0.33, -0.14], { grip: 0.12 });
-  [[0.84, 1.378], [-0.84, 1.378], [0.84, -1.272], [-0.84, -1.272]].forEach(([x, z], k) => {
+  const { zFront: zf, zRear: zr, x: wx } = axles;
+  [[wx, zf], [-wx, zf], [wx, zr], [-wx, zr]].forEach(([x, z], k) => {
     const c = ['FL', 'FR', 'RL', 'RR'][k];
     add(`wheel_${c}`, [x, -0.06, z], { radius: 0.34 }); add(`hub_${c}`, [x, -0.06, z]);
   });
   add('flap_R1', [0, 0.52, -1.95], { open: [-0.1392, 0, 0, 0.9903] });   // 16 deg about x
-  add('halo', [0, 0, 0]);
-  return { scene, geo, mat };
+  add('flap_FL1', [0.32, -0.13, 2.75], { open: [-0.0826, 0, 0, 0.9966] }, accent);
+  add('halo', [0, 0, 0], {}, primary);
+  return { scene, geo, mat, primary, accent };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const disposed = (o: { addEventListener(t: 'dispose', f: () => void): void }) => { const s = { hit: false }; o.addEventListener('dispose', () => { s.hit = true; }); return s; };
@@ -175,7 +219,7 @@ describe('model swap', () => {
     await settle();
     const halo = a.halo!;
     expect(halo.name).toBe('halo');
-    expect(halo.parent?.parent).toBe(a.root);                               // in the body
+    expect(halo.parent?.parent?.parent).toBe(a.root);                       // in the body (its shell)
     expect(halo.visible).toBe(false);
     showHalo(true);
     const b = spec.mesh(spec);
@@ -204,7 +248,7 @@ describe('model swap', () => {
     expect(mesh.cockpit.arms[0].r).toBe(0.12);
     expect(mesh.brakeLight).not.toBe(oldLight);
     expect(mesh.brakeLight.material).not.toBe(m.mat);                     // its own, so lighting it lights only this car
-    expect(mesh.cockpit.screen?.mesh.parent?.parent).toBe(mesh.root);      // the model's display, on its dash
+    expect(mesh.cockpit.screen?.mesh.parent?.parent?.parent).toBe(mesh.root);   // the model's display, on its dash (the body's shell)
     mesh.wheels.forEach((w, k) => {
       const c = ['FL', 'FR', 'RL', 'RR'][k];
       expect(w.spinner.children.map((o) => o.name)).toEqual([`wheel_${c}`]);
@@ -225,7 +269,7 @@ describe('model swap', () => {
     const spec = CARS.lcf1, mesh = spec.mesh(spec);
     expect(mesh.flaps).toEqual([]);                                        // the built body has none
     await settle();
-    expect(mesh.flaps.length).toBe(1);
+    expect(mesh.flaps.length).toBe(2);
     const f = mesh.flaps[0], open = f.open.angleTo(new THREE.Quaternion());
     expect(f.pivot.position.toArray()).toEqual([0, 0.52, -1.95]);          // at the hinge...
     expect(f.pivot.getObjectByName('flap_R1')!.position.length()).toBeLessThan(1e-9);   // ...which is the part's origin
@@ -236,6 +280,42 @@ describe('model swap', () => {
     }
     expect(mesh.cockpit.screen?.mesh.parent).toBe(mesh.cockpit.wheel);    // turns with the wheel
     mesh.dispose();
+  });
+
+  // The F1 2025 on the F1 2026's file: its body fitted to its axles, its paint its own (the shared materials and the
+  // F1 2026's car untouched), only its rear wing's flaps moving.
+  it('fits the F1 2025 to its axles, in its own paint, beside an F1 2026', async () => {
+    const f1 = CARS.lcf1, m = standIn({ zFront: f1.zFront, zRear: f1.zRear, x: f1.trackHalf });
+    setCarModelSource(async () => m.scene);
+    const spec = CARS.lc25, a = spec.mesh(spec), b = f1.mesh(f1);
+    await settle();
+    const mats = (mesh: CarMesh) => { const s = new Set<THREE.Material>(); mesh.root.traverse((o) => { if (o instanceof THREE.Mesh) s.add(o.material as THREE.Material); }); return s; };
+    const ours = mats(a), theirs = mats(b);
+    expect(theirs.has(m.primary)).toBe(true); expect(theirs.has(m.accent)).toBe(true);   // the F1 2026: the file's colours
+    expect(ours.has(m.primary)).toBe(false); expect(ours.has(m.accent)).toBe(false);
+    expect(ours.has(m.mat)).toBe(true);                                                   // other materials shared
+    const painted = [...ours].filter((x) => x.name.startsWith('EXT_PAINT')) as THREE.MeshStandardMaterial[];
+    expect(painted.map((x) => x.color.getHex()).sort((p, q) => p - q)).toEqual([0x18181b, 0xc8102e]);   // scarlet and charcoal, one copy each
+    expect(m.primary.color.getHex()).toBe(0x1b2a4e); expect(m.accent.color.getHex()).toBe(0xe8112d);
+    expect(a.halo!.parent).toBe(a.flaps[0].pivot.parent);                                 // in the fitted shell
+    expect(a.flaps.map((f) => f.pivot.children[0].name)).toEqual(['flap_R1']);          // its DRS; the front wing's stays shut
+    expect(b.flaps.length).toBe(2);
+    // the wheels' hubs on the spec's axles (the stand-in's track is the F1 2026's), the bodywork stretched to them
+    const fit = modelFit(LC25_MODEL.madeFor, spec), hub = new THREE.Vector3();
+    a.wheels.forEach((w, k) => {
+      w.pivot.position.set(k % 2 ? -spec.trackHalf : spec.trackHalf, 0, k < 2 ? spec.zFront : spec.zRear);
+      a.root.updateMatrixWorld(true);
+      w.spinner.getWorldPosition(hub);
+      expect(hub.z).toBeCloseTo(k < 2 ? spec.zFront : spec.zRear, 6);
+      expect(hub.x).toBeCloseTo(k % 2 ? -spec.trackHalf : spec.trackHalf, 6);
+      expect(hub.y).toBeCloseTo(0.34 - spec.wheelRadius, 6);
+    });
+    const shell = a.halo!.parent!;
+    expect(shell.scale.z).toBeCloseTo(fit.sz, 9); expect(shell.scale.x).toBeCloseTo(fit.sx, 9); expect(shell.position.y).toBeCloseTo(fit.dy, 9);
+    expect(a.cockpit.mount.position.z).toBeCloseTo(-0.14 * fit.sz + fit.dz, 9);
+    const sharedP = disposed(m.primary), own = disposed(painted[0]);
+    a.dispose(); b.dispose();
+    expect(sharedP.hit).toBe(false); expect(own.hit).toBe(true);
   });
 
   it('keeps the built body when the car is gone before the model arrives, or the model fails to load', async () => {

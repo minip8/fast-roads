@@ -232,7 +232,12 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   (`halo`, cut from the body by the converter: `mesh.halo`) follows `showHalo(on)` (the F1 halo setting), a display
   preference for every car drawn, so a model swapped in later, the ghost and other players' cars read it too (the
   meshes with a halo are kept in a set until disposed; the procedural F1 body draws none). A loaded model
-  is cached and shared by every car built from it (`userData.shared`: never disposed). `scripts/cars/convert.mjs`
+  is cached and shared by every car built from it (`userData.shared`: never disposed). The F1 2025 rides on the F1
+  2026's file (`LC25_MODEL` in `cars.ts`): `CarModelDef.madeFor` (the axles the file was made for) fits it to its
+  spec (`modelFit`: the bodywork, flaps, halo and brake light in a `shell` group stretched along and across and
+  moved to the road; the driver, steering wheel and wheels placed by the same fit, unscaled), `paint` (the file's
+  paint zones) gives a car whose `Paint` differs its own copies of those materials (`paintModel`), and `flaps`
+  limits which flaps move (its rear wing's). `scripts/cars/convert.mjs`
   makes the files from the downloads (per car: `part`, `cabin`, `flap`, `pieces`, `materials`; part names and
   `extras.frame` documented there); `test/carModels.test.ts` checks them against the specs' axles (the screens over
   the model's own, the flaps' hinges and travel, the halo over the cockpit). The vite config finds every

@@ -254,7 +254,7 @@ export function buildCarMesh(spec: CarInfo, paint: Paint, model?: CarModelDef): 
   brakeLight.position.set(0, 0.05, -2.32); bodyGroup.add(brakeLight);
   const wheels = buildWheels(root, spec, { rim: 0x2a2d33, stripe: paint.stripe });
   const mesh = carMesh(root, wheels, brakeLight, cockpit);
-  if (model) loadModel(mesh, spec, model);
+  if (model) loadModel(mesh, spec, model, paint);
   return mesh;
 }
 
@@ -434,7 +434,7 @@ export function buildGt3Mesh(spec: CarInfo, paint: Paint, model?: CarModelDef): 
   brakeLight.position.set(0, 0.05, -2.37); bodyGroup.add(brakeLight);
   const wheels = buildWheels(root, spec, { rim: 0x1b1d21, stripe: paint.stripe });
   const mesh = carMesh(root, wheels, brakeLight, cockpit);
-  if (model) loadModel(mesh, spec, model);
+  if (model) loadModel(mesh, spec, model, paint);
   return mesh;
 }
 
@@ -455,6 +455,24 @@ export interface CarModelDef {
   // (`on: 'body'`, body coordinates) or on the steering wheel (`on: 'wheel'`, the wheel's own frame: its centre, z
   // along its axis; it turns with it).
   screen?: { style: ScreenStyle; on: 'body' | 'wheel'; hide: string[]; display: Quad; leds: Quad | null };
+  // The model's paint zones (material names) that take the car's Paint: a car whose colour differs from the file's
+  // gets its own copy of the zone's material in that colour (the file's are shared by every car built from it).
+  paint?: { body: string; accent: string };
+  // The flaps that move (default: every flap_ part); the others are drawn shut.
+  flaps?: string[];
+  // For a car riding on another car's model: the axles the file was made for (scripts/cars/convert.mjs `target`).
+  // The body is stretched along and across the car and moved up or down so the model's axles, track and road meet the
+  // spec's; the wheels and the driver keep their size and move with it.
+  madeFor?: ModelFrame;
+}
+export type ModelFrame = Pick<CarInfo, 'zFront' | 'zRear' | 'trackHalf' | 'comHeight'>;
+
+// How a model made for one car's axles is fitted to another's: (x, y, z) -> (x sx, y + dy, z sz + dz).
+export interface ModelFit { sx: number; sz: number; dy: number; dz: number }
+export function modelFit(from: ModelFrame | undefined, to: ModelFrame): ModelFit {
+  if (!from) return { sx: 1, sz: 1, dy: 0, dz: 0 };
+  const sz = (to.zFront - to.zRear) / (from.zFront - from.zRear);
+  return { sx: to.trackHalf / from.trackHalf, sz, dy: from.comHeight - to.comHeight, dz: to.zFront - sz * from.zFront };
 }
 
 // The Mercedes-AMG GT3 (credits in public/cars/lcgt3/LICENSE.md): the driver sits on the left.
@@ -480,6 +498,7 @@ export const LC_F1_MODEL: CarModelDef = {
     display: { x: 0, y: 0.0363, z: -0.0546, w: 0.1, h: 0.055 },
     leds: { x: 0, y: 0.0707, z: -0.0563, w: 0.0967, h: 0.0068 },
   },
+  paint: { body: 'EXT_PAINT_PRIMARY', accent: 'EXT_PAINT_ACCENT' },   // navy and red (its third zone stays black)
 };
 
 // Loads a model file (carModels.ts sets it in the browser; null in Node). The promise resolves to the file's scene;
@@ -488,9 +507,9 @@ export type CarModelSource = (url: string) => Promise<THREE.Object3D>;
 let modelSource: CarModelSource | null = null;
 export function setCarModelSource(source: CarModelSource | null) { modelSource = source; }
 
-function loadModel(mesh: CarMesh, spec: CarInfo, def: CarModelDef) {
+function loadModel(mesh: CarMesh, spec: CarInfo, def: CarModelDef, paint: Paint) {
   if (!modelSource) return;
-  modelSource(def.url).then((model) => { if (!disposed.has(mesh)) swapInModel(mesh, spec, model, def); },
+  modelSource(def.url).then((model) => { if (!disposed.has(mesh)) swapInModel(mesh, spec, model, def, paint); },
     (err: unknown) => console.warn(`car model ${def.url} not loaded, keeping the built body:`, err));
 }
 
@@ -533,14 +552,40 @@ function part(model: THREE.Object3D, name: string) {
   return { obj, origin, rake, data: src.userData };
 }
 
+// This car's copies of the paint zones' materials, in its own colours, where they differ from the file's (the shared
+// materials are never changed). Its dispose() frees them.
+function paintModel(parts: THREE.Object3D[], zones: CarModelDef['paint'], paint: Paint) {
+  if (!zones) return;
+  const colour = new Map([[zones.body, paint.body], [zones.accent, paint.accent]]), copies = new Map<THREE.Material, THREE.Material>();
+  const own = (m: THREE.Material) => {
+    const c = colour.get(m.name);
+    if (c === undefined || !(m instanceof THREE.MeshStandardMaterial) || m.color.getHex() === c) return m;
+    let copy = copies.get(m);
+    if (!copy) {
+      const p = m.clone();
+      p.userData = {};
+      p.color.setHex(c);
+      copies.set(m, (copy = p));
+    }
+    return copy;
+  };
+  for (const p of parts) p.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material as THREE.Material);
+  });
+}
+
 // Replaces the procedural body, wheels and steering wheel with the model's, adds its flaps and halo, and seats a
 // driver in it.
-function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: CarModelDef) {
+function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: CarModelDef, paint: Paint) {
   prepareModel(model);
   const body = part(model, 'body'), steering = part(model, 'steering_wheel');
   if (!body || !steering) { console.warn(`car model ${def.url} has no body or steering wheel, keeping the built body`); return; }
-  const bodyGroup = new THREE.Group();
-  bodyGroup.add(body.obj);
+  // The shell: the model's bodywork, fitted to the spec's axles (modelFit); the driver, the steering wheel and the
+  // wheels are placed by the same fit but keep their size.
+  const fit = modelFit(def.madeFor, spec), bodyGroup = new THREE.Group(), shell = new THREE.Group();
+  shell.scale.set(fit.sx, 1, fit.sz); shell.position.set(0, fit.dy, fit.dz);
+  bodyGroup.add(shell);
+  shell.add(body.obj);
   let screen: CockpitScreen | null = null;
   if (def.screen) {
     const hide = def.screen.hide;
@@ -548,19 +593,20 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     screen = buildScreen(def.screen.style, def.screen.display, def.screen.leds);
   }
 
-  // Flaps: each on a pivot at its hinge, which poseFlaps turns.
-  const flaps: Flap[] = [];
+  // Flaps: each on a pivot at its hinge, which poseFlaps turns (the ones that move: the rest stay shut).
+  const flaps: Flap[] = [], painted: THREE.Object3D[] = [body.obj];
   for (const src of model.children) {
     if (!src.name.startsWith('flap_')) continue;
     const flap = part(model, src.name)!, pivot = new THREE.Group(), q = flap.data.open as number[] | undefined;
     pivot.position.copy(flap.origin);
-    pivot.add(flap.obj); bodyGroup.add(pivot);
-    flaps.push({ pivot, open: q ? new THREE.Quaternion(q[0], q[1], q[2], q[3]) : new THREE.Quaternion() });
+    pivot.add(flap.obj); shell.add(pivot); painted.push(flap.obj);
+    if (!def.flaps || def.flaps.includes(src.name)) flaps.push({ pivot, open: q ? new THREE.Quaternion(q[0], q[1], q[2], q[3]) : new THREE.Quaternion() });
   }
 
   // The halo (the F1's), shown or not as the setting says.
   const halo = part(model, 'halo');
-  if (halo) { halo.obj.visible = haloShown; bodyGroup.add(halo.obj); }
+  if (halo) { halo.obj.visible = haloShown; shell.add(halo.obj); painted.push(halo.obj); }
+  paintModel(painted, def.paint, paint);
 
   // The brake light gets its own material, lit by render().
   const light = part(model, 'brake_light');
@@ -572,20 +618,20 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     m.emissive.set(0xff2a1a); m.emissiveMap = m.map;
     lightMesh.material = m;
     brakeLight = lightMesh as CarMesh['brakeLight'];
-    bodyGroup.add(light.obj);
+    shell.add(light.obj);
   } else {
     brakeLight = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
     brakeLight.visible = false;
   }
 
   // Driver, at the model's steering wheel.
-  const d = def.driver, so = steering.origin;
+  const d = def.driver, so = steering.origin, fy = (y: number) => y + fit.dy, fz = (z: number) => z * fit.sz + fit.dz;
   const { add, done } = parts(bodyGroup);
-  const cockpit = addDriver(bodyGroup, add, { x: so.x, head: d.head, helmet: d.helmet, suit: d.suit, shoulder: d.shoulder, seat: false,
-    wheel: { y: so.y, z: so.z, rake: steering.rake, r: steering.data.grip ?? 0.12, kind: 'model', model: steering.obj },
+  const cockpit = addDriver(bodyGroup, add, { x: so.x * fit.sx, head: [fy(d.head[0]), fz(d.head[1])], helmet: d.helmet, suit: d.suit, shoulder: d.shoulder, seat: false,
+    wheel: { y: fy(so.y), z: fz(so.z), rake: steering.rake, r: steering.data.grip ?? 0.12, kind: 'model', model: steering.obj },
     ratio: mesh.cockpit.ratio, look: d.look ?? mesh.cockpit.look, eye: d.eye });
   cockpit.screen = screen;
-  if (screen) (def.screen!.on === 'wheel' ? cockpit.wheel : bodyGroup).add(screen.mesh);
+  if (screen) (def.screen!.on === 'wheel' ? cockpit.wheel : shell).add(screen.mesh);
   done();
 
   // Out with the built body: everything but the wheels' pivots, which render() moves.
@@ -600,7 +646,7 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     if (!wheel) return;
     for (const c of [...spinner.children]) { spinner.remove(c); disposeTree(c); }
     const x = k % 2 ? -spec.trackHalf : spec.trackHalf, z = k < 2 ? spec.zFront : spec.zRear;
-    spinner.position.set(wheel.origin.x - x, (wheel.data.radius ?? spec.wheelRadius) - spec.wheelRadius, wheel.origin.z - z);
+    spinner.position.set(wheel.origin.x * fit.sx - x, (wheel.data.radius ?? spec.wheelRadius) - spec.wheelRadius, fz(wheel.origin.z) - z);
     spinner.add(wheel.obj);
     if (hub) { hub.obj.position.add(spinner.position); pivot.add(hub.obj); }
   });

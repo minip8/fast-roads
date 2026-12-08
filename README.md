@@ -154,9 +154,10 @@ and Driver cameras or hide it. It hides while you look back, in the menu, and on
     screen). Pedals from keys and mouse buttons are eased on over about 0.2 s.
   - **Numbers** (measured in the tests): GT3 0–100 km/h 3.5 s, 1.9 g braking from 200 km/h, 1.6–2.0 g cornering
     from 80 to 220 km/h; F1 (with the hybrid) 0–100 km/h 2.7 s, 2.9 g braking from 200 km/h, 2.0–3.9 g cornering from 80 to 220 km/h.
-  Both cars are 3D models (see Credits): the GT3 is VTX's Red Bull Racing Mercedes-AMG GT3, the F1 2026 is
+  All three are 3D models (see Credits): the GT3 is VTX's Red Bull Racing Mercedes-AMG GT3, the F1 2026 is
   LibreCorsa's (Qvist Designs' F1 2026 concept with the AM26's steering wheel) in a navy and red livery of its own,
-  its front and rear wing flaps opening and closing with the car's. Not used from LibreCorsa: fuel use, track
+  its front and rear wing flaps opening and closing with the car's. The F1 2025 is the same model in a scarlet
+  livery, stretched to its longer wheelbase and wider track; only its rear wing's flaps move (its DRS). Not used from LibreCorsa: fuel use, track
   evolution (rubber, marbles), damage, car setup, the F1's manual boost and energy modes, its GT3 model, liveries and
   sounds.
 
@@ -541,8 +542,9 @@ and override the mouse while held.
 - **Car bodies**: built from boxes and extrusions in code (`src/carMeshes.ts`), each with a seated driver whose
   hands turn the steering wheel in the driver camera. The instruments (`src/cockpitDisplay.ts`) are drawn on a
   small canvas per car, redrawn only in the Driver camera, when a shown value changes, at most 30 times a second.
-  The GT3 and the F1 instead show 3D models (`public/cars/<id>/`: the GT3 about 4.3 MB, 155k triangles, most of
-  them in the cabin; the F1 about 0.9 MB, 99k): the built body shows until the model has downloaded, and stays if it
+  The GT3 and the F1s instead show 3D models (`public/cars/<id>/`: the GT3 about 4.3 MB, 155k triangles, most of
+  them in the cabin; the F1 about 0.9 MB, 99k, which both F1s share: the F1 2025's body is fitted to its axles and
+  painted in its own colours, `CarModelDef.madeFor` and `paint`): the built body shows until the model has downloaded, and stays if it
   can't. `scripts/cars/convert.mjs` makes them from the downloads (turned, scaled to the car's axles, split into
   body, wheels, calipers or brake drums, steering wheel, brake lights, the F1's six wing flaps and its halo (which
   the F1 halo setting hides), simplified, WebP textures, meshopt geometry). The F1's flaps ease open and shut over
@@ -676,7 +678,7 @@ file (`public/cars/lcgt3/model.glb`) is an adaptation under the same licence, wh
 the Mercedes-AMG and Mercedes-Benz names and star, are trademarks of their owners; the model is unofficial and
 the game is not affiliated with or endorsed by Mercedes-AMG, Mercedes-Benz or Red Bull.
 
-- **F1 2026 body**: LibreCorsa's F1 2026 model
+- **F1 2026 and F1 2025 body**: LibreCorsa's F1 2026 model
   ([github.com/KhazP/librecorsa](https://github.com/KhazP/librecorsa), `public/cars/f12026/model/f12026.glb`):
   "F1 2026 concept (polygon model)" by [Qvist Designs](https://qvistdesigns.framer.website/)
   ([Sketchfab](https://sketchfab.com/3d-models/f1-2026-concept-polygon-model-ea3bde709b1e4dc9b0ec8557d106ed42)),
@@ -687,8 +689,8 @@ the game is not affiliated with or endorsed by Mercedes-AMG, Mercedes-Benz or Re
 
 The converted file (`public/cars/lcf1/model.glb`, its changes in the `LICENSE.md` beside it) is an adaptation
 under CC BY 4.0, which allows commercial use with credit (the steering wheel's origin, above, aside): the F1 is
-not what makes the game non-commercial, the GT3 is. Its navy and red livery is the game's own. Remove the file and
-the F1 falls back to its built body.
+not what makes the game non-commercial, the GT3 is. Its navy and red livery (and the F1 2025's scarlet one) is the
+game's own. Remove the file and both F1s fall back to their built bodies.
 
 - **LibreCorsa** (github.com/KhazP/librecorsa, AGPL-3.0-or-later; code released before 15 Nov 2026 was MIT): the
   physics engine and car data in `src/lc/vendor/` (licence

@@ -1,5 +1,5 @@
 import type { EngineVoice } from './audioGraph';
-import { buildCarMesh, buildDriftMesh, buildGt3Mesh, type CarMesh, LC_F1_MODEL, LC_GT3_MODEL, type Paint } from './carMeshes';
+import { buildCarMesh, buildDriftMesh, buildGt3Mesh, type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, type Paint } from './carMeshes';
 import type { EngineDriverFactory } from './lc/engineDriver';
 import { f1Driver, gt3Driver } from './lc/driver';
 import type { CompoundId } from './conditions';
@@ -219,6 +219,12 @@ const F1_COMPOUND_WEAR: Partial<Record<CompoundId, number>> = {
 const LC_GT3_PAINT: Paint = { body: 0xc3c7cc, accent: 0x00a19b, stripe: 0x00a19b };   // silver, teal (the built body, until its model loads)
 const LC_F1_PAINT: Paint = { body: 0x1b2a4e, accent: 0xe8112d, stripe: 0xf5f5f5 };   // navy, red (the built body, until its model loads; the model is painted the same)
 const LC25_PAINT: Paint = { body: 0xc8102e, accent: 0x18181b, stripe: 0xf5f5f5 };    // scarlet, charcoal, white
+// The F1 2025 rides on the F1 2026's model in its own livery, fitted to its longer wheelbase and wider track (the file
+// was made for the F1 2026's axles); only the rear wing's flaps move (its DRS: the front wing's stay shut).
+export const LC25_MODEL: CarModelDef = {
+  ...LC_F1_MODEL, madeFor: lcBody(LC26_CONFIG, 35), flaps: ['flap_R1', 'flap_R2'],
+  driver: { ...LC_F1_MODEL.driver, suit: LC25_PAINT.body },
+};
 
 export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid and flaps that open on every
@@ -252,7 +258,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2025 ground-effect F1 car (LC25 Prototype) on their engine: 800 kg, 608 kW ICE + 120 kW MGU-K
   // + 75 kW MGU-H, rear-wing DRS on straights. Hybrid deploys only in race weekends (Conditions.ers), as the F1 2026.
   lc25: {
-    id: 'lc25', name: 'F1 2025', storeKey: '.lc25', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC25_PAINT),
+    id: 'lc25', name: 'F1 2025', storeKey: '.lc25', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC25_PAINT, LC25_MODEL), halo: true,
     blurb: 'Ground-effect F1 with DRS', powerKw: 608,   // the engine (Lc25Config); a race adds the MGU-K's 120 kW
     hint: 'LibreCorsa physics: DRS works itself on straights · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
     config: LC25_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: {}, ersOff: 'LIC',
