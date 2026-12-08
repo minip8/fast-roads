@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -105,9 +106,17 @@ function serviceWorker(): Plugin {
   };
 }
 
+// The game's build for the online leaderboard (src/leaderboard.ts GAME_BUILD): the commit, '+' if the tree was dirty.
+const GAME_BUILD = (() => {
+  try {
+    const commit = execSync('git rev-parse --short=10 HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return commit + (execSync('git status --porcelain', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() ? '+' : '');
+  } catch { return 'unknown'; }
+})();
+
 export default defineConfig({
   base: './',   // so the built dist/ folder works from any path
-  define: { __CAR_MODELS__: JSON.stringify(CAR_MODELS) },
+  define: { __CAR_MODELS__: JSON.stringify(CAR_MODELS), __GAME_BUILD__: JSON.stringify(GAME_BUILD) },
   plugins: [rapierWasmFile(), preloadGame(), serviceWorker()],
   build: {
     chunkSizeWarningLimit: 600,   // the three.js chunk is ~530 kB minified

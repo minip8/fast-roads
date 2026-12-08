@@ -1,7 +1,10 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
+import { MAX_BODY_BYTES } from '../src/net/leaderboard';
 import { MAX_CLIENT_MSG, roomFromPath, truncUtf8 } from '../src/net/protocol';
 import type { Lane, Transport, TransportState } from '../src/net/transport';
+import { CORS_HEADERS, Leaderboards, MemoryBoards, type BoardStore } from './leaderboard';
 import { Relay, type RelayOptions } from './relay';
 
 // ============================================================================
@@ -12,6 +15,8 @@ import { Relay, type RelayOptions } from './relay';
 // Any path is accepted; one ending in /room/CODE (what the game opens: relayUrl) ties the connection to that room
 // (a hello for another is refused), and /room/<not a room code> is refused at the handshake (HTTP 400), as the
 // Cloudflare relay does.
+// Plain HTTP requests on the same port: /leaderboard/... is the time-trial leaderboard (server/leaderboard.ts, boards
+// in `leaderboard`'s store: in memory unless given one), / a line of text, anything else 404.
 // ============================================================================
 export const UNRELIABLE_BACKLOG = 32 * 1024;
 
@@ -20,10 +25,12 @@ export interface ListenOptions {
   host?: string;
   relay?: Partial<Omit<RelayOptions, 'now'>>;
   tickMs?: number;                // how often relay.update() runs (default 1000)
+  leaderboard?: BoardStore;       // where the leaderboard's boards live (default: in memory)
 }
 
 export interface RelayServer {
   readonly relay: Relay;
+  readonly leaderboard: Leaderboards;
   readonly port: number;
   close(): Promise<void>;
 }
@@ -40,8 +47,10 @@ export function listen(opt: ListenOptions): Promise<RelayServer> {
     deadline.unref();
   };
   const relay: Relay = new Relay({ ...opt.relay, now: () => (performance.now() - start) / 1000, schedule });
+  const boards = new Leaderboards(opt.leaderboard ?? new MemoryBoards(), Date.now, relay.opt.log);
+  const http = createServer((req, res) => { void serveHttp(boards, req, res); });
   const wss = new WebSocketServer({
-    port: opt.port, host: opt.host, maxPayload: MAX_CLIENT_MSG, perMessageDeflate: false, clientTracking: true,
+    server: http, maxPayload: MAX_CLIENT_MSG, perMessageDeflate: false, clientTracking: true,
     verifyClient: (info, done) => (roomOf(info.req.url) === null ? done(false, 400, 'bad room code') : done(true)),
   });
   wss.on('connection', (ws, req) => relay.accept(new WsTransport(ws), { room: roomOf(req.url) ?? undefined }));
@@ -50,13 +59,14 @@ export function listen(opt: ListenOptions): Promise<RelayServer> {
   const batch = relay.opt.batchInterval > 0 ? setInterval(() => relay.flush(), relay.opt.batchInterval * 1000) : null;
   batch?.unref();
   return new Promise((resolve, reject) => {
-    wss.once('error', reject);
-    wss.once('listening', () => {
-      wss.off('error', reject);
+    http.once('error', reject);
+    http.listen(opt.port, opt.host, () => {
+      http.off('error', reject);
+      http.on('error', (e) => relay.opt.log(`server error: ${e.message}`));
       wss.on('error', (e) => relay.opt.log(`server error: ${e.message}`));
-      const addr = wss.address();
+      const addr = http.address();
       resolve({
-        relay,
+        relay, leaderboard: boards,
         port: typeof addr === 'object' && addr ? addr.port : opt.port,
         close: () => new Promise<void>((done) => {
           clearInterval(timer);
@@ -64,11 +74,44 @@ export function listen(opt: ListenOptions): Promise<RelayServer> {
           if (deadline) clearTimeout(deadline);
           relay.shutdown();
           for (const ws of wss.clients) ws.terminate();
-          wss.close(() => done());
+          wss.close(() => { http.closeAllConnections(); http.close(() => done()); });
         }),
       });
     });
   });
+}
+
+// An HTTP request (not a WebSocket upgrade): the leaderboard, with CORS for the game's page on another origin.
+async function serveHttp(boards: Leaderboards, req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? '/', 'http://relay');
+  const send = (status: number, body: unknown) => {
+    const text = body == null ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+    res.writeHead(status, { ...CORS_HEADERS, 'Cache-Control': 'no-store',
+      ...(text ? { 'Content-Type': typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json' } : {}) });
+    res.end(text);
+  };
+  if (!url.pathname.startsWith('/leaderboard')) {
+    send(url.pathname === '/' ? 200 : 404, url.pathname === '/' ? 'fast-roads relay: open a WebSocket to /room/CODE\n' : 'not found\n');
+    return;
+  }
+  let body = '';
+  if (req.method === 'POST') {
+    const text = await new Promise<string | null>((done) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      req.on('data', (c: Buffer) => { size += c.length; if (size <= MAX_BODY_BYTES) chunks.push(c); });
+      req.on('end', () => done(size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString('utf8')));
+      req.on('error', () => done(null));
+    });
+    if (text === null) { send(413, { ok: false, error: 'badRequest', message: 'too big' }); return; }
+    body = text;
+  }
+  try {
+    const r = await boards.handle({ method: req.method ?? 'GET', path: url.pathname, query: url.searchParams, body, ip: req.socket.remoteAddress ?? '' });
+    send(r.status, r.body);
+  } catch {
+    send(503, { ok: false, error: 'unavailable', message: 'the leaderboard failed' });
+  }
 }
 
 const roomOf = (url: string | undefined) => roomFromPath(new URL(url ?? '/', 'ws://relay').pathname);

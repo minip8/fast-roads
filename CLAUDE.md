@@ -26,7 +26,7 @@ dev and the tests use the inline copy.
     npm run build       # typecheck + static build in dist/ (base './'); npm run preview serves it
     npm run build:env   # RL environment worker -> build/env/worker.mjs (git-ignored); node ai/client.mjs drives it
     cd ai/rl && .venv/bin/python export_web.py --run runs/<name> --out ../../public/ai/<file>.bin   # a trained policy for the game
-    npm run server      # multiplayer relay -> build/server/server.mjs, listening on ws://*:8787 (PORT, HOST, MAX_PLAYERS, BATCH_MS, MIN_LAP_SECS)
+    npm run server      # multiplayer relay + leaderboard -> build/server/server.mjs, on ws://*:8787 (PORT, HOST, MAX_PLAYERS, BATCH_MS, MIN_LAP_SECS, LEADERBOARD_FILE)
     npm run relay:cf    # the same relay on Cloudflare Workers, locally (wrangler dev, workerd, no account) on ws://127.0.0.1:8787
     npm run relay:deploy   # deploys it (the owner deploys: needs `wrangler login`)
     node scripts/cars/convert.mjs lcf1 <source.glb>    # remake a car model, lcf1 or lcgt3 (sources: see its header)
@@ -123,6 +123,9 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   off). A policy listed again must be one evaluated on the current physics, as its provenance is what this checks.
 - Multiplayer: `test/net-*.test.ts` cover `src/net/` and the relay on their own (docs/net.md, **Tests**;
   `test/net-cf.test.ts` runs the Cloudflare relay in local workerd through wrangler's `unstable_startWorker`, ~3 s);
+  `test/leaderboard.test.ts`: the online leaderboard (the shared checks and floors against `TRACKS` and the autopilot
+  laps, `Board`, rate limits, the Node relay's HTTP endpoint, the game's `Leaderboard` client and `LapGate`'s rule
+  for which laps are sent); `test/net-cf.test.ts` has its Cloudflare endpoint.
   `test/multiplayer.test.ts` joins game Sessions (harness `session()`) through an in-process `Relay` over
   `LoopbackNet` (40 ms + jitter, loss) with `Multiplayer`, ticked in lockstep: proxy error against the other
   client's real car, a rear-end hit seen by both simulations (no event applied) and by one (`localCollisions =
@@ -391,8 +394,8 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
 - `catalog.ts`: what the menu shows about each circuit (`circuitInfo`: place, length and an SVG outline from the
   centreline CSV), from `TRACKS` alone; optional `country` / `lengthKm` on a `TrackDef` are used if present
 - `menu.ts`: `Menu`, which talks to `main.ts` only through the `MenuHost` callbacks. A header with the main action
-  (Drive, or Resume and Restart lap; no Restart lap in a race) and four tabs: Time trial (car and circuit cards, a
-  circuit search from seven circuits), Online (not in a room: name, Create room, Join room with a code or link, the
+  (Drive, or Resume and Restart lap; no Restart lap in a race) and four tabs: Time trial (car cards, the online
+  leaderboard for the chosen car at the loaded circuit, circuit cards, a circuit search from seven circuits), Online (not in a room: name, Create room, Join room with a code or link, the
   relay hidden behind Change, a status banner with the one thing to do about an error; in a room the tab is Room and
   Time trial goes away), Settings (one section at a time) and Controls (the `controls` section's rows, key bindings,
   mouse and gamepad reference). `build()` makes the current tab's elements; a settings change only runs each item's
@@ -492,6 +495,18 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     `mp.requestRestart`, the `tyre` action cycles `weekend.nextCompound`, the weather drawn is the room's and the
     ghost car is off in a race. `MenuHost.net` (`NetHost` in menu.ts) is the menu's whole view of multiplayer; its
     `tyre` (the starting compound) is kept in main.ts and handed to `weekend.setStartCompound`.
+- **Online leaderboard** (docs/net.md, **Leaderboard**: keep it exact): per circuit and car (the car's `storeKey`
+  without its dot, so a physics bump starts a fresh board), plain HTTP + JSON on the relay's address
+  (`GET`/`POST /leaderboard/<circuit>/<car>`, CORS `*`). `src/net/leaderboard.ts`: wire types, `boardFromPath`,
+  `checkSubmission` (sectors adding up, `lapFloor` from `CIRCUIT_KM` and `MAX_AVG_KMH`). `server/leaderboard.ts`:
+  `Board` (one entry per player id, best kept, ids never sent), `RateLimit`, `Leaderboards.handle` (both servers),
+  `MemoryBoards` (Node; `LEADERBOARD_FILE`); `server/ws.ts` serves it on its HTTP server, `server/cf/worker.ts` routes
+  it to one `LeaderBoard` Durable Object per board (storage key `entries`; migration `v2`). `src/leaderboard.ts` (the
+  game, static, no WebSocket code): `LapGate` (a valid lap with no autopilot, policy, lead-in or test-hook tick from
+  its start crossing to its end; main.ts calls it only for time-trial ticks, not in a room or with `?opponents` or
+  the conditions flags), `Leaderboard` (sends a lap beating this browser's best sent, `fastroads.board`; keeps an
+  unsent one pending; fetches boards for the menu's Time trial tab through `MenuHost.board`), `playerId`
+  (`fastroads.player`), `GAME_BUILD` (`__GAME_BUILD__` from vite.config.ts). Laps are client-reported: trust-based.
 - **RL environment** (`src/ai/`, `ai/`, `docs/ai-env.md`, which the trainer is written from: keep it exact):
   - `src/ai/env.ts` `RaceEnv`: reset/step over a `Session` per circuit (the last `cacheSessions` kept). A step holds
     the action for `120 / actionHz` ticks of `stepPhysics`, without `Session.tick`'s restarts (a stuck or flipped

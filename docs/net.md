@@ -43,12 +43,15 @@ times are seconds since the relay process started, which every client estimates 
 | `src/net/weather.ts` | a session's weather: `weatherKeys` (the seeded generator), `weatherAt` (interpolation), `resolveWeather`, `seededRandom` |
 | `src/net/ids.ts` | the car and circuit ids the relay accepts (`NET_CARS`, `NET_CIRCUITS`; the compiler and a test check they match `CARS` / `TRACKS`) |
 | `src/net/index.ts` | what the game imports |
+| `src/net/leaderboard.ts` | the time-trial leaderboard's wire format and checks: `BoardView`, `Submission`, `SubmitReply`, `boardFromPath`, `checkSubmission`, `lapFloor` (**Leaderboard**) |
+| `src/leaderboard.ts` | the game's side of the leaderboard (not in `src/net/`: it uses `fetch` and `localStorage`): `Leaderboard`, `LapGate`, `httpBase`, `playerId` |
 | `server/relay.ts` | `Relay`: rooms, limits and the weekend's phases, transport-agnostic; `plausibleLap`, `sanitiseName` |
 | `server/weekend.ts` | the weekend's pure parts: `gridOrder`, `classify` |
+| `server/leaderboard.ts` | the leaderboard's boards: `Board`, `RateLimit`, `Leaderboards` (the HTTP handler both servers call), `MemoryBoards` |
 | `server/env.ts` | `relayEnv`: `MAX_PLAYERS`, `BATCH_MS`, `MIN_LAP_SECS`, `WEEKEND_SCALE` from either server's environment; `scaledWeekend` |
 | `server/ws.ts` | `listen({ port })`: the relay on a `ws` WebSocket server |
 | `server/main.ts` | `npm run server` entry point |
-| `server/cf/worker.ts` | the relay on Cloudflare: the Worker (routing) and `RelayRoom`, the Durable Object of one room |
+| `server/cf/worker.ts` | the relay on Cloudflare: the Worker (routing), `RelayRoom`, the Durable Object of one room, and `LeaderBoard`, the Durable Object of one leaderboard |
 | `server/cf/wrangler.jsonc` | its wrangler config (`server/cf/tsconfig.json`: type-checked with the Workers types) |
 
 `ws` is used only by `server/`; a test checks nothing in `src/` imports it, `wrangler`, `cloudflare:*`, `node:*` or
@@ -850,11 +853,82 @@ of about 30 bytes a car to everyone, a few times a minute per car.
     PORT=9000 HOST=127.0.0.1 MAX_PLAYERS=12 BATCH_MS=16 npm run server
     MIN_LAP_SECS=60 npm run server         # the shortest lap the board takes (default 40)
     WEEKEND_SCALE=0.1 npm run server       # every weekend duration x 0.1 (a settings minute is 6 s): for trying it out
+    LEADERBOARD_FILE=boards.json npm run server   # keep the leaderboard's boards in a file (default: in memory only)
 
 The build bundles `src/net` into one module and leaves `ws` as an import (from this repository's `node_modules`).
 It logs rooms opening, joins, leaves, refused laps and kicks to stdout; SIGINT / SIGTERM send every client a
 `shutdown` error and close. It speaks plain `ws://`: put TLS (`wss://`, which a page served over https needs) in
 front of it with a reverse proxy, or use the Cloudflare relay (**On Cloudflare**, **Going live**).
+
+## Leaderboard
+
+The online time-trial leaderboard: plain HTTP with JSON on the relay's address and port (`ws://` -> `http://`,
+`wss://` -> `https://`: `httpBase`), beside the rooms' WebSockets. Not part of the WebSocket protocol, so it has no
+protocol version of its own; the shapes are `src/net/leaderboard.ts`.
+
+| Request | Answer |
+|---|---|
+| `GET /leaderboard/<circuit>/<car>?player=<id>` | 200 `BoardView`: `{ board, total, top, you }`, `top` the best `BOARD_TOP` (20) rows `{ rank, name, time, sectors, at }` (`at`: Unix ms, the relay's clock), `you` the asker's own row (`you: true`) or null |
+| `POST /leaderboard/<circuit>/<car>`, body `Submission` `{ player, name, time, sectors, build }` as JSON (sent as `text/plain`, so a browser sends no CORS preflight) | 200 `{ ok: true, rank, best, improved, total }` (`rank` null past `BOARD_KEEP`); else `{ ok: false, error, message }` with 400 (`badRequest`, `badName`), 404 (`badBoard`), 405, 413 (over 1 KB), 422 (`implausible`), 429 (`rate`), 503 (`unavailable`, Cloudflare only) |
+| `OPTIONS` (any leaderboard address) | 204 |
+
+Every answer carries `Access-Control-Allow-Origin: *` (the page and the relay are on different origins; no
+credentials are used) and `Cache-Control: no-store`. `<circuit>` is one of `NET_CIRCUITS`; `<car>` is the car's
+best-times key without its dot (`CarInfo.storeKey`: `lcf1v3`, `lc25`, `lcgt3v2`, `drift`), which must start with
+one of `NET_CARS` (that car's limits apply). So a car's board starts afresh when a physics change bumps its key, as
+the browser's best times do, with nothing to change on the relay; an old build's laps go to the old key's board.
+
+**The board** (`server/leaderboard.ts` `Board`): one entry per player id, its best time and sectors, best first
+(equal times: the earlier first), at most `BOARD_KEEP` (500: a slower entry beyond it drops off). A slower lap
+changes nothing but the name, which follows the latest submission. Player ids are never sent back to anyone (rows
+carry names only); `you` is found by the id the GET names.
+
+**Checks** (`checkSubmission`, then the name through `sanitiseName` as a room name): the player id 16-64 of
+`[A-Za-z0-9_-]`, the build 1-40 of `[\w.+-]`, the name non-empty after sanitising; the time finite, at least the
+board's floor (`lapFloor`: the official lap length, `CIRCUIT_KM`, at the car's `MAX_AVG_KMH`, 300 km/h for the F1s,
+250 for the GT3, 230 for the drift car, far above anything the game's cars average: Monza's autopilot laps average
+149-211 km/h, and a test checks every autopilot lap is at least a third slower than its floor) and at most 3600 s;
+three positive sectors adding up to the time within 2 ms, none under a tenth of the floor. **Laps are reported by
+the client and trusted**: these checks catch nonsense, not a made-up 1% faster lap, which anyone can post with a
+script. The game sends only laps the player drove (below), but nothing on the relay can tell. The same hook as for
+room laps would make it real (a replay of the lap's inputs in a headless `Session`); not done.
+
+**Limits**: submissions, per board, 6 at once then one every 10 s, both per address (Node: the socket's address;
+Cloudflare: `CF-Connecting-IP`) and per player id (429, `rate`); bodies over 1 KB (413). GETs are not limited.
+
+**Storage**: on Node, `MemoryBoards` (in memory; with `LEADERBOARD_FILE` a JSON file read at start and rewritten,
+via a temporary file and a rename, a second after a change and on SIGINT / SIGTERM). On Cloudflare, one Durable
+Object per board (`LeaderBoard`, named `<circuit>/<car>`, SQLite-backed: migration `v2`), the board one value
+(`entries`, at most 500 entries of about 130 bytes of JSON) in the object's storage, read when the object starts and
+written after each change; the Worker answers preflights and bad addresses itself, so only a known board's GET or
+POST reaches an object (and a known board's GET creates it: storage is used only once a lap is accepted). Rate-limit
+buckets are in the object's memory and go with it when it is evicted.
+
+**The game** (`src/leaderboard.ts`, static in the page: it imports only types and helpers from `src/net/leaderboard.ts`,
+no WebSocket code; `main.ts` wires it):
+- `LapGate.afterTick(timing, simTime, bot)` after every time-trial tick: a finished lap (`Timing.lastLap`, new) is
+  passed if it is valid, has its three sectors, and no tick with `bot` set (the autopilot or a trained policy
+  driving, the lead-in) ended at or after the lap's start (the crossing that began it). The test hook's `simulate`
+  and every tick in a room `taint` it. main.ts does not send at all with `?wear` / `?wet` / ... (a store tag) or
+  `?opponents`.
+- `Leaderboard.submit` sends a passed lap when it beats the best this browser has had accepted on that board
+  (`fastroads.board` in localStorage: `sent`, and `pending`, the best lap not sent yet). A lap that could not be
+  sent (no answer, 429, 503) stays pending and goes first at the next `refresh`; one refused otherwise is dropped.
+  After an accepted new best the HUD shows the position (2.5 s after the lap's own message).
+- The menu's Time trial tab shows the chosen car's board at the loaded circuit (`MenuHost.board`; its top 10, and
+  your row under them if you are further down), fetched when the
+  menu opens (at most every 30 s), when the car changes and on **Refresh**: loading, offline (the last board, or a
+  line saying the lap is kept), empty.
+- The player id is `fastroads.player` in localStorage (22 random base64url characters); the name is the Online tab's
+  (`fastroads.net`, a made-up "Driver 123" until chosen); the build is the commit the page was built from
+  (`__GAME_BUILD__`, vite.config.ts; `+` if the tree was dirty).
+
+Not shared: ghost laps (a packed lap is 9-21 KB; boards would grow by that per entry, and the game has no use for
+them yet).
+
+**Cost on Cloudflare**: each GET or POST is a Worker request and a Durable Object request (preflights and refused
+addresses only the Worker's). A menu opening is one GET, a new best one POST and one GET: next to a room player's
+7,290 requests an hour, negligible.
 
 ## On Cloudflare (`server/cf/`)
 
@@ -869,7 +943,8 @@ on Cloudflare Pages and be reached over `wss://` without a server of your own.
   (`env.ROOMS.getByName(CODE)`: one object per room code, created on first use); a bad code is 400, no upgrade
   426, any other path 404 (`/`: a line of text), none of which creates an object. The object (`RelayRoom`) checks
   the code again, accepts the socket (`WebSocketPair`, `accept()`) and hands it to its `Relay` with `{ room }`, so
-  a hello for another room is refused (`badRoom`). Old clients that connect without `/room/` get 404.
+  a hello for another room is refused (`badRoom`). Old clients that connect without `/room/` get 404. Addresses
+  under `/leaderboard` go to the leaderboard (**Leaderboard**: one `LeaderBoard` object per board, `env.BOARDS`).
 - **One room per object.** The object's `Relay` has `maxRooms: 1` and `maxConnections: maxPlayers + 8` (8 for
   joiners still on their hello and a reconnect while the old socket times out); everything else is the Node
   relay's code and defaults, with `MAX_PLAYERS`, `BATCH_MS` and `MIN_LAP_SECS` from the Worker's `vars` (in
@@ -988,7 +1063,8 @@ Nothing here has been run against a real account (the tests and checks above are
    wrangler).
 2. **Relay.** `npm run relay:deploy` (`wrangler deploy -c server/cf/wrangler.jsonc`). On an account without a
    `workers.dev` subdomain it first asks for one. It uploads the Worker `fast-roads-relay`, creates the
-   `RelayRoom` Durable Object class (SQLite-backed, migration `v1`) and prints the Worker's address,
+   `RelayRoom` and `LeaderBoard` Durable Object classes (SQLite-backed, migrations `v1` and `v2`; a relay deployed
+   before the leaderboard gets `v2` alone) and prints the Worker's address,
    `https://fast-roads-relay.<subdomain>.workers.dev`. Check it: `curl https://fast-roads-relay.<subdomain>.workers.dev/`
    prints `fast-roads relay: open a WebSocket to /room/CODE`. **The relay address for the game is
    `wss://fast-roads-relay.<subdomain>.workers.dev`** (no path: the game adds `/room/CODE`).
@@ -1043,8 +1119,17 @@ capacity above counts only the object's requests).
   sockets sending text, oversized frames, garbage, another version, or nothing; the room in the address (a bad
   one refused at the handshake, a hello for another room); a taken code, and a practice session ending on the
   deadline timer, not the 1 s tick.
+- `test/leaderboard.test.ts`: the leaderboard: `CIRCUIT_KM` against `TRACKS` and every autopilot ghost lap well
+  above its floor, board addresses, `checkSubmission`, `Board` (ranks, one entry per player, the best kept, the
+  name following, `BOARD_KEEP`, your row past the top, no ids sent), `RateLimit`, `Leaderboards.handle` with a
+  `MemoryBoards` file; the Node relay's HTTP (CORS, preflight, 404 / 413, `/`); the game's `Leaderboard` against it
+  (offline laps kept and sent at the next refresh, slower ones not sent, refused ones dropped, another browser's
+  view) and `LapGate` (laps with an autopilot tick in them, from the run-up across the line or mid-lap, invalid
+  laps, the test hook).
 - `test/net-cf.test.ts`: the Cloudflare relay run locally by wrangler's `unstable_startWorker` (workerd, offline,
-  no account; about 8 s with its startup), `MAX_PLAYERS` 3, `MIN_LAP_SECS` 1 and `WEEKEND_SCALE` 0.05 as vars:
+  no account; about 8 s with its startup), `MAX_PLAYERS` 3, `MIN_LAP_SECS` 1 and `WEEKEND_SCALE` 0.05 as vars: the
+  leaderboard (preflight, CORS, submissions ranked and kept per player, a refused lap, another board, unknown boards
+  404 without an object, an oversized body);
   three NetClients joining, the roster, car states between all three, a contact reaching only its target, an
   accepted lap and the board, a refused lap, leaving; a fourth player refused from the full room while a client in
   another room sees nobody; create, a taken code, a join to a missing room refused (and that object taking a create

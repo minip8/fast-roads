@@ -67,6 +67,31 @@ function raw(url: string) {
 }
 
 describe('Cloudflare relay (local workerd)', () => {
+  it('serves the time-trial leaderboard from its Durable Objects', async () => {
+    const http = base.replace(/^ws/, 'http'), path = `${http}/leaderboard/melbourne/lcf1v3`;
+    const lap = (player: string, time: number, name = 'Ann') => ({ player, name, time, sectors: [time / 3, time / 3, time - (2 * time) / 3], build: 'test' });
+    const post = (body: unknown, url = path) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+    const pre = await fetch(path, { method: 'OPTIONS' });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await (await fetch(path)).json()).toEqual({ board: 'melbourne/lcf1v3', total: 0, top: [], you: null });
+    const a = 'cf-player-aaaaaaaaaaaa', b = 'cf-player-bbbbbbbbbbbb';
+    const r1 = await post(lap(a, 92));
+    expect(r1.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await r1.json()).toEqual({ ok: true, rank: 1, best: 92, improved: true, total: 1 });
+    expect(await (await post(lap(b, 90, 'Ben'))).json()).toMatchObject({ rank: 1, total: 2 });
+    expect(await (await post(lap(a, 95))).json()).toMatchObject({ rank: 2, best: 92, improved: false });
+    expect(await (await post(lap(a, 20))).json()).toMatchObject({ ok: false, error: 'implausible' });
+    const view = await (await fetch(`${path}?player=${a}`)).json() as { top: { name: string; time: number }[]; you: { rank: number } };
+    expect(view.top.map((r) => [r.name, r.time])).toEqual([['Ben', 90], ['Ann', 92]]);
+    expect(view.you).toMatchObject({ rank: 2, you: true });
+    // another board is another object; a board the relay does not know creates none
+    expect(await (await fetch(`${http}/leaderboard/spa/lcf1v3`)).json()).toMatchObject({ total: 0 });
+    expect((await fetch(`${http}/leaderboard/atlantis/lcf1v3`)).status).toBe(404);
+    expect((await post(lap(a, 92), `${http}/leaderboard/spa/kart`)).status).toBe(404);
+    expect((await fetch(path, { method: 'POST', body: 'x'.repeat(5000) })).status).toBe(413);
+  });
+
   it('relays roster, car states, contacts, laps and the board between three clients, and leaves', async () => {
     const net = clients();
     try {

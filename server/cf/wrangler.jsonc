@@ -6,10 +6,10 @@
   "main": "worker.ts",
   "compatibility_date": "2026-11-01",
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "RelayRoom" }]
+    "bindings": [{ "name": "ROOMS", "class_name": "RelayRoom" }, { "name": "BOARDS", "class_name": "LeaderBoard" }]
   },
-  // The Free plan has only SQLite-backed Durable Objects; the relay stores nothing in it.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayRoom"] }],
+  // The Free plan has only SQLite-backed Durable Objects. RelayRoom stores nothing; LeaderBoard (v2) keeps its board.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayRoom"] }, { "tag": "v2", "new_sqlite_classes": ["LeaderBoard"] }],
   // Optional: MAX_PLAYERS (1-32), BATCH_MS (0-100), MIN_LAP_SECS (1-600), WEEKEND_SCALE (tests only), as for
   // `npm run server` (server/env.ts).
   "vars": {},
