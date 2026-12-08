@@ -46,8 +46,8 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   the game loop does, including the automatic resets; `until` stops early once the test has what it measures.
 - The simulation is deterministic, and Node and the browser agree to the millisecond. `test/laps.ts` pins
   autopilot lap times from the game's flying start at every circuit, so any physics or tuning change shows up
-  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.704 s (no hybrid in the time trial), `lc25` 111.269 s, `lcgt3` 137.786 s, drift car 157.515 s with TC on and 157.492 s off;
-  Silverstone `lcf1` 128.277 s, `lc25` 117.427 s, `lcgt3` 148.519 s, drift car 169.787 s. When a change is intended, check the
+  there. Melbourne and Silverstone run in `npm test`: Melbourne `lcf1` 120.659 s (no hybrid in the time trial), `lc25` 111.335 s, `lcgt3` 137.744 s, drift car 157.515 s with TC on and 157.492 s off;
+  Silverstone `lcf1` 128.251 s, `lc25` 117.474 s, `lcgt3` 148.465 s, drift car 169.787 s. When a change is intended, check the
   handling still makes sense, then update the expected times and rewrite the autopilot's ghost laps (`GHOSTS=write`,
   below). Each lap test also checks that the car passes the start
   spot at the end of the lap within 2 km/h of its `TrackDef.flying` speed; `test/start.test.ts` checks the flying
@@ -621,7 +621,12 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     reset as the engine's own fresh set does), written before the engine's `reset` with `keepTyres`, so its settle
     runs on them (the engine's settle memo is only for its own fresh sets, so this settle is not memoised). With wear on, a placement keeps the tyres (wear and heat) as they are,
     copied into the rebuilt engine (`copyTyre`); only `fitTyres` fits a new set. Of the engine's tyre model, heat
-    (surface, carcass, I/M/O bands), pressure and brake-disc heat are always live and change grip; wear, graining,
+    (surface, carcass, I/M/O bands) and pressure are live in a race (`Conditions.tyreHeat` `'live'`) and held at the
+    optimum in the time trial (`'optimal'`: `holdHeat` after every engine step, every placement, `fitTyres` and the
+    switch to it, puts every band's surface, bulk and core node, the derived surface and core, the circumferential
+    grid, gas and rim at the centre of the fitted compound's window (`tyres.windowC`, where its temperature curve
+    peaks) and the hot pressure at `tyres.optimalPsi`; the cold pressure is left as the engine set it, so the HUD's
+    tyres read in window and heat never costs grip); brake-disc heat is always live; wear, graining,
     blistering and flat spots run at `Conditions.wearScale` (0 in the time trial: `applyConditions` sets the
     engine's `realism.tyreWearScale`, times `LcSpec.compoundWear`), the water at `Conditions.wetness`, and fuel is
     not burnt (that is LibreCorsa's game adapter's job, not the engine's: `setFuelMass` each tick from a burn rate).
@@ -631,15 +636,17 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   - **Conditions and compounds** (`src/conditions.ts`, engine-neutral; docs: README **Race conditions**):
     `Session.conditions` (`TIME_TRIAL` by default) and `setConditions(partial)` (clamped, any time, every car; a car
     built later gets them in `newCar`), `Session.setStoreTag` (best times apart from the time trial's).
-    `Conditions.ers`: the hybrid may deploy (false in `TIME_TRIAL`; `?ers=1`). Per car:
+    `Conditions.ers`: the hybrid may deploy (false in `TIME_TRIAL`; `?ers=1`). `Conditions.tyreHeat`: `'optimal'` in
+    `TIME_TRIAL`, `'live'` in every session of a race weekend (`Weekend`, back to optimal in `dispose`) and with the dev
+    URL flags (`?heat=optimal` keeps it held). Per car:
     `Vehicle.compounds` (the default first), `compound`, `fitTyres(id, 'blanket' | 'lap')` (the engine's
     `setCompound`, brake discs kept), `tyreWear`, `wearing`, `gripPlan()`. Wetness 0..1 is `waterMm` (3 w² mm) and
     the engine's `wetness` from it; rain intensity is read by nothing in the physics. The F1's rain compounds are
     `withGenericRainTyres` in `cars.ts` (the vendored ones use placeholder data, vendor README edit 5); the F1's
     compounds wear at the engine's generic rate times `F1_COMPOUND_WEAR` (lc26-data's per-compound wearPerJ). The
     aids read the fitted compound at every step. Time trial runs stay bit-identical: every new number is 1 or 0
-    there and `gripPlan()` is null. Tests standing for a race or testing the hybrid set `ers: true` (`test/tyres.ts`
-    `timedStretch` and the tyres report by default).
+    there and `gripPlan()` is null. Tests standing for a race or testing the hybrid set `ers: true`, and those
+    measuring tyre heat `tyreHeat: 'live'` (`test/tyres.ts` `timedStretch` and the tyres report set both by default).
   - `lc/ground.ts`: the engine's ground (our surfaces mapped to its road/kerb/grass/gravel table, kerb height on
     top of flat ground) and walls (the road-facing face of each barrier cuboid) from a `Track`. Lookups use a
     per-track grid and no search hint, so they are stateless, which the engine's settle memo requires.

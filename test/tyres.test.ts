@@ -7,6 +7,7 @@ import { normalizeConditions, TIME_TRIAL, waterMm } from '../src/conditions';
 import { LcCar } from '../src/lc/lcCar';
 import { session } from './harness';
 import { setWear, stretch, timedStretch } from './tyres';
+import { tyreBand } from '../src/tyreHud';
 
 describe('time trial', () => {
   it('is the default, wears nothing and plans with the dry grip', async () => {
@@ -19,6 +20,26 @@ describe('time trial', () => {
       expect(h.car.tyreWear).toEqual([0, 0, 0, 0]);
       expect(h.car.gripPlan()).toBeNull();
       expect(h.car.tyres?.wheels.map((t) => t.wear)).toEqual(h.car.tyres ? [undefined, undefined, undefined, undefined] : undefined);
+    }
+  });
+  it('holds the tyres at their optimum heat and pressure; in a race the heat is live', async () => {
+    for (const id of ['lcf1', 'lc25', 'lcgt3'] as const) {
+      const h = await session(id, { flying: true }), T = h.car.tyres!;
+      const held = () => T.wheels.every((t, k) => {
+        const a = k < 2 ? 0 : 1, [lo, hi] = T.windowC[a], c = (lo + hi) / 2;
+        return t.coreC === c && t.surfaceC === c && t.bandsC.every((b) => b === c) && t.pressurePsi === T.optimalPsi[a] &&
+          tyreBand(t.coreC, T.windowC[a]) === 'ok';
+      });
+      expect(held()).toBe(true);           // from the placement
+      h.drive(8);                          // braking and cornering hard
+      expect(held()).toBe(true);
+      h.car.fitTyres('medium', 'blanket');   // even out of the blankets
+      expect(held()).toBe(true);
+      h.session.setConditions({ tyreHeat: 'live' });
+      h.drive(3);
+      expect(held()).toBe(false);
+      h.session.setConditions({ tyreHeat: 'optimal' });   // at once
+      expect(held()).toBe(true);
     }
   });
   it('keeps its best times apart from other conditions\' (the store tag)', async () => {
@@ -112,6 +133,7 @@ describe('compounds', () => {
 
   it('fit fresh out of the blankets: the engine\'s blanket heat, the compound\'s window, the brake discs kept', async () => {
     const h = await session('lcf1', { flying: true });
+    h.session.setConditions({ tyreHeat: 'live' });   // a race's (the time trial holds the heat at the optimum)
     h.drive(8);
     const discs = h.car.tyres!.wheels.map((t) => t.brakeC);
     h.car.fitTyres('intermediate');

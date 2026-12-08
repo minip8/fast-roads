@@ -4,8 +4,8 @@ import { clamp } from './util';
 // Session conditions: how a session runs the cars' physics, whichever engine drives them. The Session owns them
 // (Session.conditions, setConditions) and hands them to every car it has or builds; each engine maps them to its own
 // model (LcCar: LibreCorsa's wear, water, temperatures and hybrid; Car: the drift car's simple grip scale). The
-// defaults are the time trial: no wear, a dry track, the temperatures the LibreCorsa engine always had, and no hybrid
-// power.
+// defaults are the time trial: no wear, a dry track, the temperatures the LibreCorsa engine always had, no hybrid
+// power and the tyres held at their optimum heat.
 // ============================================================================
 export interface Conditions {
   // Tyre wear rate: 0 = no wear (time trial), 1 = real, higher to make a short race's tyres go off as a long one's
@@ -22,11 +22,18 @@ export interface Conditions {
   // The hybrid's deployment allowed (a car with a hybrid: the F1's MGU-K). Off in the time trial, where the F1 runs on
   // its engine alone; on in a race weekend, where the player can still switch it off (Vehicle.setErsDeploy).
   ers: boolean;
+  // The tyres' heat: 'live' as the engine models it (heated by sliding and braking, cooled by the air and the track:
+  // out of their window, they grip less), or 'optimal', held at the fitted compound's optimum (every node of the tread,
+  // the carcass, the gas and the rim at its working window's centre, the pressure the optimum hot pressure) so heat
+  // never costs grip. The time trial holds them; every session of a race weekend has them live. Cars with no tyre heat
+  // (the drift car) ignore it.
+  tyreHeat: TyreHeatMode;
 }
+export type TyreHeatMode = 'live' | 'optimal';
 
 // The time trial: LibreCorsa's engine defaults (27 deg C air, 41 deg C track), which our LibreCorsa cars always ran at,
-// and no hybrid deployment.
-export const TIME_TRIAL: Readonly<Conditions> = Object.freeze({ wearScale: 0, rain: 0, wetness: 0, airC: 27, trackC: 41, ers: false });
+// no hybrid deployment, and the tyres always in their window.
+export const TIME_TRIAL: Readonly<Conditions> = Object.freeze({ wearScale: 0, rain: 0, wetness: 0, airC: 27, trackC: 41, ers: false, tyreHeat: 'optimal' });
 
 // Conditions with every number finite and in range (a bad keyframe must not reach the physics); missing or
 // non-finite fields take `base`'s.
@@ -39,11 +46,12 @@ export function normalizeConditions(c: Partial<Conditions>, base: Readonly<Condi
     airC: clamp(num(c.airC, base.airC), -20, 60),
     trackC: clamp(num(c.trackC, base.trackC), -20, 80),
     ers: typeof c.ers === 'boolean' ? c.ers : base.ers,
+    tyreHeat: c.tyreHeat === 'live' || c.tyreHeat === 'optimal' ? c.tyreHeat : base.tyreHeat,
   };
 }
 
 export const sameConditions = (a: Readonly<Conditions>, b: Readonly<Conditions>) =>
-  a.wearScale === b.wearScale && a.rain === b.rain && a.wetness === b.wetness && a.airC === b.airC && a.trackC === b.trackC && a.ers === b.ers;
+  a.wearScale === b.wearScale && a.rain === b.rain && a.wetness === b.wetness && a.airC === b.airC && a.trackC === b.trackC && a.ers === b.ers && a.tyreHeat === b.tyreHeat;
 
 // Water film on the road (mm) for a track wetness, as LibreCorsa's engine takes it: 3 mm at 1, rising with the square
 // so the scale's lower half is the damp-to-wet range where the grip changes most. On the engine's own labels
@@ -56,8 +64,9 @@ export function waterMm(wetness: number): number {
 }
 
 // The development URL flags (main.ts): ?wear= (wearScale), wet= (wetness), rain=, airc=, trackc= (deg C), ers= (1: the
-// hybrid deploys, as in a race; 0: not) and compound= (a CompoundId, fitted where the car has it). Null without any of
-// them.
+// hybrid deploys, as in a race; 0: not), heat= (live or optimal: tyreHeat) and compound= (a CompoundId, fitted where
+// the car has it). Null without any of them. They are race conditions single-player, so the tyres' heat is live unless
+// heat=optimal says otherwise.
 export function conditionsFromUrl(params: URLSearchParams): { conditions: Partial<Conditions>; compound?: CompoundId } | null {
   const keys = { wear: 'wearScale', wet: 'wetness', rain: 'rain', airc: 'airC', trackc: 'trackC' } as const;
   const conditions: Partial<Conditions> = {};
@@ -71,9 +80,13 @@ export function conditionsFromUrl(params: URLSearchParams): { conditions: Partia
   }
   const ers = params.get('ers');
   if (ers !== null) { any = true; if (ers === '1' || ers === '0') conditions.ers = ers === '1'; }
+  const heat = params.get('heat');
+  if (heat !== null) any = true;
   const c = params.get('compound');
   if (c !== null) any = true;
-  return any ? { conditions, compound: isCompoundId(c) ? c : undefined } : null;
+  if (!any) return null;
+  conditions.tyreHeat = heat === 'optimal' ? 'optimal' : 'live';
+  return { conditions, compound: isCompoundId(c) ? c : undefined };
 }
 
 // ----------------------------------------------------------------------------
