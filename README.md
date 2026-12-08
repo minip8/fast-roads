@@ -128,14 +128,15 @@ and Driver cameras or hide it. It hides while you look back, in the menu, and on
   - **The engine does not stall.** Spun round and rolling backwards in gear, the clutch slips rather than let the
     wheels drag the engine to a stop, so the throttle slows the car and pulls it away again, in either gearbox; an
     engine that stops anyway is started again at once.
-  - **Tyres start warm, as on a lap** (carcass about 91 °C on the F1, 64 front / 67 rear on the GT3, the tread
-    cooler, the pressures up to match: the autopilot's tyres passing the start spot after seven laps), not out of
-    their blankets, and heat and cool as they work: the tread surface, the carcass, inner/middle/outer bands, and the
-    inflation pressure with the carcass temperature. Grip follows the temperature (full grip with the carcass at
-    70–85 °C on the GT3, 95–110 °C on the F1) and the pressure. At the autopilot's pace they stay a little short of
-    that window (about 1–2% of grip lost, as in LibreCorsa itself); driven at the limit they reach it (the GT3 at
-    Silverstone 72–78 °C, the F1 93–97 °C). The brake discs heat too, and their pads bite less when cold. A restart
-    fits fresh tyres (at that start heat) and brakes, and gives the F1 a full battery. In the time trial the
+  - **In the time trial the tyres are always in their window.** Grip follows the tyres' temperature (full grip
+    with the carcass at 70–85 °C on the GT3's soft, 95–110 °C on the F1 2026's, 82–102 °C on the F1 2025's) and
+    their pressure. In the time trial the engine's tyre heat is held at the fitted compound's optimum after every
+    physics step: the tread surface, the carcass, the inner/middle/outer bands, the inflation gas and the rim at the
+    centre of the window, the pressure at its optimum, so heat never costs grip, however the car is driven. In a race
+    weekend the heat is live: the tyres heat and cool as they work (tread surface, carcass, inner/middle/outer bands,
+    the inflation pressure with the gas's temperature), starting as on a lap (the autopilot's tyres passing the start
+    spot after seven laps) or out of their blankets after a pit stop. The brake discs heat in both, and their pads
+    bite less when cold. A restart fits fresh tyres and brakes, and gives the F1 a full battery. In the time trial the
     tyres do not wear (nor grain, blister or flat-spot) and the track is dry; race conditions turn both on (see
     **Race conditions** below). No fuel is burnt.
   - **The F1's flaps work themselves, and its hybrid only races.** The front and rear flaps open on every straight
@@ -198,9 +199,10 @@ the start exactly as described above; there is none in a multiplayer room or wit
 
 ## Race conditions (tyre wear, compounds, a wet track)
 
-The time trial runs on fresh tyres on a dry track, the F1 without its hybrid. Race weekends run the cars in
-**conditions** (`src/conditions.ts`, owned by the session): a tyre wear rate, rain and track wetness (0 dry to 1
-flooded, which may change during a session), air and track temperatures, and the F1's hybrid deploying. On the F1 2026 and the GT3 all of it is LibreCorsa's own
+The time trial runs on fresh tyres held at their optimum heat on a dry track, the F1 without its hybrid. Race
+weekends run the cars in **conditions** (`src/conditions.ts`, owned by the session): a tyre wear rate, rain and track
+wetness (0 dry to 1 flooded, which may change during a session), air and track temperatures, the tyres' heat live,
+and the F1's hybrid deploying. On the F1 2026 and the GT3 all of it is LibreCorsa's own
 physics: tread wear against the compound's wear curve (or the engine's generic one), graining, blistering and flat
 spots; a water film that lubricates the contact, slicks that lose most of their grip, treaded rain tyres that clear
 water up to a depth and aquaplane beyond it, kerbs and grass that go slicker than the asphalt, water cooling the
@@ -222,7 +224,8 @@ catches the car when the tail steps out, and starts the flying lap slower when t
 conditions single-player: `?wear=3` (the wear
 rate: 1 is real, more makes a short run wear like a long one), `wet=0.6` (track wetness 0–1), `rain=0.5` (0–1; the
 physics only reads the wetness), `compound=medium` (`soft`, `medium`, `hard`, `intermediate`, `wet`; the drift car's
-is `allweather`), `airc=18&trackc=24` (°C), `ers=1` (the F1's hybrid deploys, as in a race; G switches it). For example `?autopilot&wear=20&wet=0.3&compound=intermediate`. Laps
+is `allweather`), `airc=18&trackc=24` (°C), `ers=1` (the F1's hybrid deploys, as in a race; G switches it). With any of them the
+tyres' heat is live, as in a race, unless `heat=optimal` holds it as the time trial does. For example `?autopilot&wear=20&wet=0.3&compound=intermediate`. Laps
 driven that way keep best times of their own, apart from the time trial's. While the tyres wear, the HUD's tyre
 widget shows the compound fitted (a badge between the tyres, in its colour) and each tyre's tread left, and so do
 the F1's and GT3's dashes and the drift car's cluster.
@@ -437,7 +440,7 @@ pressure (psi) and brake disc temperature (B). The tile is coloured by the carca
 window: blue more than 10 °C short of it, light blue nearly there, green in it, orange up to 10 °C over, red beyond.
 The strip across its top is the tread surface's outer, middle and inner bands (outer edge outside, as on the car),
 coloured against the same window with 20 °C margins: the carcass moves slowly and sets the window, the tread heats
-in a corner and cools on a straight within seconds (the grip reads a quarter of it). On a phone: the strip,
+in a corner and cools on a straight within seconds (the grip reads a quarter of it). In the time trial the heat is held at the window's centre, so both stay green; they move in a race weekend. On a phone: the strip,
 carcass temperatures and pressures only, bottom left. In race conditions with tyre wear, a badge between the tyres shows the compound (S M H I W, in its colour) and each tile the tread left (amber under half, red under a fifth); the drift car then shows the tread left alone. Top left: the lap time, live delta to the ghost's lap (your best lap, unless the ghost is the autopilot's), sectors (purple: your best ever, green: best
 this session, yellow: slower), last / best / optimal laps and the laps driven. Under it, in a multiplayer room: the room's board and notices. Top right: the track map. Top centre: the rear-view mirror. Bottom left
 for the first seconds of driving: the keys, as currently bound (then a small reminder of the help and menu keys).

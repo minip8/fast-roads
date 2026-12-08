@@ -198,6 +198,7 @@ export class LcCar implements Vehicle {
   // keeps the settle memo's reuse.
   // A compound other than the soft (whose heat spec.warmTyres is) gets that heat moved by the difference of their
   // windows' centres: a rough start, which a lap then corrects. `discs`: the brake discs too (false keeps their heat).
+  // While the conditions hold the tyres' heat (the time trial), that heat is the optimum instead (holdHeat).
   private warmTyres(discs = true) {
     const v = this.vehicle, br = v.config.brakes, mean = (a: readonly number[]) => (a[0] + a[1] + a[2]) / 3;
     for (const w of v.wheels) {
@@ -215,7 +216,31 @@ export class LcCar implements Vehicle {
     }
     // the rest of what the engine's own fresh set resets (setTyreBlanketState)
     v.plankWearMm.fill(0); v.coolantTempC = 90;
+    if (this.heldHeat) this.holdHeat();
   }
+
+  // The time trial's tyres (Conditions.tyreHeat 'optimal'): each tyre's heat put at the fitted compound's optimum,
+  // after every engine step and every placement, so the next step's grip is the most the heat gives. Every node of the
+  // tread (the I/M/O bands' surface, bulk and core), the derived surface and carcass temperatures, the circumferential
+  // grid, the inflation gas and the rim go to the centre of the axle's working window, where the compound's
+  // temperature curve is at its peak, and the hot pressure to its optimum (what the engine's gas law gives at that gas
+  // temperature from the cold pressure it sets, to within its 0.1 psi rounding, except where the data sets a cold
+  // pressure of its own: the GT3's dry medium and hard, which would run 0.8 and 1.3 psi over). The cold pressure is
+  // left as the engine set it, so heat made live again (a room) runs from the engine's own. Wear, graining, blisters
+  // and the brake discs are not touched.
+  private holdHeat() {
+    const T = this.tyres;
+    for (const w of this.vehicle.wheels) {
+      const a = w.isFront ? 0 : 1, [lo, hi] = T.windowC[a], c = 0.5 * (lo + hi);
+      w.bandTempsC[0] = w.bandTempsC[1] = w.bandTempsC[2] = c;
+      w.bandCarcassTempsC[0] = w.bandCarcassTempsC[1] = w.bandCarcassTempsC[2] = c;
+      w.bandCoreTempsC[0] = w.bandCoreTempsC[1] = w.bandCoreTempsC[2] = c;
+      w.surfaceTempC = w.coreTempC = w.gasTempC = w.rimTempC = c;
+      w.circumferentialTempsC.fill(c);
+      w.pressurePsi = T.optimalPsi[a];
+    }
+  }
+  private get heldHeat() { return this.conditions.tyreHeat === 'optimal'; }
 
   // The fitted compound's data and runtimes, and what is derived from them (peakSlip, warmTyres, the plan).
   private useCompound(id: CompoundId) {
@@ -242,6 +267,7 @@ export class LcCar implements Vehicle {
     v.wheels.forEach((w, k) => Object.assign(w.brakeDisc, discs[k]));
     this.readWindows(v);
     if (heat === 'lap') this.warmTyres(false);
+    else if (this.heldHeat) this.holdHeat();
     this.applyConditions(v);
     this.refresh();
   }
@@ -260,6 +286,7 @@ export class LcCar implements Vehicle {
     this.conditions = c;
     this.plan = null;
     this.applyConditions(this.vehicle);
+    if (this.heldHeat) { this.holdHeat(); if (this.placed) this.refresh(); }
   }
 
   // The conditions as the engine takes them: its wear scale (times the compound's rate where the car's data has no
@@ -330,6 +357,7 @@ export class LcCar implements Vehicle {
     if (this.groundFor !== this.forceSurface) { this.vehicle.setGround(trackGround(tr, this.forceSurface)); this.groundFor = this.forceSurface; }
     if (!keep) this.warmTyres();
     this.vehicle.reset(p.x, p.z, Math.atan2(tr.TX[p.i], tr.TZ[p.i]) + heading, speed > 0 ? speed : spawn ? 0 : 1e-3, true);
+    if (this.heldHeat) this.holdHeat();     // the settle has moved the heat
     this.driver.reset();
     this.revTimer = 0; this.shiftBusy = 0; this.neutral = false; this.flapAsked = false; this.tipped = 0; this.ticks = 0; this.progressI = -1;
     this.flapPos = this.flapPrev = 0;
@@ -455,6 +483,7 @@ export class LcCar implements Vehicle {
       // dropped every other step and made again: held, one refusal kept the flaps shut for the rest of the straight.
       out.drs = this.flapAsked = !this.flapAsked && this.spec.straightMode && v.telemetry.drsAvailable && !v.drsOpen && out.throttle > 0.95;
       v.step(H, out);
+      if (this.heldHeat) this.holdHeat();
       this.driver.afterStep(H);
       tcOn ||= this.driver.tcActive; absOn ||= this.driver.absActive;
     }

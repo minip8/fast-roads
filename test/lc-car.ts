@@ -108,7 +108,10 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
 
     it('is put back on the track (same car, fresh tyres) and restarted (a fresh car at the start)', async () => {
       const { car, track, drive, session: s } = await session(id, { walls: false });
-      s.setConditions({ ers: true });                   // the F1's hybrid deploys, as in a race, to have spent some battery
+      // the F1's hybrid deploys, as in a race, to have spent some battery; the tyres' heat live, as in a race, to move
+      // (the car placed again in that: the time trial's placement held them at the optimum)
+      s.setConditions({ ers: true, tyreHeat: 'live' });
+      s.restart();
       const first = lc(car).vehicle, start = first.wheels.map((w) => w.surfaceTempC);
       drive(6, (c, t) => inp({ throttle: cruise(c, 30, 0.6), steerAngle: 0.02 * Math.sin(t) }));
       const v = lc(car).vehicle, battery = v.ersEnergyJ, deployed = v.lapDeployJ, at = car.proj.s;
@@ -152,7 +155,10 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
     // The engine's tyre and brake heat as Vehicle.tyres reports it (the HUD's tyre widget), over the pinned flying lap
     it('reports its tyres: warm as on a lap at the start, worked over a lap, back to that on a restart', async () => {
       const { car, timing, drive, session: s } = await session(id, { flying: true });
-      s.setConditions({ ers: true });   // the F1's hybrid on, as in a race: its MGU-K's harvest brakes the rear axle (below)
+      // the F1's hybrid on, as in a race: its MGU-K's harvest brakes the rear axle (below); the tyres' heat live, as in a
+      // race, and the car placed again in that (the time trial's start spot held them at the optimum: test/tyres.test.ts)
+      s.setConditions({ ers: true, tyreHeat: 'live' });
+      s.restart();
       const ty = car.tyres!, v0 = lc(car).vehicle, heat = lc(car).spec.warmTyres;
       const W = id === 'lcf1' ? [95, 110] : id === 'lc25' ? [82, 102] : [70, 85];   // the compounds' full-grip carcass temperatures
       expect(ty.windowC).toEqual([W, W]);

@@ -124,7 +124,7 @@ hard-coded indices. Everything is track-relative or car-relative except the car 
 | 58 | `look_reach` | 1/400 | m | reach R of the look-ahead: `lookMinM + lookSecs x max(speed_fwd, 0)` (default 40 m + 4 s) |
 | 59 + 6k ... | `look{k}_curv`, `_wl`, `_wr`, `_sin`, `_cos`, `_pit` | 1, 0.1, 0.1, 1, 1, 1 | | sample k = 0..15 at R x ((k+1)/16)^1.5 along the centreline: curvature as sign(c) sqrt(abs(c) x 50 m) (+ = left; a 50 m radius reads 1), half-widths to the left/right edge (m), sin/cos of the bearing of that centreline point from the car's nose (+ = left), and the pit lane open there: +1 on the left, -1 on the right, 0 none (at the nearer track sample) |
 | 155 | `tyres_present` | 1 | | the car models tyre temperatures (lcf1, lcgt3) |
-| 156-159 | `tyre_{fl,fr,rl,rr}_temp` | 1 | | carcass temperature, 0 at the bottom of that axle's working window, 1 at its top (0 if absent) |
+| 156-159 | `tyre_{fl,fr,rl,rr}_temp` | 1 | | carcass temperature, 0 at the bottom of that axle's working window, 1 at its top (0 if absent; 0.5 throughout: the environment is the time trial, which holds the tyres at the window's centre) |
 | 160, 161 | `battery_present`, `battery` | 1 | | hybrid battery (lcf1 only), charge 0..1 (1 throughout: the environment is the time trial, where the hybrid deploys nothing) |
 | 162, 163 | `flaps_fitted`, `flaps_open` | 1 | | movable wings (lcf1 only: they open by themselves on straights) |
 
@@ -185,10 +185,10 @@ does are never used by the environment.
 
 ### Resets
 
-Every environment runs the time trial's conditions (`TIME_TRIAL`: no tyre wear, a dry track, and no hybrid
-deployment, so the F1 runs on its engine alone). Each reset builds a **fresh car** on the chosen circuit: a new engine instance for the LibreCorsa cars (full
-battery and fuel, brake discs at their start temperature, tyres at the heat of a lap: `LcSpec.warmTyres`, carcass
-about 91 °C on the F1 and 64 / 67 °C front / rear on the GT3, pressures to match; no lap energy used), a new Rapier body for the drift
+Every environment runs the time trial's conditions (`TIME_TRIAL`: no tyre wear, a dry track, no hybrid
+deployment, so the F1 runs on its engine alone, and the tyres' heat held at the optimum: every tread node, gas and rim
+at the centre of the compound's window and the hot pressure at its optimum, after every engine step). Each reset builds a **fresh car** on the chosen circuit: a new engine instance for the LibreCorsa cars (full
+battery and fuel, brake discs at their start temperature, the tyres at that optimum; no lap energy used), a new Rapier body for the drift
 car; lap timing cleared (no best times either: the worker keeps none); every controller state (targets, slew
 state, previous action, stuck timer, progress) zeroed. The physics world of a circuit (walls) is built once and kept
 for the next episode there (`cacheSessions` = 2 circuits per environment, ~10 MB each). Episodes are independent of
