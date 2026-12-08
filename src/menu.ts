@@ -4,6 +4,7 @@ import { $ } from './dom';
 import { ACTION_KEYS, ACTIONS, keyLabel, MENU_KEY, type Action, type Bindings, type Slot } from './keys';
 import { SECTIONS, SETTING_DEFS, SETTING_KEYS, optionText, type SettingKey, type SettingSection, type Settings } from './settings';
 import { TRACKS, type TrackId } from './tracks';
+import type { BoardState } from './leaderboard';
 import type { JoinOffer, ResultRow, RoomField, RoomLog, RoomValue } from './lobby';
 import type { NetClient, RoomSettings } from './net';
 import { defaultServer, parseInvite, validServer, type NetPrefs } from './netPrefs';
@@ -11,7 +12,7 @@ import { clamp, fmtTime, wrapI } from './util';
 
 // ============================================================================
 // Main / pause menu. A header with the main action (Drive, or Resume and Restart lap), then four tabs: Time trial
-// (car and circuit cards), Online (create or join a room; in a room, the tab is the room: invite, session, drivers,
+// (car cards, the online leaderboard, circuit cards), Online (create or join a room; in a room, the tab is the room: invite, session, drivers,
 // results, your car, the weekend's settings, the circuit), Settings (one section at a time) and Controls (steering
 // devices, key bindings, mouse and gamepad). In a room the Time trial tab is gone: the room decides the circuit.
 // Mouse, keyboard (↑ ↓ move, ← → change, Enter select, Esc back) or gamepad (d-pad, A, B, LB / RB tabs).
@@ -34,6 +35,14 @@ export interface MenuHost {
   onOpen(): void;
   onClose(): void;
   readonly net: NetHost;                // multiplayer (the Online tab)
+  readonly board: BoardHost;            // the online leaderboard (the Time trial tab)
+}
+
+// The online time-trial leaderboard of the loaded circuit, per car (src/leaderboard.ts).
+export interface BoardHost {
+  state(car: CarId): BoardState | null; // null: not fetched yet
+  refresh(car: CarId, maxAge?: number): void;
+  name(): string;                       // the player's name ('' : none chosen yet)
 }
 
 // ---------------- Multiplayer, as the menu sees it ----------------
@@ -746,6 +755,7 @@ export class Menu {
     const { host } = this, c = this.contentEl;
     this.heading('Car');
     this.carCards(c, () => null);
+    this.boardBox(c);
     const head = h('div', 'mh-row'); c.append(head);
     this.heading('Circuit', head);
     this.circuitCards(head, (info) => info.id === host.settings.track, (info, bt, best) => {
@@ -757,6 +767,31 @@ export class Menu {
     foot.append(h('span', '', 'Choosing another circuit reloads the game.'));
     this.resetLink('best', 'Reset best times for this car here', () => host.resetBestTimes(), foot,
       () => host.bestLap(host.loadedTrack, host.settings.car) != null);
+  }
+
+  // The online leaderboard for the chosen car at the loaded circuit: the top times, your own place, Refresh.
+  private boardBox(c: HTMLElement) {
+    const { host } = this, track = TRACKS[host.loadedTrack];
+    const head = h('div', 'mh-row'); c.append(head);
+    const title = this.heading('Leaderboard', head);
+    const refresh = button('link', 'Refresh');
+    const run = () => host.board.refresh(host.settings.car);
+    refresh.addEventListener('click', run);
+    head.append(refresh);
+    const body = h('div', 'lboard'); c.append(body);
+    const note = h('p', 'mnote lbnote'); c.append(note);
+    let html = '', car = host.settings.car;
+    this.items.push({ el: refresh, run, update: () => {
+      const st = host.board.state(host.settings.car);
+      if (!st || car !== host.settings.car) { car = host.settings.car; if (!st) host.board.refresh(car); }
+      refresh.disabled = st?.status === 'loading';
+      title.textContent = `Leaderboard · ${CARS[car].name}`;
+      const next = boardHtml(st);
+      if (next !== html) body.innerHTML = html = next;
+      const name = host.board.name();
+      note.textContent = `Online, for everyone driving the ${CARS[car].name} at ${track.name}. Your valid laps (not the autopilot's) go on it`
+        + (name ? ` as ${name}` : '') + ": change the name in the Online tab. Times are as the players' games report them.";
+    } });
   }
 
   // A card for each car. locked(id): why that car cannot be chosen now (null: it can).
@@ -1016,6 +1051,29 @@ export class Menu {
     if (code === 'Escape' && this.host.started() && !repeat) { this.close(); return true; }
     return false;
   }
+}
+
+const BOARD_ROWS = 10;   // the leaderboard's rows shown (the relay sends 20)
+
+// The leaderboard as HTML: its top rows (and yours under them if you are further down), or what is the matter.
+function boardHtml(st: BoardState | null): string {
+  const v = st?.view;
+  if (!v) {
+    const text = !st || st.status === 'loading' ? 'Loading the leaderboard…' : 'The leaderboard cannot be reached right now. Your best lap is sent when it can be.';
+    return `<p class="lbempty">${text}</p>`;
+  }
+  if (!v.top.length) return '<p class="lbempty">No times yet: drive a valid lap to set the first.</p>';
+  const lead = v.top[0].time;
+  const row = (r: (typeof v.top)[number]) => {
+    const day = new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return `<tr class="${r.you ? 'self' : ''}"><td class="p">${r.rank}</td><td class="d"><b>${esc(r.name)}</b><small>${esc(day)}</small></td>`
+      + `<td class="t">${fmtTime(r.time)}</td><td>${r.rank === 1 ? '' : `+${(r.time - lead).toFixed(3)}`}</td></tr>`;
+  };
+  const top = v.top.slice(0, BOARD_ROWS);
+  const you = v.you && !top.some((r) => r.you) ? `<tr class="gap"><td colspan="4">⋯</td></tr>${row(v.you)}` : '';
+  const stale = st.status === 'offline' ? '<p class="lbempty">Offline: showing the board as last loaded.</p>' : '';
+  return `<table class="rtable num"><thead><tr><th class="p">Pos</th><th>Driver</th><th>Best</th><th>Gap</th></tr></thead><tbody>${top.map(row).join('')}${you}</tbody></table>`
+    + `<p class="mnote lbtotal">${v.total} ${v.total === 1 ? 'driver' : 'drivers'}</p>${stale}`;
 }
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);

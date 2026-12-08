@@ -311,6 +311,11 @@ p.pnote:not(:empty) { margin: 6px 2px 10px; }
 .rtable tr.self td { background: rgba(255,106,19,.1); }
 .rtable tr.self td.d b { color: var(--accent); }
 .rtable tr.out td { color: var(--muted); }
+.lboard .rtable td.d { width: auto; }
+.rtable tr.gap td { text-align: center; color: var(--muted); padding: 2px 8px; }
+.lbempty { color: var(--muted); font-size: 13px; margin: 6px 2px; }
+.lbtotal { margin: 4px 2px 0; text-align: right; }
+.lbnote { margin: 6px 2px 4px; }
 .drivers { list-style: none; margin: 0; padding: 4px; background: rgba(255,255,255,.025); border-radius: 11px; }
 .drivers li { display: grid; grid-template-columns: auto auto 1fr auto; align-items: baseline; gap: 4px 8px; padding: 8px 10px; font-size: 14px; }
 .drivers li + li { box-shadow: 0 -1px 0 rgba(255,255,255,.04); }

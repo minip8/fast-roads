@@ -15,6 +15,7 @@ import { GhostCar } from './ghostCar';
 import { Hud } from './hud';
 import { Input, MOUSE_DEADZONE, MOUSE_RANGE, PAD_DEADZONE } from './input';
 import { LeadIn } from './leadIn';
+import { httpBase, LapGate, Leaderboard } from './leaderboard';
 import { bindKey, copyBindings, DEFAULT_BINDINGS, keyLabel, keysFor, loadBindings, MENU_KEY, saveBindings, type Action } from './keys';
 import { Menu, type MenuHost, type NetStatus } from './menu';
 import { RearMirror } from './mirror';
@@ -32,7 +33,7 @@ import { clearStore, lapTrace, loadStore, type DeltaLap, type Timing } from './t
 import { loadCircuit } from './circuit';
 import type { Track } from './track';
 import { TRACKS, type TrackId } from './tracks';
-import { clamp } from './util';
+import { clamp, fmtTime } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 import { Weather, weatherFromUrl } from './weather';
 
@@ -185,6 +186,21 @@ export async function main() {
   const autoInput = () => {
     const pit = netRt?.mp.weekend.pitPlan ?? null;
     return rl && !pit ? rl.input() : autopilot(session.car, track, 0, pit);
+  };
+
+  // ---------------- Online leaderboard ----------------
+  // The relay's boards for the menu, and the player's own laps sent to them (src/leaderboard.ts): in the time trial
+  // proper only (not in a room: those ticks taint the gate; not with the dev flags for conditions or extra cars).
+  const board = new Leaderboard({ base: () => httpBase(loadNetPrefs().server || defaultServer()), name: netName, onChange: () => queueMicrotask(() => menu.refresh()) });
+  const gate = new LapGate(), boardLaps = !devRace && session.others.length === 0;
+  const boardFor = (car: CarId) => CARS[car].storeKey;
+  const sendLap = (lap: ReturnType<LapGate['afterTick']>) => {
+    if (!lap || !boardLaps || session.storeTag || netRt) return;
+    const car = session.car.spec.id;
+    void board.submit(def.id, boardFor(car), lap).then((r) => {
+      // (after the lap's own message has been read)
+      if (r?.ok && r.improved && r.rank != null) setTimeout(() => { if (!netRt) hud.showMsg(`Leaderboard: P${r.rank}<small>${CARS[car].name} at ${def.name} · ${fmtTime(r.best)} · ${r.total} ${r.total === 1 ? 'driver' : 'drivers'}</small>`, 3); }, 2500);
+    });
   };
 
   // A time trial start: with the lead-in (the Start lights setting) unless the autopilot drives, when nobody takes over;
@@ -431,7 +447,12 @@ export async function main() {
       timing.useStore(timing.storeKey);
       hud.clearLaps();
     },
-    onOpen: () => { paused = true; bestCache.clear(); },
+    onOpen: () => { paused = true; bestCache.clear(); if (!netRt) void board.refresh(def.id, boardFor(session.car.spec.id), 30_000); },
+    board: {
+      state: (car) => board.state(def.id, boardFor(car)),
+      refresh: (car, maxAge = 0) => { void board.refresh(def.id, boardFor(car), maxAge); },
+      name: () => loadNetPrefs().name.trim(),
+    },
     onClose: () => {
       if (!started && leadInWanted() && !leadIn.active) startLap();   // the first Drive
       started = true; paused = false; hud.hidden = false; audio.start();
@@ -456,6 +477,7 @@ export async function main() {
       const inp = leadIn.input(typeof driver === 'function' ? driver(c, session.simTime) : driver === 'rl' && rl ? rl.input() : driver ? autopilot(c, track) : input.poll(DT));
       session.tick(inp, driver === true || driver === 'rl' || leadIn.active);
       leadIn.afterTick();
+      gate.taint(session.simTime);   // (no lap driven through the test hook goes on the leaderboard)
       if (probe && k % Math.round(probe / DT) === 0) {
         log.push({ t: +session.simTime.toFixed(2), s: Math.round(c.proj.s), kmh: Math.round(c.speedF * 3.6), g: c.gear, lat: +c.proj.lat.toFixed(1), y: +c.pos.y.toFixed(3), up: +c.up.y.toFixed(3) });
       }
@@ -546,8 +568,12 @@ export async function main() {
       while (acc >= DT && steps < MAX_STEPS_PER_FRAME) {
         // (the player's input is polled during a lead-in too, so the pedals held then are down at the handover)
         const inp = !live ? PARKED : autoOn ? autoInput() : leadIn.input(input.poll(DT));
-        if (netRt) netRt.mp.tick(inp, autoOn && live, nowS - (acc - DT), !live);   // (the local time this tick's state is for)
-        else { session.tick(inp, autoOn || leadIn.active); leadIn.afterTick(); }
+        if (netRt) { netRt.mp.tick(inp, autoOn && live, nowS - (acc - DT), !live); gate.taint(session.simTime); }   // (the local time this tick's state is for)
+        else {
+          const bot = autoOn || leadIn.active;
+          session.tick(inp, bot); leadIn.afterTick();
+          sendLap(gate.afterTick(timing, session.simTime, bot));
+        }
         acc -= DT; steps++;
       }
       if (steps === MAX_STEPS_PER_FRAME) acc = 0;

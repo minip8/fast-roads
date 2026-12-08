@@ -14,7 +14,7 @@ Needs Node.js. Install once, then start the dev server and open the URL it print
     npm run test:laps  # the pinned autopilot laps at every other circuit (a few minutes)
     npm run build      # type-check + static build in dist/ (host anywhere; `npm run preview` serves it locally)
     npm run build:env  # the reinforcement-learning environment worker, build/env/worker.mjs (docs/ai-env.md)
-    npm run server     # the multiplayer relay, on ws://<this machine>:8787 (docs/net.md)
+    npm run server     # the multiplayer relay and online leaderboard, on ws://<this machine>:8787 (docs/net.md)
     npm run relay:cf   # the same relay as a Cloudflare Worker, run locally (ws://127.0.0.1:8787, no account)
 
 The built game works from any sub-path of any static host, and keeps working offline after the first visit: a small
@@ -39,7 +39,8 @@ only: the grip is the physics' own business.
 
 The game opens on a menu with **Drive** at the top right and four tabs:
 
-- **Time trial**: a card for each car (what it is, power, weight, your best lap at this circuit) and a card for each
+- **Time trial**: a card for each car (what it is, power, weight, your best lap at this circuit), the online
+  **leaderboard** for the chosen car at this circuit (**Online leaderboard**, below), and a card for each
   circuit (its outline with the start/finish line, place, length, your best lap there in the chosen car). With seven
   or more circuits a search box filters them. Choosing another circuit reloads the game onto it. **Reset best
   times** clears the chosen car's at this circuit, and its ghost (click twice to confirm).
@@ -267,6 +268,18 @@ complete a lap):
 Intermediates beat slicks from a wetness of about 0.18 on both cars (the track is damp from 0.16), and wets beat
 intermediates from about 0.65–0.7 (standing water from 0.71).
 
+**Online leaderboard.** Every circuit has a shared leaderboard per car, on the multiplayer relay: the Time trial tab
+shows the top 10 for the chosen car at the circuit you are on (position, name, best lap, gap to the fastest, the day
+it was set), your own place under them if you are further down, and how many drivers are on it; **Refresh** fetches
+it again (the menu does by itself when it opens, at most every 30 s). A valid time-trial lap you drove yourself goes
+on it, with the name from the Online tab, when it beats the best this browser has sent there; a lap the autopilot,
+a trained policy or the lead-in drove any part of does not, nor laps in a room or with the development URL flags
+for race conditions or extra cars. Each browser has one entry per board (a random id kept in the browser), its best
+lap. A lap that cannot be sent (offline) is kept and sent the next time the board is loaded; after a new best on it
+the HUD shows your position. A car's board starts afresh when its physics change (the same key as its best times).
+The times are as each player's game reports them: the relay only refuses impossible ones (sectors not adding up,
+an average speed no car reaches), so it is a board among friends, not a verified one. Ghost laps are not shared.
+
 ## Multiplayer
 
 Hot laps together, and race weekends: everyone in a room drives the same circuit at once. Until the host starts a
@@ -423,6 +436,11 @@ The site on Cloudflare Pages and the relay as a Worker with one Durable Object p
    environment variable `VITE_RELAY_URL` set to that `wss://` address (and `NODE_VERSION` 24). This repository's
    own relay address is in `.env.production`, which the build reads, so its deploy needs no variable.
 3. Share `https://<project>.pages.dev/?room=CODE`.
+
+The online leaderboard is part of the same relay (an HTTP address beside the rooms, one Durable Object per circuit and
+car that keeps its board); `npm run server` keeps its boards in memory, or in a JSON file with
+`LEADERBOARD_FILE=boards.json npm run server`. Deploying the relay again after this feature adds the
+leaderboard's class (migration `v2`); rooms are unaffected.
 
 The Free plan allows about 13.7 player-hours a day (each player's 40 car states a second are billed as 2 requests
 a second against 100,000 a day); past that, joining fails until 00:00 UTC, and nothing is charged.

@@ -1,7 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
+import { boardFromPath, MAX_BODY_BYTES } from '../../src/net/leaderboard';
 import { roomFromPath, truncUtf8 } from '../../src/net/protocol';
 import type { Lane, Transport, TransportState } from '../../src/net/transport';
 import { relayEnv } from '../env';
+import { CORS_HEADERS, Leaderboards, type LbResponse, type StoredEntry } from '../leaderboard';
 import { Relay, RELAY_DEFAULTS } from '../relay';
 
 // ============================================================================
@@ -11,9 +13,12 @@ import { Relay, RELAY_DEFAULTS } from '../relay';
 // as `npm run server`, for its one room. Plain (non-hibernating) WebSockets: cars send 40 states a second, so an
 // object with players never has the idle time hibernation needs. The 1 s timeout timer runs only while the object
 // has connections; with none it does no work and Cloudflare evicts it (and the room's board with it).
+// The time-trial leaderboard (/leaderboard/<circuit>/<car>, plain HTTP): one Durable Object per board (`LeaderBoard`),
+// which keeps it in its storage. The Worker answers CORS preflights and bad addresses itself.
 // ============================================================================
 export interface Env {
   ROOMS: DurableObjectNamespace<RelayRoom>;
+  BOARDS: DurableObjectNamespace<LeaderBoard>;
   MAX_PLAYERS?: string; BATCH_MS?: string; MIN_LAP_SECS?: string; WEEKEND_SCALE?: string;
 }
 
@@ -24,6 +29,7 @@ const SPARE_CONNECTIONS = 8;
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/leaderboard')) return leaderboardFetch(req, url, env);
     const room = roomFromPath(url.pathname);
     if (room === undefined) {
       return url.pathname === '/' ? new Response('fast-roads relay: open a WebSocket to /room/CODE\n') : new Response('not found\n', { status: 404 });
@@ -38,6 +44,47 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+async function leaderboardFetch(req: Request, url: URL, env: Env): Promise<Response> {
+  if (req.method === 'OPTIONS') return json({ status: 204, body: null });
+  const id = boardFromPath(url.pathname);
+  if (!id) return json({ status: 404, body: { ok: false, error: 'badBoard', message: 'no such board' } });
+  if (req.method !== 'GET' && req.method !== 'POST') return json({ status: 405, body: { ok: false, error: 'badRequest', message: 'GET or POST' } });
+  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY_BYTES) return json({ status: 413, body: { ok: false, error: 'badRequest', message: 'too big' } });
+  try {
+    return await env.BOARDS.getByName(id.key).fetch(req);
+  } catch (err) {
+    console.log(`leaderboard ${id.key}: ${err instanceof Error ? err.message : String(err)}`);
+    return json({ status: 503, body: { ok: false, error: 'unavailable', message: 'the leaderboard is unavailable' } });
+  }
+}
+const json = (r: LbResponse) => new Response(r.body == null ? null : JSON.stringify(r.body), {
+  status: r.status, headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store', ...(r.body == null ? {} : { 'Content-Type': 'application/json' }) },
+});
+
+// One leaderboard (a circuit and a car): the board in the object's storage under 'entries' (one value, at most
+// BOARD_KEEP entries, ~70 KB), read once when the object starts; the rate limits in memory.
+export class LeaderBoard extends DurableObject<Env> {
+  private readonly boards: Leaderboards;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.boards = new Leaderboards({
+      load: async () => (await ctx.storage.get<StoredEntry[]>('entries')) ?? null,
+      save: (_key, entries) => ctx.storage.put('entries', entries),
+    }, Date.now, (line) => console.log(line));
+  }
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    let body = '';
+    if (req.method === 'POST') {
+      const buf = await req.arrayBuffer();
+      if (buf.byteLength > MAX_BODY_BYTES) return json({ status: 413, body: { ok: false, error: 'badRequest', message: 'too big' } });
+      body = new TextDecoder().decode(buf);
+    }
+    const ip = req.headers.get('CF-Connecting-IP') ?? '';
+    return json(await this.boards.handle({ method: req.method, path: url.pathname, query: url.searchParams, body, ip }));
+  }
+}
 
 export class RelayRoom extends DurableObject<Env> {
   private readonly relay: Relay;
