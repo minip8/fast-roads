@@ -1057,7 +1057,7 @@ more delay. Neither would change the Node relay.
 
 ### Going live
 
-Nothing here has been run against a real account (the tests and checks above are local); these are the steps.
+These are the steps; the project's own relay and site are deployed this way (`npm run relay:deploy`, `npm run deploy:site`).
 
 1. **Account.** A free Cloudflare account. On this machine: `npx wrangler login` (opens the browser to authorise
    wrangler).
@@ -1073,7 +1073,10 @@ Nothing here has been run against a real account (the tests and checks above are
    limit, if WebSocket messages count towards it, which the documentation does not say). A deploy restarts the
    objects, so everyone in a room is disconnected (a reload rejoins). Logs: `npx wrangler tail -c
    server/cf/wrangler.jsonc`, or the Worker's Observability tab in the dashboard.
-3. **Site.** Dashboard: Workers & Pages -> Create -> Pages -> Connect to Git, pick this repository, then:
+3. **Site.** `npm run deploy:site`: `npm run build`, then `wrangler deploy -c site/wrangler.jsonc`, which uploads
+   `dist/` as the Worker `fast-roads` (static assets, no script; a custom domain is attached in the dashboard, under
+   the Worker's Domains & Routes). Or as a Pages project: Dashboard: Workers & Pages -> Create -> Pages -> Connect to
+   Git, pick this repository, then:
    production branch `main`; framework preset None; build command `npm run build`; build output directory `dist`;
    root directory empty; environment variables (Production, and Preview if wanted) `VITE_RELAY_URL` =
    `wss://fast-roads-relay.<subdomain>.workers.dev` and `NODE_VERSION` = `24` (vite 8 and vitest 5 need Node
@@ -1082,7 +1085,7 @@ Nothing here has been run against a real account (the tests and checks above are
    of a Worker (wrangler `vars`) never reaches `vite build`. The repository's `.env.production` sets it to the
    deployed relay, which the build reads when the environment has none. Without Git: `VITE_RELAY_URL=wss://... npm run build`
    and `npx wrangler pages deploy dist --project-name <project>`. The repository root has no wrangler config, so
-   Pages does not mistake the relay's (`server/cf/`) for its own.
+   Pages does not mistake the relay's (`server/cf/`) or the site Worker's (`site/`) for its own.
 4. **Play.** On the site, the Online tab: Create room, then Copy invite link (`https://<project>.pages.dev/?room=CODE`)
    for the others, who open it or type the code under Join room (the relay defaults to `VITE_RELAY_URL`).
 

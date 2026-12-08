@@ -29,6 +29,7 @@ dev and the tests use the inline copy.
     npm run server      # multiplayer relay + leaderboard -> build/server/server.mjs, on ws://*:8787 (PORT, HOST, MAX_PLAYERS, BATCH_MS, MIN_LAP_SECS, LEADERBOARD_FILE)
     npm run relay:cf    # the same relay on Cloudflare Workers, locally (wrangler dev, workerd, no account) on ws://127.0.0.1:8787
     npm run relay:deploy   # deploys it (the owner deploys: needs `wrangler login`)
+    npm run deploy:site    # builds and deploys the site: the Worker `fast-roads` serving dist/ (site/wrangler.jsonc)
     node scripts/cars/convert.mjs lcf1 <source.glb>    # remake a car model, lcf1 or lcgt3 (sources: see its header)
     node scripts/tracks/convert.mjs <racetrack-database> <f1-circuits> [id ...]   # remake circuit CSVs (see its header)
 

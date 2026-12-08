@@ -431,14 +431,15 @@ tyre wear, weather, collisions, track limits) are set in the lobby; the relay ti
 
 ### Hosting it free on Cloudflare
 
-The site on Cloudflare Pages and the relay as a Worker with one Durable Object per room, both on the Free plan
+The site as a Worker serving its files (or on Cloudflare Pages) and the relay as a Worker with one Durable Object per room, both on the Free plan
 (exact steps, limits and the arithmetic: docs/net.md, **Going live**):
 
 1. Relay: `npx wrangler login`, then `npm run relay:deploy`. It prints the Worker's address,
    `https://fast-roads-relay.<your-subdomain>.workers.dev`; the relay is `wss://fast-roads-relay.<your-subdomain>.workers.dev`.
-2. Site: a Pages project from this repository with build command `npm run build`, output directory `dist`, and the
-   environment variable `VITE_RELAY_URL` set to that `wss://` address (and `NODE_VERSION` 24). This repository's
-   own relay address is in `.env.production`, which the build reads, so its deploy needs no variable.
+2. Site: `npm run deploy:site` builds it and deploys `dist/` as the Worker `fast-roads` (static files only,
+   `site/wrangler.jsonc`; this repository's own site is that Worker on a custom domain). The build reads the relay
+   address from `.env.production`, or `VITE_RELAY_URL` set to your `wss://` address. Or a Pages project from this
+   repository with build command `npm run build`, output directory `dist`, that variable (and `NODE_VERSION` 24).
 3. Share `https://<project>.pages.dev/?room=CODE`.
 
 The online leaderboard is part of the same relay (an HTTP address beside the rooms, one Durable Object per circuit and

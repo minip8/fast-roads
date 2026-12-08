@@ -12,6 +12,7 @@
     "server": "vite build --config vite.server.config.ts --logLevel warn && node build/server/server.mjs",
     "relay:cf": "WRANGLER_SEND_METRICS=false wrangler dev -c server/cf/wrangler.jsonc --port 8787",
     "relay:deploy": "wrangler deploy -c server/cf/wrangler.jsonc",
+    "deploy:site": "npm run build && wrangler deploy -c site/wrangler.jsonc",
     "test": "vitest run --project unit",
     "test:laps": "vitest run --project laps",
     "tracks:outlines": "UPDATE_OUTLINES=1 vitest run --project unit test/tracks.test.ts -t outline",

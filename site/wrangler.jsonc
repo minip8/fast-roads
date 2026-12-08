@@ -1,0 +1,9 @@
+// The game's site as a Cloudflare Worker serving the built files (`npm run deploy:site`: build, then
+// `wrangler deploy -c site/wrangler.jsonc`). The live site is this Worker, on the custom domain set in the
+// dashboard. Kept out of the repository root so no tool mistakes it for the relay's (server/cf/wrangler.jsonc).
+{
+  "name": "fast-roads",
+  "compatibility_date": "2026-11-02",
+  "assets": { "directory": "../dist" },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": true } }
+}
