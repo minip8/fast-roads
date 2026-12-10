@@ -295,7 +295,7 @@ describe('ids and bundling', () => {
     for (const none of ['/', '', '/rooms/AB', '/room/AB/x']) expect(roomFromPath(none), none).toBeUndefined();
   });
 
-  it('keeps the relay and ws out of the site: nothing in src/ imports them', () => {
+  it('keeps the relay and ws out of the site: nothing in src/ imports them (but Race vs AI, loaded only for it)', () => {
     const files: string[] = [];
     const walk = (d: string) => {
       for (const f of readdirSync(d)) {
@@ -305,8 +305,13 @@ describe('ids and bundling', () => {
     };
     walk('src');
     for (const f of files) {
-      const text = readFileSync(f, 'utf8');
+      let text = readFileSync(f, 'utf8');
+      // src/offline.ts runs the relay in the page: it may import server/relay.ts (which imports only src/net), and
+      // nothing imports it but main.ts, dynamically (so the site's own bundle has no relay in it)
+      if (f === join('src', 'offline.ts')) text = text.replace(/from '\.\.\/server\/relay'/, '');
       expect(text, f).not.toMatch(/from ['"](ws|wrangler|cloudflare:[a-z_]+|node:[a-z_]+|\.\.\/(\.\.\/)?server\/[^'"]*)['"]/);
+      expect(text, f).not.toMatch(/^import (?!type )[^;]*from ['"]\.\/offline['"]/m);   // (types only)
     }
+    expect(readFileSync(join('src', 'main.ts'), 'utf8')).toMatch(/import\('\.\/offline'\)/);
   });
 });

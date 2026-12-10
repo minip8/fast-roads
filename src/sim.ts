@@ -107,15 +107,18 @@ export class Session {
   // def: the circuit's start spot (which is also the run-up timing watches for track limits), each car's flying-lap
   // speed there, and its localStorage key for best times (each car adds its own suffix). Without `flying` the car
   // starts at rest (tests of manoeuvres from a standstill, which put the start spot on the start straight).
+  // opt (an AI car's own session in Race vs AI, offline.ts): `persist` false keeps its best times out of storage;
+  // `walls` false builds no Rapier walls, which only cars on our physics meet (a LibreCorsa car has its own: lc/ground.ts).
   constructor(readonly track: Track, private readonly scene: THREE.Scene, spec: AnyCarSpec,
-    private readonly def: Pick<TrackDef, 'storeKey' | 'startBack'> & Partial<Pick<TrackDef, 'flying'>>) {
+    private readonly def: Pick<TrackDef, 'storeKey' | 'startBack'> & Partial<Pick<TrackDef, 'flying'>>,
+    opt: { persist?: boolean; walls?: boolean } = {}) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = DT;
-    this.wallCount = buildTrackColliders(track, this.world);
+    this.wallCount = opt.walls === false ? 0 : buildTrackColliders(track, this.world);
     this.startS = track.L - def.startBack;
     this.car = this.newCar(spec);
     this.place();
-    this.timing = new Timing(track, def.storeKey + spec.storeKey, def.startBack);
+    this.timing = new Timing(track, def.storeKey + spec.storeKey, def.startBack, opt.persist !== false);
   }
 
   // One physics tick. autopilot: the autopilot is driving (so it is put back on track if it gets stuck).

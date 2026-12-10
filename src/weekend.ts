@@ -514,7 +514,7 @@ export class Weekend {
     this.runners.clear(); this.order = []; this.gapAhead = this.gapBehind = null;
     this.oneShotDone.clear(); this.parkPending = false;
     // (a race's best times are this race's: the timing panel's BEST is the best lap of this race, not of earlier ones)
-    if (s.phase === 'race') clearStore(this.def.storeKey + ses.car.spec.storeKey + '.race');
+    if (s.phase === 'race' && ses.timing.persist) clearStore(this.def.storeKey + ses.car.spec.storeKey + '.race');
     ses.setStoreTag(s.phase === 'race' ? '.race' : '.mp');
     ses.timing.runup = s.phase === 'race' ? 0 : this.def.startBack;
     ses.timing.pitLaneInvalid = s.phase !== 'race';   // (a race's lap through the pits counts as any other)

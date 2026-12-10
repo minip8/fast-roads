@@ -63,7 +63,8 @@ export class Timing {
   // A race sets it to 0: there every lap counts, and going off before the line costs only the lap under way.
   // pitLaneInvalid: a lap that goes into the pit lane is deleted (PIT LANE); a race turns it off.
   pitLaneInvalid = true;
-  constructor(private readonly track: Track, storeKey: string, public runup = 0) {
+  // persist: false keeps the best times in memory only, starting empty (another driver's timing: an AI car's)
+  constructor(private readonly track: Track, storeKey: string, public runup = 0, readonly persist = true) {
     const N = track.N;
     this.lines = [0, Math.round(N / 3), Math.round((2 * N) / 3)].map((i) => {
       let l = Math.max(track.barL[i], track.WL[i] + 30) + 2, r = Math.max(track.barR[i], track.WR[i] + 30) + 2;
@@ -81,8 +82,8 @@ export class Timing {
   }
   // Best times are kept per car; switching store also clears this session's laps.
   useStore(key: string) {
-    this.storeKey = key; this.store = loadStore(key);
-    this.ghost = loadGhost(key, this.store.bestLap);
+    this.storeKey = key; this.store = this.persist ? loadStore(key) : emptyStore();
+    this.ghost = this.persist ? loadGhost(key, this.store.bestLap) : null;
     this.sessionBestSectors = [null, null, null]; this.sessionBest = null;
     this.laps = []; this.lastLap = null; this.lastRecording = null;
   }
@@ -186,8 +187,8 @@ export class Timing {
         pb = true;
         this.store.bestLap = lapTime; this.store.bestTrace = this.trace.slice(); this.store.bestLapSectors = sectors;
       }
-      saveStore(this.storeKey, this.store);   // first: the times must not depend on the recording fitting
-      if (pb) {
+      if (this.persist) saveStore(this.storeKey, this.store);   // first: the times must not depend on the recording fitting
+      if (pb && this.persist) {
         this.ghost = packed && unpackGhost(packed);   // as it will load next time
         this.ghostSaved = saveGhost(this.storeKey, packed);
       }
@@ -224,8 +225,9 @@ export function lapTrace(track: Track, g: GhostLap): number[] {
   return trace;
 }
 // Saved best times, or empty ones if there are none or they're unreadable (corrupt, or from an incompatible version).
+const emptyStore = (): BestStore => ({ bestLap: null, bestSectors: [null, null, null], bestTrace: null, bestLapSectors: null });
 export function loadStore(key: string): BestStore {
-  const empty: BestStore = { bestLap: null, bestSectors: [null, null, null], bestTrace: null, bestLapSectors: null };
+  const empty = emptyStore();
   try {
     const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
     const store = s && typeof s === 'object' ? { ...empty, ...s } : null;   // fields added later default to empty
