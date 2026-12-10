@@ -39,6 +39,8 @@ export class RemoteCars {
   readonly drawn: SprayCar[] = [];   // the cars drawn this frame, as spray sources (weather.ts)
   readonly status = new Map<number, RemoteStatus>();
   private readonly views = new Map<number, View>();
+  // Players not drawn at all (Race vs AI: the AI cars waiting in the lobby), or null: everyone.
+  hidden: ((id: number) => boolean) | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly labels: HTMLElement) {}
 
@@ -55,6 +57,7 @@ export class RemoteCars {
       if (!p.spec) continue;
       let v = this.views.get(p.id);
       if (!v) this.views.set(p.id, v = this.build(p.spec));
+      if (this.hidden?.(p.id)) { v.mesh.root.visible = false; v.label.hidden = true; continue; }
       const s = mp.sampleAt(p.id, now, v.sample);
       const stale = !s || s.alpha < 1, paused = !!s && (s.flags & STATE_FLAG.paused) !== 0;
       const ghost = !s || !s.collidable || paused || mp.noCollide;

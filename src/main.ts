@@ -23,6 +23,8 @@ import type { Multiplayer } from './multiplayer';
 import type { NetClient, NetEvent } from './net';
 import type { Joined } from './netGame';
 import { clearSeat, defaultServer, inviteUrl, loadNetPrefs, loadSeat, parseInvite, randomName, roomFromUrl, roomUrl, saveNetPrefs, saveSeat } from './netPrefs';
+import type { OfflineRace } from './offline';
+import { clampOpponents, loadOfflinePrefs, offlineFromUrl, offlineUrl, saveOfflinePrefs, SKILLS, type OfflinePrefs } from './offlinePrefs';
 import { DEFAULT_SETTINGS, loadSettings, nextOption, saveSettings, SETTING_KEYS, type SettingKey, type Settings } from './settings';
 import { Session } from './sim';
 import { buildStage } from './stage';
@@ -67,6 +69,7 @@ interface NetRuntime {
   mp: Multiplayer; view: InstanceType<NetModule['RemoteCars']>; board: InstanceType<NetModule['NetHud']>;
   mod: NetModule; server: string; log: InstanceType<NetModule['lobby']['RoomLog']>;   // (for the menu's room tab)
   race: InstanceType<NetModule['RaceHud']>;   // the race weekend's HUD
+  offline: OfflineRace | null;                // Race vs AI: the room is in the page (offline.ts), on its own clock
 }
 declare global { interface Window { __game?: GameHook } }
 
@@ -238,29 +241,38 @@ export async function main() {
     const name = CARS[only as CarId].name;
     hud.showMsg(`${name}<small>Room ${net.room} races the ${name}: ${net.isHost ? 'you chose it' : 'the host chose it'}</small>`, 4);
   };
-  const startNet = (mod: NetModule, net: NetClient, server: string) => {
+  const startNet = (mod: NetModule, net: NetClient, server: string, offline: OfflineRace | null = null) => {
     clearInterval(bootKeep);
     leadIn.cancel();   // (the weekend places the car)
     const mp = new mod.Multiplayer(net, session, def), race = new mod.RaceHud($('hud'));
+    offline?.attach(mp);
     race.tyreKey = keysFor(bindings, 'tyre').map(keyLabel)[0] ?? ''; race.pitKey = keysFor(bindings, 'pit').map(keyLabel)[0] ?? '';
     hud.setPitLane(track, mp.weekend.lane);
     mp.weekend.setStartCompound(startTyre);
     hud.clearLaps();   // (the time trial's laps are not the room's)
-    netRt = { mp, view: new mod.RemoteCars(scene, labels), board: new mod.NetHud($('leftCol')), race, mod, server, log: new mod.lobby.RoomLog(net) };
+    const view = new mod.RemoteCars(scene, labels);
+    if (offline) view.hidden = (id) => offline.hidden(id);   // (the AI cars waiting in the lobby)
+    netRt = { mp, view, board: new mod.NetHud($('leftCol')), race, mod, server, log: new mod.lobby.RoomLog(net), offline };
     netStatus = { state: 'joined', text: '' };
-    lastAttempt = () => { void enterRoom('join', net.room, server); };
-    saveSeat({ room: net.room, server, token: net.token });
-    history.replaceState(null, '', roomUrl(net.room, server));
+    if (offline) {
+      lastAttempt = () => { void enterOffline(); };
+      history.replaceState(null, '', offlineUrl(true));
+    } else {
+      lastAttempt = () => { void enterRoom('join', net.room, server); };
+      saveSeat({ room: net.room, server, token: net.token });
+      history.replaceState(null, '', roomUrl(net.room, server));
+    }
     followRoomCar(net);
     menu.showTab('online');
   };
   const stopNet = (status: NetStatus) => {
     if (!netRt) return;
-    netRt.mp.close(); netRt.view.dispose(); netRt.board.dispose(); netRt.race.dispose(); netRt = null;
+    netRt.mp.close(); netRt.offline?.close(); netRt.view.dispose(); netRt.board.dispose(); netRt.race.dispose(); netRt = null;
     hud.setPitLane(track, null);
     session.proxies.length = 0;
     hud.clearLaps();
     netStatus = status;
+    history.replaceState(null, '', offlineUrl(false));
     history.replaceState(null, '', roomUrl(null));
     menu.rebuild();
   };
@@ -298,12 +310,46 @@ export async function main() {
     // the relay's defaults, which cannot know the circuit's length the format's tyre wear follows from).
     if (mode === 'create' && r.net.isHost && r.net.session.phase === 'lobby') r.net.setSettings(mod.lobby.newRoomSettings(r.net.settings, session.car.spec.id));
   };
+  // Race vs AI (offline.ts, loaded only then): the room in the page, the player its host, the AI drivers joining one
+  // a frame (OfflineRace.fill, from the frame loop), the weekend last set up here (offlinePrefs.ts) or the default
+  // format, in the player's car.
+  const enterOffline = async () => {
+    if (netRt || netStatus.state === 'connecting') return;
+    lastAttempt = () => { void enterOffline(); };
+    netStatus = { state: 'connecting', text: 'Setting up the race…' };
+    menu.refresh();
+    const [mod, off] = await Promise.all([import('./netGame'), import('./offline')]).catch(() => [null, null] as const);
+    if (netRt) return;
+    if (!mod || !off) { netStatus = { state: 'error', text: 'Race vs AI failed to load.', offer: 'reload' }; menu.refresh(); return; }
+    const prefs = loadOfflinePrefs(), car = session.car.spec.id;
+    const race = off.OfflineRace.open({ track, def, name: netName(), car, opponents: prefs.opponents, skill: prefs.skill });
+    startNet(mod, race.player, '', race);
+    const saved = prefs.settings, net = race.player;
+    net.setSettings(saved ? mod.lobby.normaliseSettings({ ...net.settings, ...saved, circuit: def.id, car: saved.car === '' ? '' : car })
+      : mod.lobby.newRoomSettings(net.settings, car));
+  };
+  const offlinePrefs = (patch: Partial<OfflinePrefs>) => saveOfflinePrefs({ ...loadOfflinePrefs(), ...patch });
+
   // Every room event, in order (after Multiplayer has handled it).
   const onNetEvent = (e: NetEvent) => {
     if (!netRt) return;
     const { net } = netRt.mp;
     netRt.log.feed(e);
-    if (e.type === 'settings') {
+    if (e.type === 'settings' && netRt.offline) {
+      const { circuit: _c, ...rest } = e.settings;
+      offlinePrefs({ settings: rest });
+      if (e.circuitChanged && e.settings.circuit in TRACKS) {
+        // Race vs AI at another circuit: the page reloads onto it and sets the race up again (?race=ai)
+        const id = e.settings.circuit as TrackId;
+        netStatus = { state: 'connecting', text: `Moving the race to ${TRACKS[id].name}…` };
+        settings.track = id; saveSettings(settings);
+        menu.refresh();
+        stopNet(netStatus);
+        location.href = offlineUrl(true);
+        return;
+      }
+      followRoomCar(net);
+    } else if (e.type === 'settings') {
       if (e.circuitChanged && e.settings.circuit in TRACKS) {
         // the host moved the room: reload onto the circuit and come back with the same seat
         const id = e.settings.circuit as TrackId;
@@ -334,18 +380,33 @@ export async function main() {
       if (inv) void enterRoom('join', inv.room, serverFor(inv.server));
     },
     retry: () => lastAttempt?.(),
-    raceGoesOn: () => !!netRt?.mp.weekend.keepsRunning,
+    raceGoesOn: () => !!netRt?.mp.weekend.keepsRunning && !netRt.offline,
     dismiss: () => { netStatus = { state: 'off', text: '' }; lastAttempt = null; history.replaceState(null, '', roomUrl(null)); menu.rebuild(); },
     leave: () => {
+      if (netRt?.offline) { lastAttempt = null; stopNet({ state: 'off', text: 'You left the race against the AI.' }); menu.showTab('ai'); return; }
       const room = netRt?.mp.net.room ?? '';
       clearSeat(); lastAttempt = null;
       stopNet({ state: 'off', text: `You left room ${room}.` });
     },
     room: () => {
       if (!netRt) return null;
-      const { mp, mod, server, log } = netRt;
-      return { net: mp.net, kit: mod.lobby, log, server, invite: inviteUrl(mp.net.room, server), circuitName: (id) => (id in TRACKS ? TRACKS[id as TrackId].name : id),
-        now: () => performance.now() / 1000 };
+      const { mp, mod, server, log, offline } = netRt;
+      return { net: mp.net, kit: mod.lobby, log, server, invite: offline ? '' : inviteUrl(mp.net.room, server), circuitName: (id) => (id in TRACKS ? TRACKS[id as TrackId].name : id),
+        now: () => (offline ? offline.t : performance.now() / 1000),
+        offline: offline && {
+          opponents: () => offline.opponents,
+          setOpponents: (n) => { offline.setOpponents(n); offlinePrefs({ opponents: offline.opponents }); },
+          skill: () => offline.skill,
+          setSkill: (k) => { offline.setSkill(k); offlinePrefs({ skill: k }); },
+          filled: () => offline.filled,
+          isBot: (id) => offline.isBot(id),
+        } };
+    },
+    offline: {
+      open: () => { void enterOffline(); },
+      prefs: () => loadOfflinePrefs(),
+      setOpponents: (n) => offlinePrefs({ opponents: clampOpponents(n) }),
+      setSkill: (k) => { if (SKILLS.some((x) => x.id === k)) offlinePrefs({ skill: k }); },
     },
     tyre: {
       options: () => session.car.compounds.map((c) => ({ id: c.id, name: c.name, letter: c.letter, colour: c.colour })),
@@ -466,6 +527,7 @@ export async function main() {
   else menu.show();
   if (booted) startNet(booted.mod, booted.net, booted.server);
   else if (bootError) menu.showTab('online');   // the link's room could not be entered: say why, and offer what to do
+  else if (offlineFromUrl(params)) void enterOffline();   // ?race=ai: Race vs AI (a reload, or the circuit moved)
 
   // ---------------- Test hook ----------------
   // Run the simulation headless (no rendering), e.g. __game.simulate(90, true)
@@ -526,12 +588,12 @@ export async function main() {
     if (input.takeAction('tyre')) {
       const w = netRt?.mp.weekend;
       if (w && car.compounds.length > 1) { w.cycleCompound(); const c = car.compounds.find((k) => k.id === w.nextCompound)!; hud.showMsg(`Next tyres: ${c.name}<small>Fitted at your next pit stop or restart</small>`, 1.5); }
-      else if (!w) hud.showMsg('Tyre choice<small>For pit stops in a multiplayer race weekend</small>', 1.5);
+      else if (!w) hud.showMsg('Tyre choice<small>For pit stops in a race weekend: Race vs AI or online</small>', 1.5);
     }
     if (input.takeAction('pit')) {
       const w = netRt?.mp.weekend;
       if (w) hud.showMsg(w.togglePitRequest() ? 'Box this lap<small>Follow the pit guidance into the lane</small>' : 'Pit request off<small>Staying out</small>', 1.5);
-      else hud.showMsg('Pit stops<small>In a multiplayer race weekend</small>', 1.5);
+      else hud.showMsg('Pit stops<small>In a race weekend: Race vs AI or online</small>', 1.5);
     }
     if (input.takeAction('restart')) restart();   // back to the start of the lap
     input.pressed.clear();
@@ -541,7 +603,10 @@ export async function main() {
     requestAnimationFrame(frame);
     const fdt = clamp((now - last) / 1000, 0, 0.1); last = now;   // (never negative: a timestamp that steps back would send the camera's easing off to infinity)
     // live: the player is driving. A race we are in goes on while the menu is open (the car parked: Weekend).
-    const nowS = now / 1000, live = started && !paused, running = live || !!netRt?.mp.weekend.keepsRunning;
+    // (Race vs AI pauses with the menu: its clock runs only while the game does)
+    const off = netRt?.offline ?? null, live = started && !paused, running = live || (!!netRt?.mp.weekend.keepsRunning && !off);
+    if (off) { off.frame(fdt, running); if (!off.filled) off.fill(); }
+    const nowS = off ? off.t : now / 1000;
     if (netRt) {
       let fatal: { code: number; message: string } | null = null;
       for (const e of netRt.mp.update(nowS, !running)) {
@@ -551,6 +616,7 @@ export async function main() {
         if (!netRt) break;   // (left: the page is reloading onto another circuit)
       }
       if (netRt) for (const n of netRt.mp.takeNotices()) {
+        if (off && (n.kind === 'join' || n.kind === 'leave')) continue;   // (the AI drivers coming and going in the lobby)
         if (n.kind === 'flag') hud.showMsg(`${n.text}${n.sub ? `<small>${n.sub}</small>` : ''}`, 2.5);
         else netRt.board.notice(n);
       }
@@ -568,7 +634,12 @@ export async function main() {
       while (acc >= DT && steps < MAX_STEPS_PER_FRAME) {
         // (the player's input is polled during a lead-in too, so the pedals held then are down at the handover)
         const inp = !live ? PARKED : autoOn ? autoInput() : leadIn.input(input.poll(DT));
-        if (netRt) { netRt.mp.tick(inp, autoOn && live, nowS - (acc - DT), !live); gate.taint(session.simTime); }   // (the local time this tick's state is for)
+        if (netRt) {
+          const tickAt = nowS - (acc - DT);   // (the local time this tick's state is for)
+          netRt.mp.tick(inp, autoOn && live, tickAt, !live);
+          netRt.offline?.tick(tickAt);   // (the AI cars)
+          gate.taint(session.simTime);
+        }
         else {
           const bot = autoOn || leadIn.active;
           session.tick(inp, bot); leadIn.afterTick();
@@ -615,7 +686,7 @@ export async function main() {
   // from for 10 s), with the car sent as paused (the simulation is stopped too: frames cap their time step).
   setInterval(() => {
     const t = performance.now();
-    if (!netRt || t - last < 500) return;
+    if (!netRt || netRt.offline || t - last < 500) return;   // (Race vs AI's clock stops with the frames: nothing to keep alive)
     for (const e of netRt.mp.update(t / 1000, true)) {
       if (e.type === 'closed') { netClosed(e.reason, null); return; }
       onNetEvent(e);

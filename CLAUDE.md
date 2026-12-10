@@ -16,7 +16,7 @@ swaps Rapier's inline base64 WebAssembly for the identical `.wasm` file it ships
 dev and the tests use the inline copy.
 
     npm install
-    npm run dev         # dev server; ?autopilot in the URL skips the menu and lets the built-in driver lap (?autopilot=rl: a trained policy)
+    npm run dev         # dev server; ?autopilot in the URL skips the menu and lets the built-in driver lap (?autopilot=rl: a trained policy); ?race=ai sets up Race vs AI
     npm run typecheck   # tsc for src/, then test/ and ai/ (only those get Node types)
     npm test            # Vitest project `unit`: headless physics (~35 s: the test files run in parallel)
     npm run test:laps   # Vitest project `laps`: the pinned laps at the 22 other circuits (2-4 min)
@@ -133,6 +133,10 @@ tuning, the autopilot or track building (`src/track.ts`, `tracks/`).
   false` on the other: every event applied once), momentum equal and opposite within 35%, restarting onto an
   occupied spot, pausing, joins, car changes, leaving, a lap (driven by placing the car before each timing line) on
   the board. About 5 s. `NET_REPORT=1` prints the measurements quoted in docs/net.md.
+  `test/offline.test.ts`: Race vs AI (`OfflineRace` with the relay's durations shortened, ticked as main.ts does,
+  about 30 s): a two-lap race with a stop where every car is classified with its stop made, the clock and the AI
+  stopping while paused, the field filled in the lobby (joins, leaves, the room's car, hidden until the weekend).
+  `test/racer.test.ts`: the AI driver in one Session (the field's paces, a pass, a car alongside, a standing start of six).
   `test/race-weekend.test.ts` runs whole race weekends the same way (relay durations shortened, laps driven by
   placing the car before each timing line, about 15 s): qualifying setting the grid, cars held on their slots until
   lights out, a pit stop, a recovery, the finish and classification,
@@ -395,10 +399,11 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
 - `catalog.ts`: what the menu shows about each circuit (`circuitInfo`: place, length and an SVG outline from the
   centreline CSV), from `TRACKS` alone; optional `country` / `lengthKm` on a `TrackDef` are used if present
 - `menu.ts`: `Menu`, which talks to `main.ts` only through the `MenuHost` callbacks. A header with the main action
-  (Drive, or Resume and Restart lap; no Restart lap in a race) and four tabs: Time trial (car cards, the online
-  leaderboard for the chosen car at the loaded circuit, circuit cards, a circuit search from seven circuits), Online (not in a room: name, Create room, Join room with a code or link, the
-  relay hidden behind Change, a status banner with the one thing to do about an error; in a room the tab is Room and
-  Time trial goes away), Settings (one section at a time) and Controls (the `controls` section's rows, key bindings,
+  (Drive, or Resume and Restart lap; no Restart lap in a race) and five tabs: Time trial (car cards, the online
+  leaderboard for the chosen car at the loaded circuit, circuit cards, a circuit search from seven circuits), Race vs
+  AI (`buildAi`: AI drivers, difficulty, Set up race), Online (not in a room: name, Create room, Join room with a code or link, the
+  relay hidden behind Change, a status banner with the one thing to do about an error; in a room the tab is Room, or
+  Race vs AI for an offline race, and Time trial and Race vs AI go away), Settings (one section at a time) and Controls (the `controls` section's rows, key bindings,
   mouse and gamepad reference). `build()` makes the current tab's elements; a settings change only runs each item's
   `update()`, so a slider being dragged or a field being typed in is not replaced (lists that nobody interacts with,
   the drivers and results tables, are re-rendered in `update()` only when their HTML changes). ↑ ↓ skip items inside
@@ -440,7 +445,8 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   - `src/net/` (browser-safe, no DOM and no Node: the relay bundles it too): `protocol.ts` (wire format;
     `decodeMessage` never throws), `client.ts` `NetClient`, `remote.ts` `RemoteCar` (a proxy's buffer:
     extrapolation, blending, staleness), `clock.ts`, `transport.ts` / `websocket.ts` / `loopback.ts` (the emulated
-    network for tests), `ids.ts`. Nothing in `src/` imports `ws`, `node:*` or `server/` (a test checks).
+    network for tests), `ids.ts`. Nothing in `src/` imports `ws`, `node:*` or `server/` (a test checks), but
+    `src/offline.ts`, which imports `server/relay.ts` and is imported only by main.ts, dynamically.
   - `server/`: `relay.ts` `Relay` (rooms, roster, clock, lap board, limits), `env.ts` (settings from either server's
     environment), `ws.ts` `listen`, `main.ts`; built by `vite.server.config.ts`. `server/cf/`: the same `Relay` on
     Cloudflare Workers (`worker.ts`: the Worker routes `/room/CODE` to one Durable Object per room, plain WebSockets,
@@ -496,6 +502,21 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
     `mp.requestRestart`, the `tyre` action cycles `weekend.nextCompound`, the weather drawn is the room's and the
     ghost car is off in a race. `MenuHost.net` (`NetHost` in menu.ts) is the menu's whole view of multiplayer; its
     `tyre` (the starting compound) is kept in main.ts and handed to `weekend.setStartCompound`.
+- **Race vs AI** (`src/offline.ts`, `src/racer.ts`, `src/offlinePrefs.ts`; docs/net.md **Race vs AI**: keep it exact):
+  `OfflineRace` runs the real `Relay` in the page over a `LoopbackNet` (`PERFECT_LINK`), the player its host (main.ts
+  `enterOffline` → `startNet(mod, race.player, '', race)`), each AI driver a client with its own `Session` (`persist:
+  false`, `walls` only for our physics), `NetClient` and `Multiplayer`, so the weekend is the multiplayer one
+  unchanged. Everything reads `OfflineRace.t`, advanced by `frame(dt, running)` only while the game runs: the menu
+  pauses the race (`running` ignores `keepsRunning` and `raceGoesOn` is false for it). main.ts calls `frame` before
+  the player's `mp.update`, `tick(tickAt)` after each `mp.tick`, `fill()` each frame until `filled` (one driver a
+  call, lobby only). In the lobby the AI is idle and `RemoteCars.hidden`. `Racer` (no DOM): the autopilot with
+  `RaceDrive` (`pace` scales the speed plan, `cap` holds it under a car followed; off the centreline a corner is
+  planned for its own radius) and racecraft from every car's `Traffic` each tick (pass on a free side, keep it until
+  past, else follow; never into a car alongside; the line moves at most `LAT_RATE`). Without `RaceDrive` the
+  autopilot is unchanged (the pinned laps). `offlinePrefs.ts` (static, no race code: the menu imports it): opponents,
+  `SKILLS`, saved settings in `fastroads.offline`, `?race=ai`. Menu: the Race vs AI tab (`MenuHost.net.offline`),
+  then the room tab with `RoomView.offline` (no invite, the AI rows, Start weekend once `filled`, AI tags). A tick
+  costs about 0.34 ms per car in Node (20 cars: 6.8 ms), nearly all of it the cars' physics.
 - **Online leaderboard** (docs/net.md, **Leaderboard**: keep it exact): per circuit and car (the car's `storeKey`
   without its dot, so a physics bump starts a fresh board), plain HTTP + JSON on the relay's address
   (`GET`/`POST /leaderboard/<circuit>/<car>`, CORS `*`). `src/net/leaderboard.ts`: wire types, `boardFromPath`,
@@ -750,4 +771,5 @@ licence's section 13 asks for: README **Licence**); styles are in `src/style.css
   box, recovered into it) drives out; with a pit plan (`autopilot(car, track, lat, { stop: true })`, in a room
   `Weekend.pitPlan` while the pit request is on) it turns into the lane, brakes for the limit line, pulls into the
   working lane and brakes to a stop at the box's middle: the game never brakes for it. On a racing lap it never
-  enters the lane. Brake-marker boards are scenery and are always placed from the `lcf1` profile.
+  enters the lane. Brake-marker boards are scenery and are always placed from the `lcf1` profile. `RaceDrive` (the
+  fifth argument, Race vs AI's `Racer`) scales the plan and caps it; null (everything else) leaves it as it was.

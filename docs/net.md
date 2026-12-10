@@ -46,6 +46,7 @@ times are seconds since the relay process started, which every client estimates 
 | `src/net/leaderboard.ts` | the time-trial leaderboard's wire format and checks: `BoardView`, `Submission`, `SubmitReply`, `boardFromPath`, `checkSubmission`, `lapFloor` (**Leaderboard**) |
 | `src/leaderboard.ts` | the game's side of the leaderboard (not in `src/net/`: it uses `fetch` and `localStorage`): `Leaderboard`, `LapGate`, `httpBase`, `playerId` |
 | `server/relay.ts` | `Relay`: rooms, limits and the weekend's phases, transport-agnostic; `plausibleLap`, `sanitiseName` |
+| `src/offline.ts` | Race vs AI: `OfflineRace`, the relay in the page over a `LoopbackNet`, the AI drivers as clients (**Race vs AI**) |
 | `server/weekend.ts` | the weekend's pure parts: `gridOrder`, `classify` |
 | `server/leaderboard.ts` | the leaderboard's boards: `Board`, `RateLimit`, `Leaderboards` (the HTTP handler both servers call), `MemoryBoards` |
 | `server/env.ts` | `relayEnv`: `MAX_PLAYERS`, `BATCH_MS`, `MIN_LAP_SECS`, `WEEKEND_SCALE` from either server's environment; `scaledWeekend` |
@@ -55,7 +56,8 @@ times are seconds since the relay process started, which every client estimates 
 | `server/cf/wrangler.jsonc` | its wrangler config (`server/cf/tsconfig.json`: type-checked with the Workers types) |
 
 `ws` is used only by `server/`; a test checks nothing in `src/` imports it, `wrangler`, `cloudflare:*`, `node:*` or
-`server/`. `src/net/ids.ts` and `src/net/weather.ts` import nothing and `race.ts` only `weather.ts` (the
+`server/`, but `src/offline.ts`, which imports `server/relay.ts` (Race vs AI runs the relay in the page) and which
+`main.ts` alone imports, dynamically, so the site's own bundle has no relay in it. `src/net/ids.ts` and `src/net/weather.ts` import nothing and `race.ts` only `weather.ts` (the
 compile-time check against the game's ids is `idsCheck.ts`, which nothing imports), so the Worker's typecheck sees
 none of the game's DOM code.
 
@@ -597,6 +599,52 @@ pits / spectator / paused (parked, or the menu) / finished / ghost (recovering, 
 | `rain`, `wetness` | the relay's weather now |
 | `oneShotRunners(now)`, `oneShotIn(now)`, `oneShotDone` | one-shot qualifying: each entrant's release and state (waiting, out, done: its lap in), s to our release |
 | `lane` | the pit lane (`PitLane`: `track.pit`) |
+
+## Race vs AI (`src/offline.ts`)
+
+A race weekend against AI drivers, offline: the game runs the relay itself (`OfflineRace`, loaded only then). It is the
+`Relay` of `server/relay.ts` with one room, `OFFLINE_ROOM` (`AI`), up to 20 players and a 20 s lap floor, over a
+`LoopbackNet` with `PERFECT_LINK` (no latency, loss, jitter or duplication). The player's `NetClient` creates the room
+and is its host; the game builds its `Multiplayer` as for any room (`main.ts` `startNet`, with the `OfflineRace`).
+Each AI driver is one more client joining the room: a `Session` of its own (its car, built in a scene that is never
+drawn; `persist: false`, so its timing keeps its best times in memory and the weekend's clearing of the race's store
+is skipped; no Rapier walls unless its car is on our physics), a `NetClient` and a `Multiplayer`. So everything in
+this document holds for them as for a player: the grid, the lights, the standing start, the pit lane and its rules,
+tyre wear, the weather, recoveries, which laps are sent, the classification. The player sees them as other players
+(`RemoteCars`, the tower, the board), and every client collides with the others' proxies by the contact rule (with no
+latency each proxy is within a tick's extrapolation of the car).
+
+**The clock.** Every client's clock (`NetClientOptions.clock`) and the relay's `now` are `OfflineRace.t`, which
+advances by the frame's time only while the game runs (`frame(dt, running)`: the menu, a hidden tab and before the
+first Drive stop it). So the menu pauses the race, unlike an online one (`MenuHost.net.raceGoesOn` is false and the
+player's car is not kept running), and nothing times out, moves on or goes stale meanwhile; the AI cars are not
+ticked. Per frame, before the player's `Multiplayer.update`: `frame` (the clock, `LoopbackNet.advance`, the relay's
+`update` at its deadlines or every second, each AI driver's `Multiplayer.update`, its notices dropped). Per tick,
+after the player's `Multiplayer.tick` at `tickAt`: `tick(tickAt)` (every car as `Traffic`, each AI driver's input and
+its `Multiplayer.tick` at the same `tickAt`, then the network delivered).
+
+**The field.** `opponents` (1-19) AI drivers, joined one per `fill()` call (main.ts calls it every frame until
+`filled`) and only in the lobby: more are added, the last ones removed, and any in another car than the room's (or,
+with any car allowed, the player's) replaced. The menu's Start weekend waits for `filled`. Names come from a fixed
+list of made-up drivers, shuffled. In the lobby they are idle (`Multiplayer.idle`: paused, not collidable) and not
+drawn (`RemoteCars.hidden`), and their join and leave notices are not shown; in practice, qualifying and the race they
+drive.
+
+**The drivers.** Each is a `Racer` (`src/racer.ts`) at a pace from the difficulty (`offlinePrefs.ts` `SKILLS`: the
+quickest at 0.9 / 0.95 / 1 / 1.04 of the autopilot's speed plan, the field spread evenly over 4% below it and
+shuffled, `fieldPaces`), with the weekend's pit plan when it has one (the autopilot drives the stop) and the pit lane's
+path in the lane. Its strategy (`OfflineRace.strategy`): in a race, the mandatory stops planned after `round(laps x
+k / (stops + 1))` laps, a lap either way at random (between lap 1 and two laps from the end), and a stop whenever
+`weekend.pitAdvice` gives a reason; at a dry stop the next harder compound (soft to medium, medium to hard, hard to
+medium), on a track that needs rain tyres the weekend's own choice. In practice and timed qualifying a tyre 80% worn
+is a restart (a flying start on a fresh set).
+
+The choices (`opponents`, `skill`, the weekend's settings but the circuit) are kept in `localStorage`
+`fastroads.offline` (`offlinePrefs.ts`) and the page's address carries `?race=ai` while the player is in it: a reload
+sets the race up again, and so does a circuit change (the host's `settings` with `circuitChanged` saves the settings
+and reloads onto the circuit, rather than rejoining a relay that is gone). Tests: `test/offline.test.ts` (a weekend
+with every stop made and classified, the clock stopping with the game, the field filled in the lobby),
+`test/racer.test.ts`.
 
 ## Race weekends
 

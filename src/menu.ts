@@ -8,13 +8,16 @@ import type { BoardState } from './leaderboard';
 import type { JoinOffer, ResultRow, RoomField, RoomLog, RoomValue } from './lobby';
 import type { NetClient, RoomSettings } from './net';
 import { defaultServer, parseInvite, validServer, type NetPrefs } from './netPrefs';
+import { MAX_OPPONENTS, SKILLS, type OfflinePrefs, type Skill } from './offlinePrefs';
 import { clamp, fmtTime, wrapI } from './util';
 
 // ============================================================================
-// Main / pause menu. A header with the main action (Drive, or Resume and Restart lap), then four tabs: Time trial
-// (car cards, the online leaderboard, circuit cards), Online (create or join a room; in a room, the tab is the room: invite, session, drivers,
-// results, your car, the weekend's settings, the circuit), Settings (one section at a time) and Controls (steering
-// devices, key bindings, mouse and gamepad). In a room the Time trial tab is gone: the room decides the circuit.
+// Main / pause menu. A header with the main action (Drive, or Resume and Restart lap), then five tabs: Time trial
+// (car cards, the online leaderboard, circuit cards), Race vs AI (how many AI drivers, how quick, Set up race),
+// Online (create or join a room; in a room, the tab is the room: invite, session, drivers, results, your car, the
+// weekend's settings, the circuit), Settings (one section at a time) and Controls (steering devices, key bindings,
+// mouse and gamepad). In a room the Time trial and Race vs AI tabs are gone: the room decides the circuit. A race
+// against the AI is a room too (offline.ts), so its tab is the room's, without the invite and with the AI's options.
 // Mouse, keyboard (↑ ↓ move, ← → change, Enter select, Esc back) or gamepad (d-pad, A, B, LB / RB tabs).
 // It talks to the game only through MenuHost; the room's own module (lobby.ts) and its NetClient come through
 // MenuHost.net.room(), so the menu itself imports no networking code (types only).
@@ -62,6 +65,23 @@ export interface NetHost {
   raceGoesOn(): boolean;                // a race we are in: it does not stop while the menu is open (our car is parked)
   // The starting tyre for the room's sessions (Weekend.setStartCompound fits it whenever a session puts the car on track).
   readonly tyre: TyreChoice | null;
+  readonly offline: OfflineHost;        // Race vs AI (the Race vs AI tab; once set up, the room tab)
+}
+// Race vs AI before it is set up: its saved choices, and setting it up (status() says how that goes).
+export interface OfflineHost {
+  open(): void;
+  prefs(): OfflinePrefs;
+  setOpponents(n: number): void;
+  setSkill(s: Skill): void;
+}
+// Race vs AI once set up (RoomView.offline): the AI's options, live.
+export interface OfflineView {
+  opponents(): number;
+  setOpponents(n: number): void;        // the drivers join or leave in the lobby, one a frame
+  skill(): Skill;
+  setSkill(s: Skill): void;
+  filled(): boolean;                    // every AI driver in (Start weekend waits for them)
+  isBot(id: number): boolean;
 }
 export interface RoomView {
   readonly net: NetClient;              // players, host, isHost, settings, session, standings, board (read only here)
@@ -71,6 +91,7 @@ export interface RoomView {
   readonly invite: string;              // the link to send others
   readonly circuitName: (id: string) => string;
   now(): number;                        // local clock (s) for net.serverTime / sample
+  readonly offline: OfflineView | null; // Race vs AI (null: an online room)
 }
 export interface TyreChoice {
   options(): { id: string; name: string; letter: string; colour: string }[];   // the current car's compounds
@@ -79,7 +100,7 @@ export interface TyreChoice {
 }
 type LobbyKit = typeof import('./lobby');
 
-type Tab = 'race' | 'online' | 'settings' | 'controls';
+type Tab = 'race' | 'ai' | 'online' | 'settings' | 'controls';
 type Armed = 'best' | 'settings' | 'keys' | 'leave' | 'skip' | 'abort' | 'circuit';
 
 // One stop for ↑ ↓. cycle: what ← → do on it; update: bring it in line with the settings after a change.
@@ -144,7 +165,7 @@ export class Menu {
   refresh() { if (this.isOpen && !this.body.hidden) this.update(); }
   rebuild() { if (this.isOpen && !this.body.hidden) this.build(); }
   // Switch to a tab (e.g. the room's, on joining), rebuilding if the menu is showing.
-  showTab(t: 'race' | 'online') { this.tab = t; this.focus = 0; this.contentEl.scrollTop = 0; this.rebuild(); }
+  showTab(t: 'race' | 'ai' | 'online') { this.tab = t; this.focus = 0; this.contentEl.scrollTop = 0; this.rebuild(); }
 
   // A room event (main.ts passes them all): the host's settings coming back, and what changes the room tab's
   // structure (the host role, a session starting or ending) rebuilds it; the rest only updates.
@@ -194,6 +215,7 @@ export class Menu {
     this.contentEl.innerHTML = '';
     this.contentEl.dataset.tab = this.tab;
     if (this.tab === 'race') this.buildRace();
+    else if (this.tab === 'ai') this.buildAi();
     else if (this.tab === 'online') { const room = this.host.net.room(); if (room) this.buildRoom(room); else this.buildWayIn(); }
     else if (this.tab === 'settings') this.buildSettings();
     else this.buildControls();
@@ -213,7 +235,7 @@ export class Menu {
     badge.textContent = raceOn ? 'Race on · your car is stopped' : 'Paused';
     badge.classList.toggle('live', raceOn);
     $('menuSub').textContent = room
-      ? `Room ${room.net.room} · ${room.kit.sessionTitle(room.net.session, room.net.settings)} · ${car.name} at ${track.name}`
+      ? `${room.offline ? 'Race vs AI' : `Room ${room.net.room}`} · ${room.kit.sessionTitle(room.net.session, room.net.settings)} · ${car.name} at ${track.name}`
       : `Time trial · ${car.name} at ${track.name}`;
     for (const it of this.items) it.update?.();
     for (const u of this.extraUpdates) u();
@@ -223,8 +245,62 @@ export class Menu {
   private shown(it: MenuItem) { return it.el.isConnected && !it.el.closest('[hidden]'); }
 
   private tabs(): [Tab, string][] {
-    const inRoom = !!this.host.net.room();
-    return [...(inRoom ? [] : [['race', 'Time trial'] as [Tab, string]]), ['online', inRoom ? 'Room' : 'Online'], ['settings', 'Settings'], ['controls', 'Controls']];
+    const room = this.host.net.room();
+    const ways: [Tab, string][] = room ? [['online', room.offline ? 'Race vs AI' : 'Room']] : [['race', 'Time trial'], ['ai', 'Race vs AI'], ['online', 'Online']];
+    return [...ways, ['settings', 'Settings'], ['controls', 'Controls']];
+  }
+
+  // ---------------- Race vs AI tab (before it is set up) ----------------
+
+  // How many AI drivers and how quick, then Set up race: the room tab takes over (the format, the circuit, Start).
+  private buildAi() {
+    const { host } = this, c = this.contentEl, off = host.net.offline, track = TRACKS[host.loadedTrack];
+    const busy = () => host.net.status().state === 'connecting';
+    const status = h('div', 'netstatus'), stText = h('p', ''); status.append(stText); c.append(status);
+    this.extraUpdates.push(() => {
+      const s = host.net.status();
+      status.className = 'netstatus ' + s.state; status.hidden = !s.text || (s.state === 'off' && !s.text.includes('AI')); stText.textContent = s.text;
+    });
+    c.append(h('p', 'mintro', `Race AI drivers at ${track.name}: a race weekend as online (practice, qualifying, the race, pit stops and weather), on your own. The race pauses while the menu is open.`));
+    const rows = h('div', 'menu-settings wkrows'); c.append(rows);
+    this.aiRows(rows, { opponents: () => off.prefs().opponents, setOpponents: (n) => off.setOpponents(n), skill: () => off.prefs().skill, setSkill: (k) => off.setSkill(k) });
+    const go = button('mbtn primary start', 'Set up race');
+    const run = () => { if (!busy()) off.open(); };
+    go.addEventListener('click', run);
+    c.append(go);
+    this.items.push({ el: go, run, update: () => { go.disabled = busy(); go.textContent = busy() ? 'Setting up…' : 'Set up race'; } });
+    c.append(h('p', 'mnote', 'Next: choose the format (a quick race, a sprint, a Grand Prix…) and start. The AI drives your car, or the one the race allows.'));
+  }
+
+  // The AI's two options: how many drivers (a stepper) and how quick (buttons).
+  private aiRows(parent: HTMLElement, o: Pick<OfflineView, 'opponents' | 'setOpponents' | 'skill' | 'setSkill'>, editable = true) {
+    const row = h('div', 'mrow'); row.tabIndex = -1;
+    const lab = h('div', 'mlabel'); lab.append(h('span', '', 'AI drivers'), h('small', '', `How many race you, 1 to ${MAX_OPPONENTS}. Each is a car simulated in full: many slow a modest computer down.`));
+    const wrap = h('div', 'stepper'), minus = button('', '−'), out = h('output', 'num'), plus = button('', '+');
+    minus.setAttribute('aria-label', 'Fewer AI drivers'); plus.setAttribute('aria-label', 'More AI drivers');
+    const step = (dir: number) => { if (editable) { o.setOpponents(Math.max(1, Math.min(MAX_OPPONENTS, o.opponents() + dir))); this.update(); } };
+    minus.addEventListener('click', () => step(-1)); plus.addEventListener('click', () => step(1));
+    wrap.append(minus, out, plus); row.append(lab, wrap); parent.append(row);
+    this.items.push({ el: row, cycle: step, run: () => step(1), update: () => {
+      const n = o.opponents(); out.textContent = String(n);
+      minus.disabled = !editable || n <= 1; plus.disabled = !editable || n >= MAX_OPPONENTS;
+    } });
+    const srow = h('div', 'mrow'); srow.tabIndex = -1;
+    const shint = h('small', '');
+    const slab = h('div', 'mlabel'); slab.append(h('span', '', 'AI difficulty'), shint);
+    const seg = h('div', 'seg');
+    const bts = SKILLS.map((k) => {
+      const bt = button('', k.name);
+      bt.addEventListener('click', () => { if (editable) { o.setSkill(k.id); this.update(); } });
+      seg.append(bt); return [k.id, bt] as const;
+    });
+    srow.append(slab, seg); parent.append(srow);
+    const cycle = (dir: number) => { if (!editable) return; const k = SKILLS.findIndex((x) => x.id === o.skill()); o.setSkill(SKILLS[wrapI(k + dir, SKILLS.length)].id); this.update(); };
+    this.items.push({ el: srow, target: () => bts.find(([id]) => id === o.skill())?.[1] ?? srow, cycle, run: () => cycle(1), update: () => {
+      const cur = o.skill();
+      for (const [id, bt] of bts) { bt.classList.toggle('on', id === cur); bt.setAttribute('aria-pressed', String(id === cur)); bt.disabled = !editable; }
+      shint.textContent = `${SKILLS.find((x) => x.id === cur)?.hint ?? ''} The drivers spread over a few per cent below the quickest.`;
+    } });
   }
 
   // ---------------- Online tab: the way in ----------------
@@ -366,6 +442,15 @@ export class Menu {
     // --- the room: its code, the invite, leaving (during a weekend, under the session: that matters more then)
     const cardItems = this.items.length;
     const card = h('section', 'roomcard'); c.append(card);
+    if (r.offline) {
+      // (Race vs AI: nothing to invite anyone to)
+      const box = h('div', 'rcode'), what = h('span', 'rmeta');
+      box.append(h('span', 'rlabel', 'Race vs AI'), what); card.append(box);
+      this.extraUpdates.push(() => {
+        const o = r.offline!, k = SKILLS.find((x) => x.id === o.skill())?.name ?? '';
+        what.textContent = `${o.opponents()} AI driver${o.opponents() === 1 ? '' : 's'} · ${k} · paused while the menu is open`;
+      });
+    }
     const codeBox = h('div', 'rcode');
     codeBox.append(h('span', 'rlabel', 'Room code'), h('b', 'roomcode num', net.room));
     const meta = h('span', 'rmeta'); codeBox.append(meta);
@@ -389,12 +474,13 @@ export class Menu {
       this.items.push({ el: share, run });
     }
     inv.append(btns, link);
-    this.items.push({ el: link });
-    card.append(codeBox, inv);
+    if (!r.offline) { this.items.push({ el: link }); card.append(codeBox, inv); }
+    else this.items.splice(cardItems);   // (the invite's buttons: not shown)
     const leave = h('div', 'rleave'); card.append(leave);
-    this.resetLink('leave', 'Leave room', () => host.net.leave(), leave, () => true, 'link', 'Click again to leave the room');
+    if (r.offline) this.resetLink('leave', 'Leave the race', () => host.net.leave(), leave, () => true, 'link', 'Click again: back to time trial');
+    else this.resetLink('leave', 'Leave room', () => host.net.leave(), leave, () => true, 'link', 'Click again to leave the room');
     const cardEnd = this.items.length;
-    this.extraUpdates.push(() => {
+    if (!r.offline) this.extraUpdates.push(() => {
       const ms = net.rtt > 0 ? ` · ${Math.round(net.rtt * 1000)} ms to the relay` : '';
       meta.textContent = (isHost ? 'You are the host' : `Host: ${hostName()}`) + ms;
     });
@@ -406,15 +492,18 @@ export class Menu {
     this.extraUpdates.push(() => {
       const se = net.session, s = this.roomSettings(r), st = kit.sessionState(se, s, net.serverTime(r.now()), net.standings[0]?.laps ?? 0);
       sTitle.textContent = kit.sessionTitle(se, s);
-      sBig.textContent = st.big ?? ''; sBig.hidden = !st.big; sText.textContent = st.text;
+      sBig.textContent = st.big ?? ''; sBig.hidden = !st.big;
+      sText.textContent = r.offline && se.phase === 'lobby' ? 'Drive on your own (the AI waits), or start the weekend.' : st.text;
       sNext.textContent = kit.nextSession(se, s);   // (in the lobby the weekend itself follows: the host's options or its summary)
     });
     if (lobby && isHost) {
       const start = button('mbtn primary start', 'Start weekend');
-      const go = () => net.startWeekend();
+      // (Race vs AI: once every AI driver is in, since the race's grid is who is in the room when it starts)
+      const ready = () => !r.offline || r.offline.filled();
+      const go = () => { if (ready()) net.startWeekend(); };
       start.addEventListener('click', go);
       sess.append(start);
-      this.items.push({ el: start, run: go });
+      this.items.push({ el: start, run: go, update: () => { start.disabled = !ready(); start.textContent = ready() ? 'Start weekend' : 'The AI drivers are joining…'; } });
     } else if (lobby) {
       const wait = h('p', 'swait'); sess.append(wait);
       this.extraUpdates.push(() => { wait.textContent = `Waiting for ${hostName()} to start the weekend.`; });
@@ -440,6 +529,12 @@ export class Menu {
     });
 
     // --- the weekend: the host's formats and options in the lobby; a summary for everyone else
+    if (editable && r.offline) {
+      const box = h('section', 'wkbox'); c.append(box);
+      box.append(h('h2', 'mh', 'AI drivers'));
+      const rows = h('div', 'menu-settings wkrows'); box.append(rows);
+      this.aiRows(rows, r.offline);
+    }
     if (editable) this.weekendEditor(r);
     else if (lobby) this.weekendFacts(r, () => `The weekend · set by ${hostName()}`);
 
@@ -452,7 +547,8 @@ export class Menu {
       const now = r.now(), race = net.session.phase === 'race';
       const html = [...net.players.values()].map((p) => {
         const st = kit.playerState(net, p.id, now), slot = race ? net.gridSlot(p.id) : null;
-        const tags = (p.id === net.host ? '<em class="tag host">Host</em>' : '') + (p.id === net.selfId ? '<em class="tag you">You</em>' : '');
+        const tags = (p.id === net.host && !r.offline ? '<em class="tag host">Host</em>' : '') + (p.id === net.selfId ? '<em class="tag you">You</em>' : '')
+          + (r.offline?.isBot(p.id) ? '<em class="tag ai">AI</em>' : '');
         return `<li class="${p.id === net.selfId ? 'self' : ''} st-${st}"><b>${esc(p.name)}</b>${tags}<span class="dcar">${esc(carLabel(p.car))}</span>`
           + `<span class="dstate">${[slot != null ? `P${slot + 1} on the grid` : '', st === 'you' ? '' : kit.PLAYER_STATE_TEXT[st]].filter(Boolean).join(' · ')}</span></li>`;
       }).join('');
@@ -467,7 +563,8 @@ export class Menu {
     const carNote = h('p', 'mnote carnote'); c.append(carNote);
     this.extraUpdates.push(() => {
       const only = this.roomSettings(r).car, during = locked();
-      carNote.textContent = only ? `Everyone in this room races the ${carLabel(only)}${editable ? ' (Cars, under Race weekend, opens it to any car)' : isHost ? ': you chose it' : `: ${hostName()}, the host, chose it`}.`
+      carNote.textContent = only && r.offline ? `You and the AI race the ${carLabel(only)}${editable ? ' (Cars, under Race weekend, lets you pick yours: the AI drives the one you pick)' : ''}.`
+        : only ? `Everyone in this room races the ${carLabel(only)}${editable ? ' (Cars, under Race weekend, opens it to any car)' : isHost ? ': you chose it' : `: ${hostName()}, the host, chose it`}.`
         : during ? `Cars cannot be changed during ${during}.` : 'Any car: pick yours.';
     });
     this.carCards(c, (id) => {
@@ -490,11 +587,11 @@ export class Menu {
       this.items.push({ el: toggle, run: flip });
       this.circuitCards(head, (info) => info.id === this.roomSettings(r).circuit, (info, bt, best) => {
         if (info.id === this.roomSettings(r).circuit) return;
-        if (this.armedCircuit !== info.id) { this.arm('circuit'); this.armedCircuit = info.id; best.textContent = 'Click again: everyone moves here'; return; }
+        if (this.armedCircuit !== info.id) { this.arm('circuit'); this.armedCircuit = info.id; best.textContent = r.offline ? 'Click again: race here' : 'Click again: everyone moves here'; return; }
         this.armed = null; bt.classList.add('loading'); best.textContent = 'Moving the room…';
         this.setRoom(r, kit.withCircuit(this.roomSettings(r), info.id));
       }, () => false, (info) => this.circuitsOpen || info.id === net.settings.circuit);
-      if (this.circuitsOpen) c.append(h('p', 'mnote', 'Another circuit moves everyone in the room there: each game reloads onto it, and the board starts again.'));
+      if (this.circuitsOpen) c.append(h('p', 'mnote', r.offline ? 'Another circuit reloads the game there, with the race set up as it is.' : 'Another circuit moves everyone in the room there: each game reloads onto it, and the board starts again.'));
     } else {
       this.circuitCards(head, () => true, () => {}, () => true, (info) => info.id === net.settings.circuit);
       c.append(h('p', 'mnote', isHost ? 'The circuit can change in the lobby, after the weekend.' : `${hostName()} (the host) chooses the circuit.`));
@@ -513,7 +610,7 @@ export class Menu {
     const c = this.contentEl, kit = r.kit;
     const box = h('section', 'wkbox'); c.append(box);
     const head = h('div', 'mh-row');
-    head.append(h('h2', 'mh', 'Race weekend'), h('span', 'mnote', 'Choose a format, change anything you like. Everyone sees it at once.'));
+    head.append(h('h2', 'mh', 'Race weekend'), h('span', 'mnote', r.offline ? 'Choose a format, change anything you like.' : 'Choose a format, change anything you like. Everyone sees it at once.'));
     box.append(head);
     const grid = h('div', 'cards presets'); box.append(grid);
     const apply = (p: (typeof kit.PRESETS)[number]) => this.setRoom(r, kit.withPreset(this.roomSettings(r), p));

@@ -2,7 +2,7 @@
 
 Browser time-trial racer on real circuit layouts. Prototype covering build steps 1–3:
 the 2026 Formula 1 calendar's circuits (all 22 raced, plus Bahrain and Jeddah, whose rounds were cancelled), three cars (a 2026 F1 car and a GT3 on LibreCorsa's physics engine, and a rear-drive drift car on the game's own physics), and lap/sector
-timing with track limits.
+timing with track limits. Race the AI offline (**Race vs AI**), or other people online (**Multiplayer**).
 
 ## Run
 
@@ -37,15 +37,17 @@ only: the grip is the physics' own business.
 
 ## Main menu
 
-The game opens on a menu with **Drive** at the top right and four tabs:
+The game opens on a menu with **Drive** at the top right and five tabs:
 
 - **Time trial**: a card for each car (what it is, power, weight, your best lap at this circuit), the online
   **leaderboard** for the chosen car at this circuit (**Online leaderboard**, below), and a card for each
   circuit (its outline with the start/finish line, place, length, your best lap there in the chosen car). With seven
   or more circuits a search box filters them. Choosing another circuit reloads the game onto it. **Reset best
   times** clears the chosen car's at this circuit, and its ghost (click twice to confirm).
+- **Race vs AI**: how many AI drivers and how quick, then **Set up race** (**Race vs AI**, below). Once it is set
+  up, this tab is the race's own and the others but Settings and Controls go away.
 - **Online**: create or join a multiplayer room (**Multiplayer**, below). In a room this tab becomes **Room** and the
-  Time trial tab goes away: the room decides the circuit.
+  Time trial and Race vs AI tabs go away: the room decides the circuit.
 - **Settings**, in five sections:
   - *Driving*: gears (automatic / manual), traction control, countersteer assist (drift car), ghost car (your best lap / the autopilot's / hidden), start lights (on / off: the lead-in before each lap, below).
   - *Camera*: camera, field of view (−15° to +20° on every camera), widen the view with speed, camera shake on kerbs
@@ -283,6 +285,34 @@ lap. A lap that cannot be sent (offline) is kept and sent the next time the boar
 the HUD shows your position. A car's board starts afresh when its physics change (the same key as its best times).
 The times are as each player's game reports them: the relay only refuses impossible ones (sectors not adding up,
 an average speed no car reaches), so it is a board among friends, not a verified one. Ghost laps are not shared.
+
+## Race vs AI
+
+A race weekend against AI drivers, on your own and offline: the same weekend as a multiplayer room's (practice,
+qualifying, a race from the grid under start lights, pit stops, tyre wear, the weather, track limits; **Race
+weekends**, below), the same HUD (the lights, the timing tower, name tags) and the same menu tab, run in the page.
+The menu's **Race vs AI** tab:
+
+- **AI drivers**: 1 to 19 (5 by default). Every AI car is simulated in full, as yours is, so each costs about as much
+  as your own car's physics: a dozen or more can slow a modest computer down.
+- **AI difficulty**: Easy, Medium (the default), Hard or Expert, the quickest AI driver's pace. Hard is as quick as
+  the autopilot; Expert brakes later and corners faster (4%); Medium and Easy are 5% and 10% slower everywhere. The
+  field spreads over 4% below the quickest, in a random order.
+- **Set up race** opens the race's tab: the formats (Quick race, Sprint, Grand Prix, Endurance, Wet race) and every
+  option of a multiplayer weekend, the two above, the drivers, your car, the circuit; **Start weekend** once the AI
+  drivers are in. The AI races your car (or, if you open the race to any car, the one you pick). Another circuit
+  reloads the game there with the race set up as it was; so does a reload (the address carries `?race=ai`). The
+  choices are remembered in the browser. **Leave the race** goes back to time trial.
+
+Unlike an online race, the menu pauses everything: the race clock, the AI and the sessions all stop while it is
+open. In the lobby the AI waits out of sight, and you can drive on your own.
+
+The AI drivers follow the autopilot's line and speed plan at their own pace, and race: each reads every other car,
+passes a slower one on whichever side has room (preferring the inside of the next corner), keeps the side until it
+is past, follows when there is no room, never moves into a car alongside, and goes back to the middle of the road
+once clear. They make their mandatory stops spread over the race (a lap either way at random), box for worn tyres or
+tyres wrong for the weather, take the next harder compound at a dry stop, and in practice fit a fresh set once a
+tyre is worn. Laps in a race against the AI never touch the time trial's best times or the online leaderboard.
 
 ## Multiplayer
 
@@ -561,6 +591,13 @@ and override the mouse while held.
   sees it, and from the other side's contact message when it did not (within about a round trip), never both. In
   the headless tests (40 ms each way, 2% loss) a proxy at 300 km/h is within 0.06 m of the real car on average and
   0.26 m at worst.
+- **Race vs AI** (`src/offline.ts`, `src/racer.ts`): the relay (`server/relay.ts`) runs in the page over an
+  in-process network with no latency or loss; you join it as the host and every AI driver is one more client with a
+  game session of its own (its car and timing, kept in memory), so the race weekend is exactly the multiplayer one.
+  Everything reads one race clock, which runs only while the game does. The AI driver (`Racer`) is the autopilot
+  with a pace and racecraft: each tick it reads every car's track position, speed and footprint, picks the car in
+  its way, a side to pass on or a speed to follow at, and moves its line across the road at most 2.5 m/s. The page
+  loads all of it only when a race against the AI is set up.
 - **Car bodies**: built from boxes and extrusions in code (`src/carMeshes.ts`), each with a seated driver whose
   hands turn the steering wheel in the driver camera. The instruments (`src/cockpitDisplay.ts`) are drawn on a
   small canvas per car, redrawn only in the Driver camera, when a shown value changes, at most 30 times a second.
@@ -739,7 +776,7 @@ game's own. Remove the file and both F1s fall back to their built bodies.
 
 ## Not yet
 
-Elevation (every circuit is flat: Spa, COTA, Interlagos and the Red Bull Ring will need SRTM data, and Suzuka's crossover a bridge), online leaderboards, Yas Marina's pit exit tunnel, fuel, damage, a safety car.
+Elevation (every circuit is flat: Spa, COTA, Interlagos and the Red Bull Ring will need SRTM data, and Suzuka's crossover a bridge), Yas Marina's pit exit tunnel, fuel, damage, a safety car, AI drivers in online rooms, a slipstream (the AI overtakes on braking and in corners only, as nothing yet gains on a straight behind another car).
 
 Track data: [TUMFTM/racetrack-database](https://github.com/TUMFTM/racetrack-database) (LGPL-3.0): Melbourne,
 Shanghai, Suzuka, Montreal, Spielberg, Silverstone, Spa, Budapest, Monza, Austin, Mexico City, São Paulo and Sakhir,
