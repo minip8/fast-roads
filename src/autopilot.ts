@@ -84,8 +84,14 @@ const PLAN_LIFT = 6, PLAN_COUNTER = 0.6;
 // and stops in the box. Without one (or with stop false) a car in the lane drives out along it.
 export interface PitPlan { stop: boolean }
 
+// A racing driver's part (racer.ts): `pace` scales the speed plan (a driver's skill: under 1 slower everywhere,
+// braking earlier), `cap` (m/s) holds the car under another's speed when following it. With either, a corner taken
+// off the centreline is planned for its own radius (slower on the inside). Without one (every pinned lap) nothing
+// changes.
+export interface RaceDrive { pace: number; cap: number }
+
 const at = { d: 0 }, lp: LanePos = { d: 0, off: 0, k: 0 };
-export function autopilot(car: Vehicle, tr: Track, lat = 0, pit: PitPlan | null = null): DriveInput {
+export function autopilot(car: Vehicle, tr: Track, lat = 0, pit: PitPlan | null = null, race: RaceDrive | null = null): DriveInput {
   const l = tr.pit;
   if (l) {
     if (inPitLane(tr, car.pos.x, car.pos.z, car.proj.i, at)) return laneDrive(car, tr, l, at.d, !!pit?.stop);
@@ -93,14 +99,17 @@ export function autopilot(car: Vehicle, tr: Track, lat = 0, pit: PitPlan | null 
       // (on the lane's road where it starts on the track's: into it)
       if (laneAt(l, car.pos.x, car.pos.z, lp) && lp.d < l.nose + 5) return laneDrive(car, tr, l, lp.d, true);
       const ahead = ((l.sStart - car.proj.s) % tr.L + tr.L) % tr.L;
-      if (ahead < 600) return pitApproach(car, tr, l, ahead);
+      if (ahead < 600) return pitApproach(car, tr, l, ahead, race?.cap ?? Infinity);
     }
   }
   const v = Math.max(0, car.speedF), s = car.proj.s;
   const Ld = 8 + v * 0.3;
   const tgt = pointAt(tr, s + Ld, lat);
   const plan = car.gripPlan(), prof = speedPlan(car, tr, plan);
-  const vt = prof[pointAt(tr, s + 4 + v * 0.12).i];
+  const ip = pointAt(tr, s + 4 + v * 0.12).i;
+  let vt = prof[ip];
+  // (a corner's radius at lat is 1 / K - lat: v goes as its square root)
+  if (race) vt = Math.min(vt * race.pace * Math.sqrt(clamp(1 - tr.KS[ip] * lat, 0.5, 1.1)), race.cap);
   // Running out of road on the outside of a bend (the drift car sliding wide under power in a long fast curve, as in
   // Monza's Curva Grande): lift, more the further out, so the tyres bring it back. Off (x1) until the car is within
   // 1.5 m of the edge, which no pinned lap at Melbourne or Silverstone comes to (they keep 1.53 m or more).
@@ -189,12 +198,12 @@ function laneDrive(car: Vehicle, tr: Track, l: PitLane, d: number, stop: boolean
 // On the track, `ahead` m before the lane's start, to stop this lap: the track's line and plan, then the lane's path
 // once the look-ahead reaches it, braking for the lane's first bends and limit line at LIMIT_DECEL of the car's
 // braking.
-function pitApproach(car: Vehicle, tr: Track, l: PitLane, ahead: number): DriveInput {
+function pitApproach(car: Vehicle, tr: Track, l: PitLane, ahead: number, cap: number): DriveInput {
   const v = Math.max(0, car.speedF), Ld = 8 + v * 0.3, s = car.proj.s;
   const decel = car.spec.autoLong * 9.81 * LIMIT_DECEL;
   // (the lane's own plan at its start carries its first bends and the limit line: braked for from here)
   const plan = car.gripPlan();
-  const vt = Math.min(speedPlan(car, tr, plan)[pointAt(tr, s + 4 + v * 0.12).i], Math.sqrt(laneProfile(car, tr, l)[0] ** 2 + 2 * decel * Math.max(0, ahead - 3)));
+  const vt = Math.min(speedPlan(car, tr, plan)[pointAt(tr, s + 4 + v * 0.12).i], Math.sqrt(laneProfile(car, tr, l)[0] ** 2 + 2 * decel * Math.max(0, ahead - 3)), cap);
   const p = Ld > ahead ? lanePoint(l, Ld - ahead) : pointAt(tr, s + Ld);
   return follow(car, p.x, p.z, Ld, vt, 1, plan);
 }
