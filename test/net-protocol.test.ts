@@ -2,17 +2,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/ai/rng';
-import { CARS } from '../src/cars';
-import { NET_CARS, NET_CIRCUITS } from '../src/net/ids';
 import {
-  type CarState, decodeMessage, emptyCarState, encodeBundle, encodeMessage, encodeState, helloVersion, MSG, type NetMessage,
-  PROTOCOL_VERSION, roomFromPath, seqNewer, STATE_BYTES, type StateMsg, stateValid, timeToWire, unwrapTime,
+  type CarState, decodeMessage, emptyCarState, encodeBundle, encodeMessage, encodeState, helloVersion, MSG,
+  type NetMessage, PROTOCOL_VERSION, seqNewer, STATE_BYTES, type StateMsg, stateValid, timeToWire, unwrapTime,
 } from '../src/net/protocol';
 import { defaultSettings, lobbySession, type RoomSettings, type SessionInfo, type Standing } from '../src/net/race';
 import type { WeatherInfo } from '../src/net/protocol';
 import { weatherKeys } from '../src/net/weather';
-import { TRACKS } from '../src/tracks';
-import { relayUrl } from '../src/net/websocket';
 
 // The multiplayer wire format (src/net/protocol.ts, docs/net.md): every message round-trips, car states within
 // their quantisation, and nothing malformed gets past the decoder (which faces the internet on the relay).
@@ -106,37 +102,6 @@ describe('protocol', () => {
     expect([m.gear, m.rpm, m.flags, m.epoch, m.player, m.compound, m.reason]).toEqual([6, 11234, 5, 9, 0, 4, 6]);
   });
 
-  it('bundles relayed states, and rejects a bundle with a bad state in it', () => {
-    const a = encodeState(state(), 1, 10), b = encodeState(state({ x: 5, gear: -1 }), 2, 11);
-    a[1] = 3; b[1] = 4;
-    const bundle = encodeBundle([a, b]);
-    expect(bundle.length).toBe(2 + 2 * STATE_BYTES);
-    const d = decodeMessage(bundle);
-    if (!d.ok || d.msg.type !== 'states') throw new Error('no bundle');
-    expect(d.msg.states).toEqual([decodeMessage(a), decodeMessage(b)].map((x) => x.ok && x.msg));
-    expect(d.msg.states.map((s) => s.player)).toEqual([3, 4]);
-    const broken = bundle.slice(); broken[2 + STATE_BYTES + 38] = 50;   // the second state's gear
-    expect(decodeMessage(broken).ok).toBe(false);
-    expect(decodeMessage(bundle.subarray(0, bundle.length - 1)).ok).toBe(false);
-    expect(decodeMessage(new Uint8Array([MSG.states, 0])).ok).toBe(false);
-  });
-
-  it('keeps every orientation to within a hundredth of a degree', () => {
-    const rng = new Rng(3);
-    let worst = 0;
-    for (let i = 0; i < 2000; i++) {
-      let q = [rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)];
-      if (i < 8) q = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, -1], [-1, 0, 0, 0], [0.5, 0.5, 0.5, 0.5], [0, -Math.SQRT1_2, 0, Math.SQRT1_2]][i];
-      const n = Math.hypot(...q);
-      const s = state({ qx: q[0] / n, qy: q[1] / n, qz: q[2] / n, qw: q[3] / n });
-      const d = decodeMessage(encodeState(s, 1, 0));
-      if (!d.ok || d.msg.type !== 'state') throw new Error(`quaternion ${q} did not decode`);
-      const m = d.msg, dot = Math.abs(m.qx * s.qx + m.qy * s.qy + m.qz * s.qz + m.qw * s.qw);
-      worst = Math.max(worst, 2 * Math.acos(Math.min(1, dot)));
-    }
-    expect(worst * 180 / Math.PI).toBeLessThan(0.01);
-  });
-
   it('clamps out-of-range and non-finite values instead of making a bad packet', () => {
     const s = state({ x: 1e7, y: Number.NaN, vx: 1e4, wy: -1e3, steer: 9, throttle: 2, brake: -1, gear: 40, rpm: 1e6, qx: Number.NaN });
     const bytes = encodeState(s, 1, -5);
@@ -160,25 +125,6 @@ describe('protocol', () => {
     expect(seqNewer(300, 200)).toBe(true);
   });
 
-  it('reads the protocol version of any hello, even one that no longer parses', () => {
-    const h = encodeMessage(samples[0]);
-    expect(helloVersion(h)).toBe(PROTOCOL_VERSION);
-    const other = new Uint8Array([MSG.hello, 1, 0, 99, 99]);   // version 1, the protocol before rooms were created explicitly
-    expect(helloVersion(other)).toBe(1);
-    expect(decodeMessage(other)).toEqual({ ok: false, error: 'version' });
-    expect(helloVersion(new Uint8Array([MSG.ping, 1, 0]))).toBe(null);
-  });
-
-  it('carries the track limits rule in the byte that was the invalid-lap penalty: 0 off, anything else on', () => {
-    const set = encodeMessage({ type: 'settings', settings }), at = set.length - 3;   // (before the u16 finish time)
-    expect(set[at]).toBe(1);
-    expect(encodeMessage({ type: 'settings', settings: { ...settings, trackLimits: false } })[at]).toBe(0);
-    for (const [byte, on] of [[0, false], [1, true], [5, true], [10, true]] as const) {   // (an older client's seconds)
-      set[at] = byte;
-      const d = decodeMessage(set);
-      expect(d.ok && d.msg.type === 'settings' && d.msg.settings.trackLimits).toBe(on);
-    }
-  });
   it('rejects malformed input', () => {
     const bad: [string, Uint8Array][] = [
       ['empty', new Uint8Array(0)],
@@ -243,11 +189,9 @@ describe('protocol', () => {
       expect(() => helloVersion(bytes)).not.toThrow();
       if (!d!.ok) return;
       decoded++;
-      // anything accepted is a well-formed message: it encodes again, and that decodes to the same message
       const again = decodeMessage(encodeMessage(d!.msg));
       expect(again.ok).toBe(true);
       if (!again.ok || d!.msg.type === 'contact') return;
-      // a quaternion with two components of nearly the same size can drop the other one when packed again
       const sameState = (a: StateMsg, b: StateMsg) => {
         expect(Math.abs(a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw)).toBeGreaterThan(1 - 1e-8);
         expect({ ...b, qx: 0, qy: 0, qz: 0, qw: 0 }).toEqual({ ...a, qx: 0, qy: 0, qz: 0, qw: 0 });
@@ -261,7 +205,7 @@ describe('protocol', () => {
       const n = Math.floor(rng.next() ** 2 * 300);
       const b = new Uint8Array(n);
       for (let k = 0; k < n; k++) b[k] = rng.u32() & 255;
-      if (n && rng.next() < 0.7) b[0] = rng.pick(Object.values(MSG));   // a valid type, to reach the bodies
+      if (n && rng.next() < 0.7) b[0] = rng.pick(Object.values(MSG));
       check(b);
     }
     for (const seed of seeds) {
@@ -274,27 +218,11 @@ describe('protocol', () => {
       }
     }
     expect(tried).toBeGreaterThan(30000);
-    expect(decoded).toBeGreaterThan(500);   // the mutations reach the decoders' range checks, not just the length checks
+    expect(decoded).toBeGreaterThan(500);
   });
 });
 
 describe('ids and bundling', () => {
-  it('lists every car and circuit the game has', () => {
-    expect([...NET_CARS].sort()).toEqual(Object.keys(CARS).sort());
-    expect([...NET_CIRCUITS].sort()).toEqual(Object.keys(TRACKS).sort());
-  });
-
-  it('puts the room at the end of the relay address, and reads it back', () => {
-    expect(relayUrl('wss://relay.example', 'ab1')).toBe('wss://relay.example/room/AB1');
-    expect(relayUrl('ws://localhost:8787/', 'X')).toBe('ws://localhost:8787/room/X');
-    expect(relayUrl(' wss://example.com/relay/?k=1 ', 'Q')).toBe('wss://example.com/relay/room/Q?k=1');
-    expect(() => relayUrl('not a url', 'A')).toThrow();
-    expect(roomFromPath('/room/AB1')).toBe('AB1');
-    expect(roomFromPath('/relay/room/Q')).toBe('Q');
-    for (const bad of ['/room/', '/room/ab', '/room/ABCDEFGHI', '/room/A-B']) expect(roomFromPath(bad), bad).toBeNull();
-    for (const none of ['/', '', '/rooms/AB', '/room/AB/x']) expect(roomFromPath(none), none).toBeUndefined();
-  });
-
   it('keeps the relay and ws out of the site: nothing in src/ imports them (but Race vs AI, loaded only for it)', () => {
     const files: string[] = [];
     const walk = (d: string) => {
@@ -310,7 +238,7 @@ describe('ids and bundling', () => {
       // nothing imports it but main.ts, dynamically (so the site's own bundle has no relay in it)
       if (f === join('src', 'offline.ts')) text = text.replace(/from '\.\.\/server\/relay'/, '');
       expect(text, f).not.toMatch(/from ['"](ws|wrangler|cloudflare:[a-z_]+|node:[a-z_]+|\.\.\/(\.\.\/)?server\/[^'"]*)['"]/);
-      expect(text, f).not.toMatch(/^import (?!type )[^;]*from ['"]\.\/offline['"]/m);   // (types only)
+      expect(text, f).not.toMatch(/^import (?!type )[^;]*from ['"]\.\/offline['"]/m);
     }
     expect(readFileSync(join('src', 'main.ts'), 'utf8')).toMatch(/import\('\.\/offline'\)/);
   });

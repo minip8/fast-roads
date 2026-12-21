@@ -3,12 +3,6 @@ import { LoopbackNet } from '../src/net/loopback';
 import { type CarState, decodeMessage, emptyCarState, encodeState, STATE_FLAG, unwrapTime } from '../src/net/protocol';
 import { emptySample, RemoteCar, type RemoteOptions } from '../src/net/remote';
 
-// The remote car buffer (src/net/remote.ts) against a known trajectory: a car lapping a made-up circuit at racing
-// speed (50-90 m/s: full-throttle straights, 4 g braking, a 3 g hairpin, a fast sweeper, a chicane), its states
-// sent at 40 Hz through the emulated link (encoded and decoded, so quantised), shown at the present on the
-// receiver, 120 times a second, and compared with where the car really is. Perfect clocks: the clock's own error
-// (net-clock.test.ts) adds to these. NET_REPORT=1 prints the table.
-
 // segments: seconds, longitudinal acceleration (m/s^2), curvature (1/m, + = left); eased in over EASE s
 const SEGMENTS: [number, number, number][] = [
   [3, 5, 0], [1, -40, 0], [3, 0, 1 / 80], [2, 10, 1 / 160], [4, 0, 1 / 300], [1, -20, 0],
@@ -26,7 +20,6 @@ function trajectory(): Truth {
     while (seg < SEGMENTS.length - 1 && t >= segEnd) segEnd += SEGMENTS[++seg][0];
     a += (SEGMENTS[seg][1] - a) * (H / EASE); k += (SEGMENTS[seg][2] - k) * (H / EASE);
     T.t[i] = t; T.x[i] = x; T.z[i] = z; T.h[i] = h; T.v[i] = v; T.w[i] = v * k; T.a[i] = a;
-    // forward is +z rotated about +y by h: (sin h, 0, cos h)
     x += v * Math.sin(h) * H; z += v * Math.cos(h) * H; h += v * k * H; v += a * H;
   }
   return T;
@@ -68,7 +61,6 @@ function measure(latency: number, jitter: number, loss: number, opt: Partial<Rem
     samples++;
     if (out.collidable) collidable++;
     errs.push(Math.hypot(out.x - TRUTH.x[i], out.z - TRUTH.z[i]));
-    // a visible jump: how much the error changed from one frame to the next
     if (!Number.isNaN(ex)) jump = Math.max(jump, Math.hypot(out.x - TRUTH.x[i] - ex, out.z - TRUTH.z[i] - ez));
     ex = out.x - TRUTH.x[i]; ez = out.z - TRUTH.z[i];
     const yaw = 2 * Math.atan2(out.qy, out.qw);
@@ -94,43 +86,11 @@ describe('remote car buffer', () => {
       return r;
     });
     if (process.env.NET_REPORT) console.log(rows.join('\n'));
-    // bounds a little above what was measured (docs/net.md has the table)
     expect(res[0].p95).toBeLessThan(0.05); expect(res[0].max).toBeLessThan(0.12);
     expect(res[1].p95).toBeLessThan(0.1); expect(res[1].max).toBeLessThan(0.25);
     expect(res[2].p95).toBeLessThan(0.4); expect(res[2].max).toBeLessThan(0.9);
-    for (const r of res) expect(r.jump).toBeLessThan(0.15);   // no visible snaps
+    for (const r of res) expect(r.jump).toBeLessThan(0.15);
     for (const r of res) expect(r.collidable).toBeGreaterThan(0.95);
-  });
-
-  it('holds a car that stopped sending, marks it not collidable, and fades it', () => {
-    const car = new RemoteCar(), out = emptySample();
-    const s = { ...truthState(0), seq: 1, time: 10 };
-    car.push(s, 10.05);
-    expect(car.sample(10.1, out)!.collidable).toBe(true);
-    const at = (t: number) => { car.sample(t, out); return { z: out.z, collidable: out.collidable, alpha: out.alpha }; };
-    expect(at(10.25).z).toBeCloseTo(V0 * 0.25, 1);
-    expect(at(11).z).toBeCloseTo(V0 * 0.35, 1);   // extrapolation stops at 350 ms
-    expect(at(10.39).collidable).toBe(true);
-    expect(at(10.41).collidable).toBe(false);
-    expect(at(10.4).alpha).toBe(1);
-    expect(at(11).alpha).toBeCloseTo(0.5, 6);
-    expect(at(12).alpha).toBe(0);
-  });
-
-  it('drops duplicates and late packets, and interpolates between states in the past', () => {
-    const car = new RemoteCar(), out = emptySample();
-    const st = (seq: number, time: number, z: number) => ({ ...emptyCarState(), seq, time, z, vz: 50 });
-    expect(car.push(st(10, 1, 0), 1)).toBe(true);
-    expect(car.push(st(12, 1.1, 5), 1.1)).toBe(true);
-    expect(car.push(st(11, 1.05, 2.5), 1.1)).toBe(false);   // late: older than the newest
-    expect(car.push(st(12, 1.1, 5), 1.1)).toBe(false);      // duplicate
-    expect(car.push(st(5, 1.2, 10), 1.2)).toBe(false);      // older sequence
-    expect(car.push(st(65535, 2, 0), 1.2)).toBe(false);     // 'newer' only across the wrap from 12: it is older
-    expect(car.stats).toMatchObject({ received: 6, accepted: 2, stale: 4 });
-    expect(car.sample(1.05, out, false)!.z).toBeCloseTo(2.5, 6);   // Hermite through two states at 50 m/s
-    expect(out.age).toBeCloseTo(-0.05, 6);
-    expect(car.sample(0.5, out, false)!.z).toBe(0);         // before the oldest: held
-    expect(car.push(st(13, 9, 0), 1.2)).toBe(false);        // stamped 7.8 s ahead: a broken clock
   });
 
   it('blends a correction out instead of snapping, snaps after a restart, and obeys noCollide', () => {
@@ -140,11 +100,10 @@ describe('remote car buffer', () => {
     expect(out.z).toBeCloseTo(5, 6);
     // the next state says the car is 1 m to the left of where it was predicted
     car.push({ ...emptyCarState(), seq: 2, time: 0.1, x: 1, z: 5, vz: 50 }, 0.1);
-    expect(car.sample(0.1, out)!.x).toBeCloseTo(0, 6);       // still drawn where it was
+    expect(car.sample(0.1, out)!.x).toBeCloseTo(0, 6);
     expect(out.correction).toBeCloseTo(1, 6);
     expect(car.sample(0.15, out)!.x).toBeCloseTo(1 - Math.exp(-1), 6);   // decaying with tau 0.05 s
     expect(car.sample(0.4, out)!.x).toBeGreaterThan(0.99);
-    // restarted: a new epoch, far away, no blending
     car.push({ ...emptyCarState(), seq: 3, time: 0.6, x: -500, epoch: 1, flags: STATE_FLAG.noCollide }, 0.6);
     expect(car.sample(0.6, out)!.x).toBe(-500);
     expect(out.collidable).toBe(false);

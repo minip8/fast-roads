@@ -8,15 +8,7 @@ import { session, trackFor } from './harness';
 
 // Where each circuit's flying start goes, and each car's speed there: `FLYING=monza npm run tracks:flying` (several
 // circuits separated by spaces or commas, or `all`: about 12 s of computing per lap, three laps a circuit). Skipped
-// without FLYING. It drives every car's autopilot lap from the current start and prints, per circuit, the TrackDef
-// line to use (startBack and flying) with the run-up time, and the lap times from the current start.
-//
-// The start spot, by rule: walking back from the line, past the last real corner (radius 150 m or less), to the first
-// straight (radius 300 m or more) at least 40 m long. The car starts on that straight, 1 s of the GT3's travel before
-// it brakes there (where it is fastest on it), and at least 15 m inside the straight's far end. So the run-up covers
-// the last corner, or the corners that follow each other too closely to start between, and the start is not in a
-// braking zone. A circuit with `startManual` keeps its own startBack (the rule's spot is printed for comparison).
-// The flying speeds are each car's speed passing that spot at the end of its lap (what test/laps.ts checks).
+// without FLYING.
 const RULE = { corner: 150, straight: 300, run: 40, lead: 1, inset: 15 };
 
 type Pass = { s: number; v: number; t: number };   // a tick of the end of the lap: where, km/h, sim time

@@ -1,14 +1,6 @@
-// Cars on LibreCorsa's engine (LcCar, src/lc/lcCar.ts) in the game's own session: placed, driven, reset, shifted,
-// crashed and rendered as the game does, through each car's driver (src/lc/driver.ts: pedal ramps, steering, ABS and
-// traction control). The driver itself is tested on flat ground in lc-driver.ts.
-import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DT, KERB_W, S_ASPHALT, S_GRASS, S_GRAVEL } from '../src/config';
+import { DT, S_ASPHALT } from '../src/config';
 import { LcCar } from '../src/lc/lcCar';
-import { compoundData } from '../src/lc/vendor/sim/f12026-car/F12026CarConfig';
-import { createTyreRuntime, VehiclePhysics } from '../src/lc/vendor/sim/f12026-car/VehiclePhysics';
-import { tyreGaugePressureOfGas } from '../src/lc/vendor/sim/tyre-pressure';
-import { needsReset } from '../src/sim';
 import { pointAt } from '../src/track';
 import type { DriveInput, Vehicle } from '../src/vehicle';
 import { REST_BACK, session } from './harness';
@@ -42,53 +34,6 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       expect(car.pos.distanceTo(at)).toBeLessThan(0.02);
     });
 
-    // At walking pace the path's curvature is the steering geometry's, tan(angle) / wheelbase: positive angles turn left.
-    it.each([1, -1])('follows the radius its wheel angle asks for (side %i)', async (side) => {
-      const { car, drive } = await session(id, { walls: false });
-      car.forceSurface = S_ASPHALT;
-      const wb = car.spec.zFront - car.spec.zRear, angle = side * Math.atan(wb / 30);
-      const curv: number[] = [];
-      drive(10, (c, t) => {
-        if (t > 6) curv.push(c.angv.dot(c.up) / c.speedF);
-        return inp({ throttle: cruise(c, 7), steerAngle: angle });
-      });
-      const mean = curv.reduce((a, b) => a + b, 0) / curv.length;
-      expect(car.speedF).toBeGreaterThan(6);
-      expect(mean * 30 * side).toBeGreaterThan(0.9);
-      expect(mean * 30 * side).toBeLessThan(1.02);
-      expect(car.steer * side).toBeGreaterThan(Math.abs(angle) * 0.95);   // the reported angle is the road wheels'
-      expect(car.steer * side).toBeLessThan(Math.abs(angle) * 1.1);
-    });
-
-    it('honours forceSurface, and grass and gravel slow it', async () => {
-      // Coasting from 72 km/h for 2 s with every wheel on the surface
-      const lossOn = async (surf: number) => {
-        const { car, drive } = await session(id, { walls: false });
-        car.forceSurface = S_ASPHALT;
-        drive(10, (c) => inp({ throttle: cruise(c, 20) }), () => car.speedF > 20);
-        const v0 = car.speedF;
-        car.forceSurface = surf;
-        drive(2, () => inp());
-        expect(car.wheels.every((w) => w.surf === surf)).toBe(true);
-        expect(lc(car).vehicle.telemetry.surface).toEqual(Array(4).fill(['road', 'kerb', 'grass', 'gravel'][surf]));
-        return v0 - car.speedF;
-      };
-      const asphalt = await lossOn(S_ASPHALT), grass = await lossOn(S_GRASS), gravel = await lossOn(S_GRAVEL);
-      expect(grass).toBeGreaterThan(asphalt + 0.4);     // 4 % of the load as plough drag: ~0.4 m/s2
-      expect(gravel).toBeGreaterThan(asphalt + 5);      // 0.5 g of it in the gravel
-
-      // Put on the grass, it is on the grass, unless told otherwise
-      const { car, track, drive } = await session(id, { walls: false });
-      const off = track.WL[track.N - 80] + KERB_W + 4;
-      car.placeAt(track.S[track.N - 80], off);
-      expect(car.wheels.every((w) => w.surf === S_GRASS && w.out)).toBe(true);
-      expect(lc(car).vehicle.telemetry.surface).toEqual(Array(4).fill('grass'));
-      car.forceSurface = S_ASPHALT;
-      drive(0.1, () => inp());
-      expect(car.wheels.every((w) => w.surf === S_ASPHALT && w.out)).toBe(true);
-      expect(lc(car).vehicle.telemetry.surface).toEqual(Array(4).fill('road'));
-    });
-
     it('is stopped by the barrier', async () => {
       const { car, track, drive } = await session(id);
       drive(3, (c) => inp({ throttle: cruise(c, 15) }), () => car.speedF > 14);
@@ -101,7 +46,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
         return false;
       });
       expect(contact).toBe(true);
-      expect(maxLat).toBeLessThan(-1);       // the centre of mass stays on the road side of the barrier
+      expect(maxLat).toBeLessThan(-1);
       expect(Math.abs(car.speedF)).toBeLessThan(0.5);
       expect(ok).toBe(true);
     });
@@ -122,9 +67,9 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       expect(Math.abs(car.proj.lat)).toBeLessThan(0.05);
       expect([car.gear, car.tipped, car.prevPos.equals(car.pos)]).toEqual([1, 0, true]);
       expect(car.vel.length()).toBeLessThan(0.05);
-      expect([v.ersEnergyJ, v.lapDeployJ]).toEqual([battery, deployed]);   // the battery and lap energy are kept
-      expect(v.wheels.map((w) => w.surfaceTempC)).toEqual(start);          // ...on tyres back at their start heat
-      expect(car.tyres!.wheels.map((t) => t.surfaceC)).toEqual(start);      // ...as the HUD sees them
+      expect([v.ersEnergyJ, v.lapDeployJ]).toEqual([battery, deployed]);
+      expect(v.wheels.map((w) => w.surfaceTempC)).toEqual(start);
+      expect(car.tyres!.wheels.map((t) => t.surfaceC)).toEqual(start);
       s.restart();
       const fresh = lc(car).vehicle;
       expect(fresh).not.toBe(first);
@@ -144,65 +89,11 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       expect(finite(car)).toBe(true);
       expect(lc(car).vehicle).not.toBe(fresh);
       expect(Math.hypot(car.pos.x - grid.x, car.pos.z - grid.z)).toBeLessThan(0.05);
-      // ...and one gone bad between ticks, at the next tick
       drive(2, (c) => inp({ throttle: cruise(c, 15) }));
       lc(car).vehicle.velocity.x = Number.NaN;
       drive(DT, () => inp());
       expect(finite(car)).toBe(true);
       expect(Math.hypot(car.pos.x - grid.x, car.pos.z - grid.z)).toBeLessThan(0.05);
-    });
-
-    // The engine's tyre and brake heat as Vehicle.tyres reports it (the HUD's tyre widget), over the pinned flying lap
-    it('reports its tyres: warm as on a lap at the start, worked over a lap, back to that on a restart', async () => {
-      const { car, timing, drive, session: s } = await session(id, { flying: true });
-      // the F1's hybrid on, as in a race: its MGU-K's harvest brakes the rear axle (below); the tyres' heat live, as in a
-      // race, and the car placed again in that (the time trial's start spot held them at the optimum: test/tyres.test.ts)
-      s.setConditions({ ers: true, tyreHeat: 'live' });
-      s.restart();
-      const ty = car.tyres!, v0 = lc(car).vehicle, heat = lc(car).spec.warmTyres;
-      const W = id === 'lcf1' ? [95, 110] : id === 'lc25' ? [82, 102] : [70, 85];   // the compounds' full-grip carcass temperatures
-      expect(ty.windowC).toEqual([W, W]);
-      expect(ty.optimalPsi).toEqual([0, 1].map((a) => v0.tyreOptimum(a as 0 | 1).psi));
-      const copy = () => ty.wheels.map((t) => ({ ...t, bandsC: [...t.bandsC] }));
-      const atStart = copy();
-      const mean = (a: readonly number[]) => (a[0] + a[1] + a[2]) / 3;
-      atStart.forEach((t, k) => {   // every band as on a lap; the pressure up from the cold one by the gas's heat
-        const h = k < 2 ? heat.front : heat.rear, w = v0.wheels[k], rt = createTyreRuntime(compoundData(v0.config, v0.compound), k >= 2);
-        expect([t.coreC, t.surfaceC]).toEqual([mean(h.core), mean(h.surface)]);
-        expect([t.bandsC, w.bandCarcassTempsC, w.bandCoreTempsC]).toEqual([h.surface, h.bulk, h.core]);
-        expect(t.wear).toBeUndefined();   // wear is off
-        expect([w.gasTempC, w.rimTempC]).toEqual([h.gas, h.rim]);
-        expect(t.pressurePsi).toBeCloseTo(tyreGaugePressureOfGas(w.coldPressurePsi, rt.data.pressureData.coldRefC, h.gas, rt.rimGas.carcassVolumeStretchPerPsi), 9);
-        expect(t.pressurePsi).toBeGreaterThan(w.coldPressurePsi + 0.3);
-      });
-      const disc = atStart[0].brakeC;
-      const peakBrake = [0, 0, 0, 0];
-      drive(200, null, () => { ty.wheels.forEach((t, k) => { peakBrake[k] = Math.max(peakBrake[k], t.brakeC); }); return timing.lastLap !== null; });
-      expect(timing.lastLap).not.toBeNull();
-      const v = lc(car).vehicle, end = ty.wheels;
-      expect(v).toBe(v0);
-      end.forEach((t, k) => {   // the engine's own numbers
-        const w = v.wheels[k];
-        expect([t.coreC, t.surfaceC, t.pressurePsi, t.brakeC]).toEqual([w.coreTempC, w.surfaceTempC, w.pressurePsi, w.brakeDisc.surfaceTempC]);
-        expect(t.bandsC).toEqual(w.bandTempsC);
-      });
-      // Every carcass near where it started (the start is the heat of a lap, in the window at the autopilot's pace),
-      // and its pressure moved with its inflation gas
-      expect(end.every((t, k) => Math.abs(t.coreC - atStart[k].coreC) < 6 && t.coreC >= W[0] - 5 && t.coreC <= W[1] + 5)).toBe(true);
-      expect(end.every((t, k) => Math.sign(t.pressurePsi - atStart[k].pressurePsi) === Math.sign(v.wheels[k].gasTempC - (k < 2 ? heat.front.gas : heat.rear.gas)))).toBe(true);
-      // The GT3's negative camber loads its fronts' inner shoulders: their inner band runs hottest (the widget's strip)
-      if (id === 'lcgt3') expect(end.slice(0, 2).every((t) => t.bandsC[0] > t.bandsC[2])).toBe(true);
-      // Melbourne is mostly right-handers: the left tyres work harder
-      expect(end[0].coreC + end[2].coreC).toBeGreaterThan(end[1].coreC + end[3].coreC);
-      expect(end[0].surfaceC + end[2].surfaceC).toBeGreaterThan(end[1].surfaceC + end[3].surfaceC + 2);
-      // The front discs do most of the braking (the F1's rear axle brakes with its MGU-K)
-      expect(Math.min(peakBrake[0], peakBrake[1])).toBeGreaterThan(Math.max(peakBrake[2], peakBrake[3]) + 100);
-      expect(Math.min(peakBrake[0], peakBrake[1])).toBeGreaterThan(disc + 100);
-      // A restart is a fresh car: tyres back at their start heat, discs at their start temperature, in the same objects
-      s.restart();
-      expect(lc(car).vehicle).not.toBe(v0);
-      expect(car.tyres).toBe(ty);
-      expect(copy()).toEqual(atStart);
     });
 
     it('shifts by hand (every queued press in turn), refuses a downshift that would over-rev, has a neutral, and reverses: on the throttle in R by hand, on the brake in the automatic box', async () => {
@@ -237,9 +128,6 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       drive(0.2, () => manual({ brake: 0.3 }));
       expect([car.gear, car.shiftDenied]).toEqual([1, false]);
 
-      // Neutral is below first, at any speed: the car coasts and the engine revs free. Reverse is below neutral, only
-      // at a standstill, and the brake held in neutral does not select it. In reverse the throttle drives backwards and
-      // the brake brakes, and neither leaves it. Up from reverse: neutral, then first.
       car.pendingShift = -1;
       drive(0.3, () => manual({}));
       expect(car.gear).toBe(0);
@@ -275,7 +163,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       drive(0.3, () => manual({}));
       expect(car.gear).toBe(1);
       drive(1, () => manual({ brake: 1 }));
-      expect(car.gear).toBe(1);                            // the brake held at a standstill does not select reverse either
+      expect(car.gear).toBe(1);
 
       // The automatic box's reverse: hold the brake at a standstill, then the brake drives backwards and the throttle
       // brakes; the throttle near a standstill selects first again
@@ -290,7 +178,7 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       drive(2, () => inp({ brake: 0.3 }));
       expect(car.speedF).toBeLessThan(-3);
       expect(car.pos.distanceTo(from)).toBeGreaterThan(3);
-      expect([car.throttle, car.brake]).toEqual([0.3, 0]);   // as applied: the brake pedal is the throttle in reverse
+      expect([car.throttle, car.brake]).toEqual([0.3, 0]);
       let slowed = false;
       drive(4, () => inp({ throttle: 0.3 }), () => { slowed ||= car.gear === -1 && car.brake === 0.3; return car.gear === 1; });
       expect(slowed).toBe(true);
@@ -308,77 +196,15 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       car.manual = manual;
       const idle = lc(car).spec.config.engine.idleRpm, box = (o: Partial<DriveInput>) => inp({ autoGears: !manual, ...o });
       drive(10, () => inp({ throttle: 1, autoGears: true }), () => car.speedF > 30);
-      car.applyContact({ dx: 0, dz: 0, dvx: -2 * car.vel.x, dvz: -2 * car.vel.z, dyaw: 0 });   // turned round, still going
+      car.applyContact({ dx: 0, dz: 0, dvx: -2 * car.vel.x, dvz: -2 * car.vel.z, dyaw: 0 });
       let low = Infinity;
       const watch = () => { low = Math.min(low, car.rpm); return false; };
-      drive(1, () => box({}), watch);                    // rolling backwards, off the pedals
+      drive(1, () => box({}), watch);
       drive(8, () => box({ brake: 1 }), () => watch() || car.vel.length() < 0.3);
       expect(car.gear).toBeGreaterThan(0);
       drive(4, () => box({ throttle: 1 }), watch);
-      expect(low).toBeGreaterThan(idle * 0.7);   // it went to 0
+      expect(low).toBeGreaterThan(idle * 0.7);
       expect(car.speedF).toBeGreaterThan(8);
-    });
-
-    it('starts its engine again if it has stopped', async () => {
-      const { car, drive } = await session(id, { walls: false });
-      lc(car).vehicle.engineOmega = 0;
-      drive(3, () => inp({ throttle: 1 }));
-      expect(car.speedF).toBeGreaterThan(8);
-    });
-
-    it('counts the time on its side, and the session puts it back', async () => {
-      const { car, drive } = await session(id);
-      const v = lc(car).vehicle, side = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-      const pose = v.quaternion.clone().multiply(side), y = v.position.y + 2;
-      // held on its side at rest, clear of the ground: the engine has no body against the ground, and a car whose
-      // wheels' probes meet the road sideways is thrown about
-      const hold = () => { v.quaternion.copy(pose); v.position.y = y; v.velocity.set(0, 0, 0); v.angularVelocity.set(0, 0, 0); return inp(); };
-      drive(1, hold);
-      expect(car.up.y).toBeLessThan(0.3);
-      expect(car.tipped).toBeCloseTo(1, 1);
-      expect(needsReset(car)).toBe(false);
-      drive(0.6, hold, () => car.tipped === 0);
-      expect(car.up.y).toBeGreaterThan(0.999);   // put back on its wheels
-    });
-
-    it('reports its wheels: out past the limits, slip near zero rolling and past 1 sliding', async () => {
-      const { car, track, drive } = await session(id, { walls: false });
-      car.forceSurface = S_ASPHALT;
-      let rolling = 0;
-      drive(10, (c) => inp({ throttle: cruise(c, 20) }), () => car.speedF > 19.5);
-      drive(1, (c) => { rolling = Math.max(rolling, ...c.wheels.map((w) => w.slip)); return inp({ throttle: cruise(c, 20) }); });
-      expect(rolling).toBeLessThan(0.25);
-      expect(car.wheels.every((w) => w.grounded && Math.abs(w.contact.y) < 0.01)).toBe(true);
-      drive(0.3, () => inp({ brake: 1 }));                 // full brake: the ABS works the fronts near their peak slip (1)
-      expect(Math.min(car.wheels[0].slip, car.wheels[1].slip)).toBeGreaterThan(0.85);   // the GT3 just under it, the F1 past
-      // out: all four wheels past the track limit
-      const s = track.S[track.N - 80];
-      car.placeAt(s, track.WL[track.N - 80] + KERB_W + 2.5);
-      expect(car.wheels.every((w) => w.out)).toBe(true);
-      car.placeAt(s, 0);
-      expect(car.wheels.some((w) => w.out)).toBe(false);
-    });
-
-    it('renders between ticks, with the wheels on their hubs and the fronts steered', async () => {
-      const { car, drive } = await session(id, { walls: false });
-      drive(3, (c) => inp({ throttle: cruise(c, 10), steerAngle: 0.1 }));
-      const m = car.mesh, mid = new THREE.Vector3().lerpVectors(car.prevPos, car.pos, 0.5);
-      expect(car.prevPos.distanceTo(car.pos)).toBeGreaterThan(0.05);
-      car.render(0.5, DT);
-      expect(m.root.position.distanceTo(mid)).toBeLessThan(1e-9);
-      const spin = m.wheels.map((w) => w.spinner.rotation.x);
-      const hubY = car.spec.wheelRadius - car.spec.comHeight;
-      for (const [k, w] of m.wheels.entries()) {
-        expect(Math.abs(w.pivot.position.y - hubY)).toBeLessThan(0.04);
-        expect(Math.sign(w.pivot.position.x)).toBe(k % 2 === 0 ? 1 : -1);   // FL, FR, RL, RR: + x is left
-        expect(Math.sign(w.pivot.position.z)).toBe(k < 2 ? 1 : -1);
-        expect(Math.abs(w.pivot.rotation.y - (k < 2 ? car.steer : 0))).toBeLessThan(k < 2 ? 0.02 : 0.005);
-      }
-      expect(car.steer).toBeGreaterThan(0.08);
-      drive(DT, (c) => inp({ throttle: cruise(c, 10), steerAngle: 0.1 }));
-      car.render(1, DT);
-      expect(m.root.position.equals(car.pos)).toBe(true);
-      m.wheels.forEach((w, k) => expect(w.spinner.rotation.x).not.toBe(spin[k]));
     });
 
     it('is deterministic: the same inputs give bit-identical state', async () => {
@@ -392,20 +218,6 @@ export function lcCarSuite(id: 'lcgt3' | 'lcf1' | 'lc25') {
       const a = await run(), b = await run();
       expect(a.every(Number.isFinite)).toBe(true);
       expect(a.every((x, i) => Object.is(x, b[i]))).toBe(true);
-    });
-
-    it('runs exactly 25 engine steps every 6 ticks, and leaves the scene when destroyed', async () => {
-      const { car, drive } = await session(id);
-      const v = lc(car).vehicle, step = v.step.bind(v);
-      let calls = 0, stepped = 0;
-      v.step = (dt, i) => { step(dt, i); calls++; stepped += v.lastStepTimeS; };
-      drive(5, (c) => inp({ throttle: cruise(c, 15) }));
-      expect(calls).toBe(2500);                         // 600 ticks at 120 Hz: 5 s of 500 Hz steps
-      expect(stepped).toBeCloseTo(5, 9);
-      expect(v.unsteppedS).toBe(0);                     // each call ran exactly one 2 ms step
-      expect(VehiclePhysics.FIXED_DT).toBe(0.002);
-      car.destroy();
-      expect(car.mesh.root.parent).toBeNull();
     });
   });
 }

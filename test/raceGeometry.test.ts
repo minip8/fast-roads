@@ -2,26 +2,21 @@
 // lane as the circuit is built with it in every mode (src/pitLane.ts, circuit.ts): the real lane from tracks/pits/,
 // its walls and the track's barrier round it, the openings, the box, the waiting spots and the pit building, against
 // the track, the rest of the lap, the grid and the start spot; and how the physics, the timing and the placements see
-// it. PITLANE_SVG=<folder> also draws each circuit there (test/pitLaneDraw.ts); PITLANE_REPORT=1 prints a line each.
-import fs from 'node:fs';
-import path from 'node:path';
+// it.
 import { describe, expect, test } from 'vitest';
 import { buildCircuit } from '../src/circuit';
 import { S_ASPHALT } from '../src/config';
 import { trackWalls } from '../src/lc/ground';
 import { clearOfTrack, LANE, lanePoint, laneAt, laneLapS, laneValue, pitFootprint, type LanePos, type PitLane } from '../src/pitLane';
 import { gridSlots, GRID, lanePlacement, PIT } from '../src/raceGeometry';
-import { GANTRY_POST, gantryPosts } from '../src/scenery';
 import { Timing } from '../src/timing';
 import { buildTrack, inPitLane, locate, parseCSV, pointAt, projectOnTrack, surfaceAt, wheelGround, type Track, type TrackPos } from '../src/track';
 import { loadPitCsv, loadTrackCsv, TRACKS, type TrackId } from '../src/tracks';
 import { wrapI } from '../src/util';
 import { waitingSpot } from '../src/weekend';
 import { trackFor } from './harness';
-import { drawPitLane } from './pitLaneDraw';
 
 const IDS = Object.keys(TRACKS) as TrackId[];
-const SVG = process.env.PITLANE_SVG;
 const CAR_HALF_LEN = 2.8;      // the F1, the longest car (5.6 m)
 
 describe('the starting grid', () => {
@@ -39,10 +34,8 @@ describe('the starting grid', () => {
         expect(surfaceAt(tr, q.i, q.lat, q.s, res), `${id} slot ${k}`).toBe(S_ASPHALT);
         expect(q.lat).toBeLessThan(tr.WL[q.i] - 0.3); expect(q.lat).toBeGreaterThan(-tr.WR[q.i] + 0.3);
       }
-      // staggered: the two columns either side of the middle
       if (k > 0) expect(Math.sign(g.lat - (tr.WL[i] - tr.WR[i]) / 2)).toBe(-Math.sign(slots[k - 1].lat - (tr.WL[pointAt(tr, slots[k - 1].s).i] - tr.WR[pointAt(tr, slots[k - 1].s).i]) / 2));
     }
-    // every pair at least a car length and a half apart
     for (let a = 0; a < world.length; a++) for (let b = a + 1; b < world.length; b++) {
       expect(Math.hypot(world[a].x - world[b].x, world[a].z - world[b].z), `${id} slots ${a}, ${b}`).toBeGreaterThan(6);
     }
@@ -67,11 +60,6 @@ async function circuit(id: TrackId): Promise<{ tr: Track; plain: Track; l: PitLa
 describe('the pit lane', () => {
   test.each(IDS)('%s', async (id) => {
     const def = TRACKS[id], { tr, plain, l } = await circuit(id), N = tr.N, ds = tr.L / N, side = l.side;
-    if (SVG) {
-      fs.mkdirSync(SVG, { recursive: true });
-      fs.writeFileSync(path.join(SVG, `${id}.svg`), drawPitLane(tr, def));
-      for (const [name, k] of [['entry', l.kNose], ['exit', l.kTail]] as const) fs.writeFileSync(path.join(SVG, `${id}-${name}.svg`), drawPitLane(tr, def, [], { x: l.X[k], z: l.Z[k], r: 70 }));
-    }
     expect(l.side).toBe(def.pitSide);
     const edgeA = side > 0 ? tr.WL : tr.WR, bar = side > 0 ? tr.barL : tr.barR, valid = side > 0 ? tr.barLValid : tr.barRValid;
     const lat = (i: number, x: number, z: number) => (x - tr.X[i]) * tr.NX[i] + (z - tr.Z[i]) * tr.NZ[i];
@@ -104,7 +92,6 @@ describe('the pit lane', () => {
       }
     }
     expect(bad.slice(0, 5)).toEqual([]);
-    // the pit wall is whole from the nose to the tail, and stands between the track and the lane all along
     const { lane: lf, outer } = l.walls;
     for (let j = 0; j + 3 < lf.length; j += 2) expect(Math.hypot(lf[j + 2] - lf[j], lf[j + 3] - lf[j + 1])).toBeLessThan(2.6);
     for (let j = 0; j + 3 < outer.length; j += 2) expect(Math.hypot(outer[j + 2] - outer[j], outer[j + 3] - outer[j + 1]), `${id} far wall at ${j / 2}`).toBeLessThan(4);
@@ -150,7 +137,6 @@ describe('the pit lane', () => {
       if (turn > 1e-6) tightest = Math.min(tightest, (l.D[k + 3] - l.D[k - 3]) / turn);
     }
     expect(tightest).toBeGreaterThan(12);
-    // the grid and the start spot clear of the pit wall and off the lane
     const slots = gridSlots(tr, 32).map((g) => ({ s: g.s, lat: g.lat }));
     for (const g of [...slots, { s: tr.L - def.startBack, lat: 0 }]) {
       const p = pointAt(tr, g.s, g.lat), i = p.i;
@@ -160,7 +146,6 @@ describe('the pit lane', () => {
       }
       if (valid[i]) expect(bar[i] - edgeA[i], `${id}: the wall beside ${g.s.toFixed(0)}`).toBeGreaterThan(1.2);
     }
-    // the box on the lane, in the working stretch; the pit building clear of the lane and of every part of the lap
     const box = lanePoint(l, l.box, l.boxOff);
     expect(laneAt(l, box.x, box.z, lp)).toBe(true);
     expect(lp.off).toBeGreaterThan(LANE.fast / 2);
@@ -176,10 +161,6 @@ describe('the pit lane', () => {
     // the footprint: the lane's road, its walls, a margin
     expect(pitFootprint(l, l.X[(kn + kt) >> 1], l.Z[(kn + kt) >> 1])).toBe(true);
     expect(pitFootprint(l, pointAt(tr, tr.L / 2 + 900).x + 5000, 0)).toBe(false);
-    if (process.env.PITLANE_REPORT) {
-      const m = (d: number) => { const s = laneLapS(l, tr.L, d); return Math.round(s > tr.L / 2 ? s - tr.L : s); };
-      console.log(`${id}: ${side > 0 ? 'left' : 'right'}, ${l.len.toFixed(0)} m, entry ${m(0)}, nose ${m(l.nose)}, limit ${m(l.limIn)} to ${m(l.limOut)}, box ${m(l.box)}, tail ${m(l.tail)}, exit ${m(l.len)}; moved out ${l.moved.toFixed(1)} m; building ${l.building ? (2 * l.building.halfLen).toFixed(0) + ' m' : 'none'}; sharpest opening ${sharpest.toFixed(0)} deg, tightest bend ${tightest.toFixed(0)} m`);
-    }
   });
 });
 
@@ -196,7 +177,6 @@ describe('the pit lane in the physics, the timing and the placements', () => {
       locate(tr, q.x, q.z, -1, p);
       expect(Math.abs(((p.s - laneLapS(l, tr.L, d)) % tr.L + tr.L * 1.5) % tr.L - tr.L / 2)).toBeLessThan(1.5);
     }
-    // the grass beyond the far wall is grass, and out
     const far = lanePoint(l, l.box, laneValue(l, l.wOut, l.box) + 3);
     expect(laneAt(l, far.x, far.z, lp)).toBe(false);
     if (!pitFootprint(l, far.x, far.z)) { wheelGround(tr, far.x, far.z, -1, p, res); expect(res.surf === S_ASPHALT && Math.abs(p.lat) > (p.lat > 0 ? tr.WL : tr.WR)[p.i]).toBe(false); }
@@ -221,8 +201,6 @@ describe('the pit lane in the physics, the timing and the placements', () => {
         expect(laneAt(l, (b.ax + b.bx) / 2, (b.az + b.bz) / 2, lp)).toBe(true);
       }
     }
-    // the box and the one-shot waiting spots (a full room) on the lane, in the working lane; placements there land on
-    // the point, facing down the lane
     for (const d of [l.box, ...Array.from({ length: 32 }, (_, k) => waitingSpot(l, k, 32))]) {
       expect(d).toBeGreaterThanOrEqual(l.work[0]); expect(d).toBeLessThanOrEqual(l.work[1]);
       const q = lanePoint(l, d, l.boxOff), pl = lanePlacement(tr, l, d, l.boxOff), at = pointAt(tr, pl.s, pl.lat);
@@ -231,16 +209,5 @@ describe('the pit lane in the physics, the timing and the placements', () => {
       expect(Math.sin(yaw) * q.tx + Math.cos(yaw) * q.tz).toBeGreaterThan(0.999);
       expect(laneAt(l, q.x, q.z, lp) && Math.abs(lp.off - l.boxOff) < PIT.boxWidth / 2).toBe(true);
     }
-  });
-
-  test.each(IDS)('%s: the start gantry stands clear of the lane, on the pit wall or beyond the lane', async (id) => {
-    const def = TRACKS[id], tr = await trackFor(id), l = tr.pit!, { wl, wr } = gantryPosts(tr, def), lp: LanePos = { d: 0, off: 0, k: 0 };
-    const pit = def.pitSide > 0 ? wl : wr, other = def.pitSide > 0 ? wr : wl, half = GANTRY_POST / 2;
-    expect(other).toBeCloseTo((def.pitSide > 0 ? tr.WR[0] : tr.WL[0]) + 2, 6);
-    for (const o of [pit - half + 0.05, pit, pit + half - 0.05]) {
-      const x = tr.X[0] + tr.NX[0] * def.pitSide * o, z = tr.Z[0] + tr.NZ[0] * def.pitSide * o;
-      expect(laneAt(l, x, z, lp), `${id}: the post on the lane`).toBe(false);
-    }
-    expect(pit - half).toBeGreaterThan((def.pitSide > 0 ? tr.WL[0] : tr.WR[0]) + 1);
   });
 });

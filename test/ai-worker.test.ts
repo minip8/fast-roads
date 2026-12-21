@@ -10,8 +10,7 @@ import { PROTOCOL_VERSION } from '../src/ai/protocol';
 import { VecEnv } from '../src/ai/vec';
 
 // The RL worker as the trainer runs it: built by vite.env.config.ts (into a temporary folder), started as its own
-// Node process, driven over the binary protocol by the reference client (ai/client.mjs). It must agree bit for bit
-// with the same environments run in this process.
+// Node process, driven over the binary protocol by the reference client (ai/client.mjs).
 
 let dir = '';
 beforeAll(async () => {
@@ -41,10 +40,10 @@ describe('worker', () => {
     let ended = 0;
     for (let s = 0; s < 50; s++) {
       for (let k = 0; k < 6; k++) a[k] = k % 2 ? 0.8 : 0.2 * Math.sin(s * 0.3 + k);
-      if (s % 10 === 0) a[0] = a[1] = Number.NaN;   // the autopilot drives env 0 now and then
+      if (s % 10 === 0) a[0] = a[1] = Number.NaN;
       const r = await w.step(a);
       local.step(a);
-      expect(r.obs).toEqual(local.obs);   // bit for bit, across processes
+      expect(r.obs).toEqual(local.obs);
       expect(r.reward).toEqual(local.reward);
       expect(r.info).toEqual(local.info);
       expect([...r.terminated]).toEqual([...local.terminated]);
@@ -56,7 +55,6 @@ describe('worker', () => {
     expect(ended).toBe(3);   // every episode truncated at 2 s, 40 steps in
     local.dispose();
 
-    // a bad message is answered with an error, and the worker carries on
     w.sendFrame(MSG.step, 2, new Uint8Array(16));
     await expect(w.expect(MSG.stepOk)).rejects.toThrow(/expected 3 environments/);
     expect((await w.reset({ car: 'drift', start: 'flying' })).obs.length).toBe(3 * w.D);

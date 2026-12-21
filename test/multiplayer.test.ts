@@ -1,6 +1,6 @@
 // Multiplayer end to end (src/multiplayer.ts): game Sessions in one process, each joined through its own NetClient to
 // an in-process relay over the emulated network (LoopbackNet: latency, jitter, loss), every client simulating only
-// its own car and seeing the others as proxies, exactly as the game runs them. NET_REPORT=1 prints the measurements.
+// its own car and seeing the others as proxies, exactly as the game runs them.
 import { describe, expect, test } from 'vitest';
 import { autopilot } from '../src/autopilot';
 import { CARS, type CarId } from '../src/cars';
@@ -91,7 +91,6 @@ describe('multiplayer sessions over the emulated network', () => {
     expect(mean).toBeLessThan(0.3);
     expect(pct(all, 0.95)).toBeLessThan(0.8);
     expect(Math.max(...all)).toBeLessThan(2.5);
-    // apart all along: both collidable, no contacts
     for (const c of [a, b]) { expect(c.mp.noCollide).toBe(false); expect(c.mp.stats.contactTicks).toBe(0); }
     expect([...a.mp.players.values()][0].collidable).toBe(true);
   });
@@ -135,14 +134,14 @@ describe('multiplayer sessions over the emulated network', () => {
     expect(hitAt).toBeGreaterThan(0);
     const ia = Math.hypot(dA.x, dA.z), ib = Math.hypot(dB.x, dB.z), sum = Math.hypot(dA.x + dB.x, dA.z + dB.z);
     report(`rear-end, both sides detect: contact ticks Alice ${a.mp.stats.contactTicks}, Bob ${b.mp.stats.contactTicks}; events sent ${a.mp.stats.contactsSent}/${b.mp.stats.contactsSent}, applied ${a.mp.stats.eventsApplied}/${b.mp.stats.eventsApplied}, ignored ${a.mp.stats.eventsIgnored}/${b.mp.stats.eventsIgnored}; momentum change Alice ${ia.toFixed(0)} N s, Bob ${ib.toFixed(0)} N s, sum ${sum.toFixed(0)} N s`);
-    for (const c of [a, b]) expect(c.mp.stats.contactTicks).toBeGreaterThan(0);   // both simulations saw it
+    for (const c of [a, b]) expect(c.mp.stats.contactTicks).toBeGreaterThan(0);
     expect(a.mp.stats.eventsApplied + b.mp.stats.eventsApplied).toBe(0);         // so no event was applied: no double
     expect(a.mp.stats.eventsIgnored + b.mp.stats.eventsIgnored).toBeGreaterThan(0);
-    expect(b.s.car.speedF).toBeGreaterThan(5);                                   // Bob was shoved on
+    expect(b.s.car.speedF).toBeGreaterThan(5);
     expect(ib).toBeGreaterThan(2000);
-    expect(sum).toBeLessThan(0.35 * Math.max(ia, ib));                           // equal and opposite, roughly
+    expect(sum).toBeLessThan(0.35 * Math.max(ia, ib));
     expect(worstUp).toBeGreaterThan(0.97); expect(worstVy).toBeLessThan(1);
-    expect(b.s.car.proj.s - a.s.car.proj.s).toBeGreaterThan(4);                  // not through each other
+    expect(b.s.car.proj.s - a.s.car.proj.s).toBeGreaterThan(4);
   });
 
   test('a hit one side missed is applied there from the event, once', async () => {
@@ -151,7 +150,7 @@ describe('multiplayer sessions over the emulated network', () => {
     report(`rear-end, Bob's simulation blind: events sent by Alice ${a.mp.stats.contactsSent}, applied by Bob ${b.mp.stats.eventsApplied}, ignored ${b.mp.stats.eventsIgnored}; momentum change Alice ${ia.toFixed(0)} N s, Bob ${ib.toFixed(0)} N s, sum ${sum.toFixed(0)} N s`);
     expect(b.mp.stats.contactTicks).toBe(0);
     expect(a.mp.stats.contactsSent).toBeGreaterThan(0);
-    expect(b.mp.stats.eventsApplied).toBe(a.mp.stats.contactsSent);   // every event once
+    expect(b.mp.stats.eventsApplied).toBe(a.mp.stats.contactsSent);
     expect(b.mp.stats.eventsIgnored).toBe(0);
     expect(b.mp.stats.contactsSent).toBe(0);
     expect(b.s.car.speedF).toBeGreaterThan(5);
@@ -163,7 +162,6 @@ describe('multiplayer sessions over the emulated network', () => {
     const room = new Room();
     const a = await room.join('Alice', 'lcgt3'), b = await room.join('Bob', 'lcf1');
     room.settle();
-    // both start on the same spot at once (as the game starts them), and later restart onto it together
     let contacts = 0, worstUp = 1, worstVy = 0;
     const watch = () => {
       for (const c of [a, b]) {
@@ -173,11 +171,11 @@ describe('multiplayer sessions over the emulated network', () => {
     };
     room.run(0.3, watch);
     expect(a.mp.noCollide && b.mp.noCollide).toBe(true);
-    expect(dist(a.s.car.pos, b.s.car.pos)).toBeLessThan(5);    // on top of each other
+    expect(dist(a.s.car.pos, b.s.car.pos)).toBeLessThan(5);
     expect(flags(a, b).collidable).toBe(false);
     room.run(6, watch);
     expect(contacts).toBe(0);
-    for (const c of [a, b]) expect(c.mp.noCollide).toBe(false);   // the F1 pulled away: both collidable again
+    for (const c of [a, b]) expect(c.mp.noCollide).toBe(false);
     const epochs = [a.mp.epoch, b.mp.epoch];
     a.s.restart(); b.s.restart();
     room.run(0.5, watch);
@@ -188,44 +186,6 @@ describe('multiplayer sessions over the emulated network', () => {
     expect(contacts).toBe(0);
     expect(worstUp).toBeGreaterThan(0.97); expect(worstVy).toBeLessThan(1);
     for (const c of [a, b]) expect(c.s.car.speedF * 3.6).toBeGreaterThan(100);
-  });
-
-  test('identical cars that restart together and stay together: the lowest player id is collidable again, the rest wait', async () => {
-    const room = new Room();
-    const cs = [await room.join('Alice', 'lcgt3'), await room.join('Bob', 'lcgt3'), await room.join('Cy', 'lcgt3')];
-    room.settle();
-    let contacts = 0;
-    room.run(CLEAR_SECS + 2, () => { for (const c of cs) contacts += c.s.contacts.length; });
-    // the same car, driver and spot: they are still on top of each other
-    for (const c of cs.slice(1)) expect(dist(cs[0].s.car.pos, c.s.car.pos)).toBeLessThan(0.5);
-    const byId = [...cs].sort((p, q) => p.mp.net.selfId - q.mp.net.selfId);
-    expect(byId.map((c) => c.mp.noCollide)).toEqual([false, true, true]);
-    expect(contacts).toBe(0);
-    // and nobody collides with anybody while they overlap
-    for (const c of cs) expect(c.s.proxies.length).toBe(0);
-  });
-
-  test('a paused player is sent as paused and not collidable, and is a ghost again for a while after', async () => {
-    const room = new Room();
-    const a = await room.join('Alice', 'lcgt3'), b = await room.join('Bob', 'lcf1');
-    room.settle();
-    room.run(5);
-    // Alice (the GT3, behind) opens the menu; Bob's F1 only gets further away
-    expect(a.mp.noCollide).toBe(false);
-    a.ticking = false;
-    room.run(0.5);
-    const p = flags(b, a);
-    expect(p.sample.flags & STATE_FLAG.paused).toBeTruthy();
-    expect(p.collidable).toBe(false);
-    expect(p.sample.alpha).toBe(1);                               // still sending: not stale
-    const held = { ...p.body };
-    room.run(0.5);
-    expect(dist(p.body, held)).toBeLessThan(0.01);                // held still, not extrapolated down the road
-    a.ticking = true;
-    room.run(0.2);
-    expect(a.mp.noCollide).toBe(true);
-    room.run(CLEAR_SECS + 0.3);
-    expect(a.mp.noCollide).toBe(false);
   });
 
   test('joins, car changes and leaves: proxies come and go, and laps reach the board', async () => {

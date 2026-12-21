@@ -1,7 +1,5 @@
-// A room of game Sessions joined to an in-process relay over the emulated network (the relay's durations shortened:
-// a settings minute is 4 s, the grid 1 s), every client simulating its own car as the game does. Laps can be driven by
-// putting the car just before each timing line in turn (hopLap: a lap of a few seconds; the relay takes laps from
-// 1 s here), the rest by the autopilot. Shared by race-weekend.test.ts and oneshot.test.ts.
+// A room of game Sessions joined to an in-process relay over the emulated network (the relay's durations shortened: a
+// settings minute is 4 s, the grid 1 s), every client simulating its own car as the game does.
 import { autopilot } from '../src/autopilot';
 import type { CarId } from '../src/cars';
 import { DT } from '../src/config';

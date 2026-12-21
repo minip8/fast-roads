@@ -22,7 +22,6 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
     expect(car.rpm).toBeLessThan(car.spec.redline * 1.05);
     expect(car.prevPos.equals(car.pos)).toBe(true);
     expect(timing.lapStart).toBeNull();
-    // the autopilot through the last corners: on the road all the way, and the lap starts at the line, clean
     let out = 0, wide = 0;
     drive(30, null, () => {
       if (car.wheels.some((w) => w.out)) out++;
@@ -41,8 +40,8 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
   it('a restart mid-lap goes back there and drops the lap', async () => {
     const { car, track, timing, drive, session: s } = await session(id, { flying: true });
     const def = TRACKS.melbourne, spot = pointAt(track, track.L - def.startBack, 0);
-    car.manual = true;                        // the gear is set for the speed with either gearbox
-    drive(20, null, () => timing.lapStart != null && s.simTime > timing.lapStart + 3);   // over the line and into the lap
+    car.manual = true;
+    drive(20, null, () => timing.lapStart != null && s.simTime > timing.lapStart + 3);
     expect(timing.lapStart).not.toBeNull();
     expect(Math.hypot(car.pos.x - spot.x, car.pos.z - spot.z)).toBeGreaterThan(300);
     const restartAt = s.simTime;
@@ -51,7 +50,7 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
     expect(car.speedF).toBeCloseTo(def.flying[id] / 3.6, 1);
     expect(car.gear).toBeGreaterThan(0);
     expect([timing.lapStart, timing.laps.length]).toEqual([null, 0]);
-    drive(30, null, () => timing.lapStart != null);   // the next lap starts at the line, clean
+    drive(30, null, () => timing.lapStart != null);
     expect(timing.lapStart).not.toBeNull();
     expect([timing.valid, timing.laps.length]).toEqual([true, 0]);
     expect(timing.lapStart!).toBeGreaterThan(restartAt + 8);
@@ -84,15 +83,15 @@ describe('track limits in the run-up', () => {
     };
     const t = new Timing(track, 'test.runup', def.startBack);
     const lapOn = (next: number) => { t.reset(); t.lapStart = 0; t.next = next; t.events.length = 0; };
-    lapOn(2);                                             // the middle sector: not the run-up
+    lapOn(2);
     let car = off(track.L * 0.5);
     t.tick(car.pos, car.pos, 10, DT, car);
     expect([t.valid, t.nextInvalid, t.events]).toEqual([false, '', [{ type: 'invalid', reason: 'TRACK LIMITS', laps: 'this' }]]);
-    lapOn(0);                                             // the last sector, in the run-up
+    lapOn(0);
     car = off(track.L - def.startBack / 2);
     t.tick(car.pos, car.pos, 10, DT, car);
     expect([t.valid, t.nextInvalid, t.events]).toEqual([false, 'TRACK LIMITS', [{ type: 'invalid', reason: 'TRACK LIMITS', laps: 'both' }]]);
-    t.tick(car.pos, car.pos, 10 + DT, DT, car);           // once
+    t.tick(car.pos, car.pos, 10 + DT, DT, car);
     expect(t.events).toHaveLength(1);
     lapOn(0);                                             // the last sector, before the run-up
     car = off(track.L - def.startBack - 50);

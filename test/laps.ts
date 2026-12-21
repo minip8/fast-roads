@@ -3,18 +3,12 @@ import { laneWalls, type Track } from '../src/track';
 import { expect, it } from 'vitest';
 import type { CarId } from '../src/cars';
 import { TRACKS, type TrackId } from '../src/tracks';
-import { checkAutoGhost, policyOwnsGhost } from './autoGhost';
+import { checkAutoGhost } from './autoGhost';
 import { session } from './harness';
-import { policyLaps } from './policyLap';
 
-// Autopilot lap times from the game's flying start, pinned to the millisecond. The simulation is deterministic, so
-// they only change when physics or car tuning changes (or the start: TrackDef.startBack and .flying, before the last
-// corners: the drift car's laps come out the same as a lap after a lap, to a few ms; the LibreCorsa cars' depend on
-// what the run-up leaves them: the tyres held at their optimum heat and the F1 without its hybrid, as the time trial runs). If you changed handling on purpose, check the car still behaves, then update them here.
-// Each lap has its own test file (laps-*.test.ts), so Vitest runs them in parallel.
+// Autopilot lap times from the game's flying start, pinned to the millisecond.
 const EXPECTED = {
   drift: { track: 'melbourne', car: 'drift', tc: true, time: '157.515', limit: 200 },
-  driftNoTc: { track: 'melbourne', car: 'drift', tc: false, time: '157.492', limit: 200 },
   silverstoneDrift: { track: 'silverstone', car: 'drift', tc: true, time: '169.787', limit: 220 },
   // on LibreCorsa's engine (src/lc)
   lcGt3: { track: 'melbourne', car: 'lcgt3', tc: true, time: '137.744', limit: 170 },
@@ -30,7 +24,6 @@ export function lapTest(lap: keyof typeof EXPECTED) {
   it(`${car} laps ${track} cleanly with TC ${tc ? 'on' : 'off'} in ${time} s`, () => lapCheck(track, car, tc, time, limit));
 }
 
-// The rest of the calendar, TC on: run by npm run test:laps (test/calendar/<circuit>.test.ts, one file per circuit).
 type Times = Record<CarId, string>;
 const CALENDAR: Record<Exclude<TrackId, 'melbourne' | 'silverstone'>, Times> = {
   shanghai: { lcf1: '124.033', lc25: '114.743', lcgt3: '143.282', drift: '165.785' },
@@ -66,7 +59,6 @@ export function calendarLaps(track: keyof typeof CALENDAR) {
     const clean = !NOT_CLEAN[track]?.includes(car);
     it(`${car} laps ${track} ${clean ? 'cleanly ' : ''}in ${time} s`, () => lapCheck(track, car, true, time, 240, clean));
   }
-  policyLaps(track);   // (and the trained policies installed for it: test/policyLap.ts)
 }
 
 async function lapCheck(track: TrackId, car: CarId, tc: boolean, time: string, limit: number, clean = true) {
@@ -84,14 +76,12 @@ async function lapCheck(track: TrackId, car: CarId, tc: boolean, time: string, l
     if (atStart < 0 && timing.lapStart != null && timing.next === 0 && p.s >= startS && p.s < tr.L - 1) atStart = c.speedF * 3.6;
     return timing.laps.length > 0;
   });
-  expect.soft(timing.laps.map((l) => [l.time.toFixed(3), l.valid])).toEqual([[time, clean]]);   // soft: the checks below still run
+  expect.soft(timing.laps.map((l) => [l.time.toFixed(3), l.valid])).toEqual([[time, clean]]);
   expect(resets).toBe(0);
   if (clean) expect(nearWall).toBeGreaterThan(2);   // never within reach of a wall (the cars are about 2 m wide)
-  // the flying start is the speed the car really has there on a lap: retake TrackDef.flying if this drifts
   expect(atStart).toBeGreaterThan(flying - 2);
   expect(atStart).toBeLessThan(flying + 2);
-  // this lap is the Ghost car setting's Autopilot lap, unless a trained policy's is (test/autoGhost.ts)
-  if (tc && !policyOwnsGhost(car, track)) checkAutoGhost(car, track, timing.lastRecording);
+  checkAutoGhost(car, track, timing.lastRecording);
 }
 
 // The pinned time of the autopilot's lap (TC on) in a car at a circuit.

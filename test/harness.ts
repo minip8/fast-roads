@@ -14,18 +14,13 @@ import { TRACKS, type TrackId } from '../src/tracks';
 import type { DriveInput, Vehicle } from '../src/vehicle';
 
 const tracks: Partial<Record<TrackId, Track>> = {};
-// Each circuit is built once per test file.
 export async function trackFor(id: TrackId): Promise<Track> {
   return tracks[id] ??= await loadCircuit(TRACKS[id]);
 }
 
-// Where a car starting at rest is put: on the start straight, this far before the line (m). The game's start spot is
-// before the last corner, with no room for manoeuvres from a standstill.
+// Where a car starting at rest is put: on the start straight, this far before the line (m).
 export const REST_BACK: Partial<Record<TrackId, number>> = { melbourne: 160, silverstone: 60 };
 
-// `walls: false` removes the barriers, for manoeuvres that need more room than the walled start straight has.
-// The car starts at rest on the start straight (REST_BACK); `flying: true` starts it as the game does, at the
-// circuit's start spot at flying-lap speed.
 export async function session(carId: CarId, { tc = true, walls = true, track = 'melbourne' as TrackId, flying = false } = {}) {
   await RAPIER.init();
   const def = TRACKS[track], tr = await trackFor(track), rest = REST_BACK[track];

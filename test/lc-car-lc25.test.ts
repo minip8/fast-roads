@@ -10,7 +10,7 @@ describe('lc25', () => {
     const { car, drive } = await session('lc25');
     const v = lc(car).vehicle;
     drive(8, (c) => inp({ throttle: cruise(c, 40, 0.7) }), () => car.speedF > 38);
-    expect(v.drsOpen).toBe(false);                    // not below full throttle
+    expect(v.drsOpen).toBe(false);
     drive(1, () => inp({ throttle: 1 }), () => v.drsOpen);
     expect(v.drsOpen).toBe(true);
     drive(0.05, () => inp({ brake: 0.3 }));

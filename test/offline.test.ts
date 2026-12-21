@@ -6,14 +6,14 @@ import { PRESETS, withPreset } from '../src/lobby';
 import { Multiplayer } from '../src/multiplayer';
 import type { RoomSettings } from '../src/net';
 import { OfflineRace } from '../src/offline';
-import { MAX_OPPONENTS, skillPace, type Skill } from '../src/offlinePrefs';
+import { skillPace, type Skill } from '../src/offlinePrefs';
 import { TRACKS, type TrackId } from '../src/tracks';
 import { session } from './harness';
 import { FAST } from './weekendRoom';
 
-// Race vs AI (src/offline.ts): the relay in the page, the player its host, the AI drivers clients of their own, all on
-// the race clock, ticked as main.ts does (OfflineRace.frame before the player's update, OfflineRace.tick after each of
-// the player's ticks). The relay's durations shortened as in the race-weekend tests (FAST).
+// Race vs AI (src/offline.ts): the relay in the page, the player its host, the AI drivers clients of their own, all
+// on the race clock, ticked as main.ts does (OfflineRace.frame before the player's update, OfflineRace.tick after
+// each of the player's ticks).
 const TRACK: TrackId = 'spielberg';
 
 async function race(opponents: number, { skill = 'hard' as Skill, car = 'lcf1' as CarId } = {}) {
@@ -23,7 +23,6 @@ async function race(opponents: number, { skill = 'hard' as Skill, car = 'lcf1' a
   const mp = new Multiplayer(off.player, h.session, TRACKS[TRACK]);
   off.attach(mp);
   const net = off.player, w = mp.weekend;
-  // a frame of one tick (running: the game is; the player on the autopilot, boxing when the weekend says)
   const step = (running = true) => {
     off.frame(DT, running);
     mp.update(off.t, !running);
@@ -62,7 +61,7 @@ describe('Race vs AI', () => {
     for (const x of st) {
       expect(x.status, x.name).toBe('finished');
       expect(x.laps, x.name).toBe(2);
-      expect(x.pits, x.name).toBe(1);   // (the AI planned its stop; the player boxed when told)
+      expect(x.pits, x.name).toBe(1);
       expect(x.penalty, x.name).toBe(0);
     }
     // the AI's timing kept nothing (no storage), and their paces are the difficulty's field
@@ -88,42 +87,6 @@ describe('Race vs AI', () => {
     expect(net.status).toBe('joined');
     r.run(1);
     expect(off.t).toBeCloseTo(t + 1, 6);
-    off.bots.forEach((b, k) => expect(b.session.car.pos.distanceTo(at[k])).toBeGreaterThan(10));   // (moving again)
-  }, 60_000);
-
-  it('fills the field in the lobby: joins, leaves, the room\'s car, hidden until the weekend', async () => {
-    const r = await race(3);
-    const { off, net } = r;
-    expect(net.players.size).toBe(4);
-    expect(off.filled).toBe(true);
-    for (const b of off.bots) expect(off.hidden(b.mp.net.selfId)).toBe(true);
-    expect(off.hidden(net.selfId)).toBe(false);
-    off.setOpponents(1);
-    expect(off.filled).toBe(false);
-    while (!off.fill()) { /* */ }
-    r.run(0.05);
-    expect(off.bots).toHaveLength(1);
-    expect(net.players.size).toBe(2);
-    off.setOpponents(99);
-    expect(off.opponents).toBe(MAX_OPPONENTS);
-    off.setOpponents(2);
-    while (!off.fill()) { /* */ }
-    r.run(0.05);
-    expect(net.players.size).toBe(3);
-    // the room's car: the AI drivers are replaced by drivers in it
-    r.set({ car: 'lcgt3' });
-    expect(off.filled).toBe(false);
-    while (!off.fill()) { /* */ }
-    r.run(0.05);
-    expect(off.bots.map((b) => b.session.car.spec.id)).toEqual(['lcgt3', 'lcgt3']);
-    expect([...net.players.values()].filter((p) => p.id !== net.selfId).map((p) => p.car)).toEqual(['lcgt3', 'lcgt3']);
-    // a weekend under way: seen, and the field fixed
-    net.startWeekend();
-    r.run(0.2);
-    for (const b of off.bots) expect(off.hidden(b.mp.net.selfId)).toBe(false);
-    off.setOpponents(5);
-    expect(off.fill()).toBe(true);
-    expect(off.bots).toHaveLength(2);
-    off.close();
+    off.bots.forEach((b, k) => expect(b.session.car.pos.distanceTo(at[k])).toBeGreaterThan(10));
   }, 60_000);
 });

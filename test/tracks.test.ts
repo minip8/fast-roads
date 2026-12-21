@@ -17,7 +17,6 @@ import { trackFor } from './harness';
 for (const def of Object.values(TRACKS)) {
   it(`${def.id}: the right length, its own best-times key, a start spot before the last corner, walls and buildings`, async () => {
     const tr = await trackFor(def.id), ds = tr.L / tr.N;
-    // the lap is as long as the real one (catches a projection or scale mistake in scripts/tracks/convert.mjs)
     expect(Math.abs(tr.L / 1000 / def.lengthKm - 1)).toBeLessThan(0.015);
     expect(Object.values(TRACKS).filter((t) => t.storeKey === def.storeKey)).toHaveLength(1);
     // the start spot: before at least one corner (radius 250 m or less: Baku's last braking corner, smoothed, is about
@@ -30,7 +29,6 @@ for (const def of Object.values(TRACKS)) {
     const spot = wrapI(-at, tr.N);
     expect([tr.WL[spot] > 4, tr.WR[spot] > 4, !!tr.barLValid[spot], !!tr.barRValid[spot]]).toEqual([true, true, true, true]);
     expect(surfaceAt(tr, spot, 0, tr.S[spot], { surf: 0, h: 0 })).toBe(S_ASPHALT);
-    // a flying-lap speed for every car
     for (const car of Object.keys(CARS) as CarId[]) expect(def.flying[car]).toBeGreaterThan(60);
     // walls on both sides all the way round, except where another part of the circuit runs through (Suzuka's
     // crossover, the other side of a hairpin): there the wall would stand on the other road; and at the pit lane's
@@ -101,11 +99,9 @@ for (const def of Object.values(TRACKS)) {
     }
     for (const b of bridgeSpots(tr, def)) {
       for (const [x, z] of b.legs) expect(inWalls(x, z, 0.1), `${def.id}: a bridge's leg`).toBeNull();
-      // its deck crosses this stretch only
       for (const [x, z] of b.deck) expect(clearOf(tr, def, [[x, z]], { skip: [b.i - 60, b.i + 60], margin: 1 })).toBe(true);
       for (const [x, z] of b.deck) expect(onLane(x, z, 1), `${def.id}: a bridge over the pit lane`).toBe(false);
     }
-    // the stands too
     for (const b of standBays(tr, def)) expect(onLane(b.x, b.z, 8), `${def.id}: a stand`).toBe(false);
     // deterministic: every client and every reload places the same
     expect(treeSpots(tr, def)).toEqual(trees);

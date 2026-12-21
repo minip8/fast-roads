@@ -5,7 +5,7 @@ import type { CompoundId, Conditions } from '../src/conditions';
 import { LcCar } from '../src/lc/lcCar';
 import { session } from './harness';
 
-export const STRETCH_M = 2000;   // the first 2 km of the lap at Melbourne, about a third of it
+export const STRETCH_M = 2000;
 
 type Harness = Awaited<ReturnType<typeof session>>;
 

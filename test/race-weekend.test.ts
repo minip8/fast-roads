@@ -45,7 +45,7 @@ describe('a race weekend in the game', () => {
     expect(grid.map((id) => alice.mp.net.players.get(id)!.name)).toEqual(['Cy', 'Alice', 'Bob']);
     const slots = gridSlots(alice.s.track, 32);
     for (const c of all) {
-      c.driver = full;   // flat out on the grid: held all the same
+      c.driver = full;
       const k = c.mp.net.gridSlot()!, g = slots[k];
       expect(c.s.car.proj.s).toBeCloseTo(g.s, 0); expect(c.s.car.proj.lat).toBeCloseTo(g.lat, 0);
       expect(c.s.storeTag).toBe('.race');
@@ -61,7 +61,7 @@ describe('a race weekend in the game', () => {
     for (const [k, c] of all.entries()) { const d = distXZ(c.s.car.pos, at[k]); if (d > 0.5) movedEarly++; }
     expect(movedEarly).toBe(0);
     expect(sawLights).toBe(true);
-    for (const c of all) c.driver = null;   // the autopilot drives off the grid and over the line
+    for (const c of all) c.driver = null;
     expect(alice.mp.weekend.lapState).toEqual({ text: 'LAP 1/2', clock: true });
     room.until(() => all.every((c) => !c.s.timing.standing), 8, 'the first crossing');
     // lap 1: Cy, Alice, Bob in order
@@ -74,7 +74,6 @@ describe('a race weekend in the game', () => {
     const w = alice.mp.weekend, lane = w.lane, tr = alice.s.track;
     expect(Math.max(...alice.s.car.tyreWear)).toBeGreaterThan(0);
     w.nextCompound = 'hard';
-    // (the autopilot pits by itself while the request is on: Weekend.pitPlan)
     w.setPitRequest(true);
     alice.driver = null;
     alice.s.car.placeAt((lane.sStart - 300 + tr.L) % tr.L, 0, 40);
@@ -98,7 +97,6 @@ describe('a race weekend in the game', () => {
     room.run(3, () => { if (w.pit.inLane && w.pit.dist > lane.limIn + 20 && w.pit.dist < lane.limOut) over = Math.max(over, alice.s.car.speedF * 3.6); });
     expect(over).toBeGreaterThan(70); expect(over).toBeLessThan(84);
     alice.driver = null;
-    // Bob recovers: put back where he is, stopped, held as a ghost; his lap goes on
     room.run(1);
     const bp = bob.s.car.pos.clone(), lapStart = bob.s.timing.lapStart;
     bob.mp.requestRestart();
@@ -128,7 +126,6 @@ describe('a race weekend in the game', () => {
     // the time trial's best times were never touched; the weekend's laps went under their own keys
     for (const c of all) expect(localStorage.getItem(DEF.storeKey + c.s.car.spec.storeKey)).toBeNull();
     expect(localStorage.getItem(DEF.storeKey + '.drift.mp')).not.toBeNull();
-    // leaving the room: the time trial again
     alice.mp.close();
     expect(alice.s.timing.pitLaneInvalid).toBe(true);   // (a lap through the lane is the time trial's no lap again)
     expect(alice.s.conditions.wearScale).toBe(0);

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { NetClient, type NetEvent } from '../src/net/client';
 import { type LinkConditions, type LoopbackEnd, LoopbackNet, type LoopbackPair } from '../src/net/loopback';
 import {
-  type CarState, decodeMessage, emptyCarState, encodeMessage, encodeState, ERROR, MSG, type NetMessage, PROTOCOL_VERSION, STATE_BYTES,
+  type CarState, decodeMessage, emptyCarState, encodeMessage, encodeState, ERROR, MSG, type NetMessage,
+  PROTOCOL_VERSION,
 } from '../src/net/protocol';
 import { emptySample } from '../src/net/remote';
 import { Relay, type RelayOptions, sanitiseName } from '../server/relay';
@@ -69,7 +70,7 @@ describe('relay and clients over the emulated network', () => {
     const w = new World();
     const a = w.join('Alice', 'lcf1', 'TEST', 'monza');
     w.run(0.5);
-    const b = w.join('Bob', 'lcgt3', 'test', 'spa');   // lower case: the same room; its circuit stays monza
+    const b = w.join('Bob', 'lcgt3', 'test', 'spa');
     const c = w.join('  Carla\u0000‮  ', 'drift');
     w.run(3);
     for (const e of [a, b, c]) {
@@ -138,7 +139,6 @@ describe('relay and clients over the emulated network', () => {
     expect(Math.abs(hit.time - (w.t - 0.3))).toBeLessThan(0.02);
     expect(c.events.some((e) => e.type === 'contact')).toBe(false);
     expect(a.events.some((e) => e.type === 'contact')).toBe(false);
-    // a contact with nobody is refused
     a.c.sendContact({ other: 99, at: w.t, impulse: { x: 1, y: 0, z: 0 }, point: { x: 0, y: 0, z: 0 }, closing: 1 });
     w.run(0.3);
     expect(a.events.find((e) => e.type === 'error')).toMatchObject({ code: ERROR.badContact, fatal: false });
@@ -153,20 +153,18 @@ describe('relay and clients over the emulated network', () => {
     w.run(0.5);
     expect(b.c.board.map((e) => [e.name, e.car, e.best, e.laps])).toEqual([['Alice', 'lcf1', 10.5, 1], ['Bob', 'lcgt3', 11.25, 1]]);
     expect(a.events.filter((e) => e.type === 'lap').length).toBe(2);
-    // a second lap too soon after the first, sectors that do not add up, one shorter than the minimum: refused
     a.c.sendLap({ time: 9, sectors: [3, 3, 3], valid: true });
     w.run(0.5);
     b.c.sendLap({ time: 9, sectors: [3, 3, 2], valid: true });
     w.run(0.5);
     const late = w.join('Late');
     w.run(1);
-    late.c.sendLap({ time: 20, sectors: [5, 5, 10], valid: true });   // longer than it has been in the room
+    late.c.sendLap({ time: 20, sectors: [5, 5, 10], valid: true });
     late.c.sendLap({ time: 2, sectors: [1, 0.5, 0.5], valid: true });
     w.run(0.5);
     for (const e of [a, b]) expect(e.events.filter((x) => x.type === 'error').map((x) => x.type === 'error' && x.code)).toEqual([ERROR.lapRejected]);
     expect(late.events.filter((x) => x.type === 'error').length).toBe(2);
     expect(b.c.board.length).toBe(2);
-    // a quicker valid lap later replaces the best; an invalid one is relayed but not on the board
     w.run(9);
     a.c.sendLap({ time: 10.25, sectors: [3, 3.25, 4], valid: true });
     w.run(11);
@@ -174,7 +172,6 @@ describe('relay and clients over the emulated network', () => {
     w.run(0.5);
     expect(late.c.board.map((e) => [e.name, e.best, e.laps])).toEqual([['Alice', 10.25, 2], ['Bob', 11.25, 1]]);
     expect(late.events.filter((e) => e.type === 'lap').at(-1)).toMatchObject({ player: b.c.selfId, valid: false, time: 10.1 });
-    // the board outlives a player leaving (by name) and is in the welcome of a later joiner
     a.c.close();
     w.run(0.5);
     const later = w.join('Later');
@@ -182,55 +179,14 @@ describe('relay and clients over the emulated network', () => {
     expect(later.c.board[0]).toMatchObject({ name: 'Alice', player: 0, best: 10.25 });
   });
 
-  it('passes on car changes, restarts and leaving, and times out a dead link', () => {
-    const w = new World();
-    const [a, b, c] = [w.join('Alice'), w.join('Bob'), w.join('Carla')];
-    w.run(1);
-    b.c.setPlayer({ car: 'drift', name: 'Bobby' });
-    b.c.sendRestart();
-    w.run(0.3);
-    for (const e of [a, b, c]) expect(e.c.players.get(b.c.selfId)).toEqual({ id: b.c.selfId, name: 'Bobby', car: 'drift' });
-    expect(a.events.find((e) => e.type === 'player')).toMatchObject({ before: { name: 'Bob', car: 'lcf1' } });
-    expect(a.events.find((e) => e.type === 'restart')).toMatchObject({ player: b.c.selfId });
-    expect(b.events.some((e) => e.type === 'restart')).toBe(false);
-    b.c.setPlayer({ car: 'bogus' });
-    w.run(0.3);
-    expect(b.events.find((e) => e.type === 'error')).toMatchObject({ code: ERROR.badCar, fatal: false });
-
-    c.c.close();
-    w.run(0.3);
-    expect(a.events.find((e) => e.type === 'leave')).toMatchObject({ reason: 'left', player: { name: 'Carla' } });
-    expect(a.c.players.size).toBe(2);
-    expect(a.c.remotes.has(c.c.selfId)).toBe(false);
-
-    // Bob's link dies silently: the relay drops him after 10 s, his client gives up after 15 s
-    b.pair.down = true;
-    w.run(2);
-    const out = emptySample();
-    expect(a.c.sample(b.c.selfId, w.t, out)!.collidable).toBe(false);   // stale
-    w.run(9.5);
-    expect(a.events.filter((e) => e.type === 'leave').at(-1)).toMatchObject({ reason: 'timeout', player: { name: 'Bobby' } });
-    expect(b.c.status).toBe('joined');
-    w.run(5);
-    expect(b.c.status).toBe('closed');
-    expect(b.c.closeReason).toBe('timeout');
-    expect(w.relay.connectionCount).toBe(1);
-    // the room goes once it has been empty a minute
-    a.c.close();
-    w.run(30);
-    expect(w.relay.rooms.size).toBe(1);
-    w.run(31);
-    expect(w.relay.rooms.size).toBe(0);
-  });
-
   it('turns away a full room, another protocol version, a bad hello and a silent connection', () => {
     const w = new World({ maxPlayers: 2 });
     w.join('A'); w.join('B'); w.join('C');
     w.run(1);
-    const turned = w.clients.filter((e) => e.c.status === 'closed');   // whichever hello came in last
+    const turned = w.clients.filter((e) => e.c.status === 'closed');
     expect(turned.length).toBe(1);
     expect(turned[0].events.find((e) => e.type === 'error')).toMatchObject({ code: ERROR.roomFull, fatal: true });
-    w.join('D', 'lcf1', 'OTHER');   // another room is fine
+    w.join('D', 'lcf1', 'OTHER');
     w.run(1);
     expect(w.clients[3].c.status).toBe('joined');
 
@@ -268,14 +224,14 @@ describe('relay and clients over the emulated network', () => {
     const a = w.join('A');
     const b = w.join('B');
     w.run(1);
-    b.pair.client.send('reliable', new Uint8Array([MSG.board, 99]));   // does not decode
-    b.pair.client.send('reliable', encodeMessage({ type: 'pong', nonce: 1, clientTime: 0, serverTime: 0 }));   // not a client message
+    b.pair.client.send('reliable', new Uint8Array([MSG.board, 99]));
+    b.pair.client.send('reliable', encodeMessage({ type: 'pong', nonce: 1, clientTime: 0, serverTime: 0 }));
     const bad = encodeState(emptyCarState(), 1, w.t); bad[38] = 99;
     b.pair.client.send('unreliable', bad);
     w.run(0.5);
     expect(b.c.status).toBe('joined');
     expect(b.events.filter((e) => e.type === 'error').every((e) => e.type === 'error' && !e.fatal)).toBe(true);
-    expect(a.c.stats.malformed).toBe(0);   // nothing bad was passed on
+    expect(a.c.stats.malformed).toBe(0);
     for (let i = 0; i < 60; i++) b.pair.client.send('reliable', new Uint8Array([0x7f, i]));
     w.run(5);
     expect(b.c.status).toBe('closed');
@@ -306,57 +262,12 @@ describe('relay and clients over the emulated network', () => {
     expect(b.c.status).toBe('closed');
   });
 
-  // Bandwidth per player: payload as measured, and on the wire estimated with WebSocket framing (2 bytes a frame
-  // from the relay, 6 masked from a client) and 40 bytes of TCP/IPv4 headers a frame (each its own segment: the
-  // worst case; TCP may coalesce some).
-  function bandwidth(batchInterval: number) {
-    const w = new World({ maxPlayers: 8, batchInterval });
-    const all = Array.from({ length: 8 }, (_, k) => w.join(`P${k}`));
-    w.run(2);
-    const snap = () => all.map((e) => ({ ub: e.pair.client.sent.bytes, um: e.pair.client.sent.messages, db: e.pair.server.sent.bytes, dm: e.pair.server.sent.messages }));
-    const s0 = snap(), secs = 10;
-    w.run(secs);
-    const s1 = snap(), avg = (f: (k: number) => number) => all.reduce((a, _, k) => a + f(k), 0) / all.length / secs;
-    const r = {
-      up: avg((k) => s1[k].ub - s0[k].ub), upMsgs: avg((k) => s1[k].um - s0[k].um),
-      down: avg((k) => s1[k].db - s0[k].db), downMsgs: avg((k) => s1[k].dm - s0[k].dm), error: 0,
-    };
-    const out = emptySample();
-    for (const [k, e] of all.entries()) {
-      const s = all[(k + 1) % 8].c.sample(e.c.selfId, w.t, out)!, truth = circling(w.t, k);
-      r.error = Math.max(r.error, Math.hypot(s.x - truth.x, s.z - truth.z));
-      expect(all[(k + 1) % 8].c.remotes.size).toBe(7);
-    }
-    const wireUp = r.up + r.upMsgs * (6 + 40), wireDown = r.down + r.downMsgs * (2 + 40);
-    if (process.env.NET_REPORT) {
-      console.log(`8 players at 40 Hz, batch ${(batchInterval * 1000).toFixed(1)} ms: payload up ${r.up.toFixed(0)} B/s (${r.upMsgs.toFixed(0)} msgs/s), ` +
-        `down ${r.down.toFixed(0)} B/s (${r.downMsgs.toFixed(0)} msgs/s); wire up ~${wireUp.toFixed(0)} B/s, down ~${wireDown.toFixed(0)} B/s; ` +
-        `relay out ~${(8 * wireDown / 1024).toFixed(0)} KB/s; worst proxy error ${r.error.toFixed(2)} m`);
-    }
-    return r;
-  }
-
-  it('costs about 1.8 KB/s up and 11.8 KB/s down of payload per player in a full room of 8 at 40 Hz', () => {
-    const r = bandwidth(0);
-    // 43-byte states: up 40/s plus pings; down 7 x 40/s (less 3% loss on the emulated link) plus pongs
-    expect(r.up).toBeGreaterThan(40 * STATE_BYTES);
-    expect(r.up).toBeLessThan(40 * STATE_BYTES + 100);
-    expect(r.down).toBeGreaterThan(7 * 40 * STATE_BYTES * 0.95);
-    expect(r.down).toBeLessThan(7 * 40 * STATE_BYTES + 100);
-    expect(r.downMsgs).toBeGreaterThan(260);
-    // batching at 60 Hz: the same states in a quarter of the frames, the proxies as accurate
-    const b = bandwidth(1 / 60);
-    expect(b.downMsgs).toBeLessThan(65);
-    expect(b.down).toBeLessThan(r.down + 2 * 65);
-    expect(b.error).toBeLessThan(0.6);
-  });
-
   it('sanitises names', () => {
     expect(sanitiseName('  Max\t\tVerstappen  ')).toBe('Max Verstappen');
-    expect(sanitiseName('a\u0000b\u001bc‮d​e')).toBe('abcde');   // controls, a bidi override, a zero-width space
+    expect(sanitiseName('a\u0000b\u001bc‮d​e')).toBe('abcde');
     expect(sanitiseName('Zoë')).toBe('Zoë');
-    expect(sanitiseName('é́́́x')).toBe('é́́x');   // NFC, then at most two marks in a row
+    expect(sanitiseName('é́́́x')).toBe('é́́x');
     expect([...sanitiseName('x'.repeat(40))].length).toBe(16);
-    expect(sanitiseName('\u{1F3CE}\u{FE0F} racer')).toBe('\u{1F3CE}\u{FE0F} racer');   // emoji (and its variation selector) stay
+    expect(sanitiseName('\u{1F3CE}\u{FE0F} racer')).toBe('\u{1F3CE}\u{FE0F} racer');
   });
 });

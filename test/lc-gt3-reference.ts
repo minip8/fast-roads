@@ -1,6 +1,5 @@
 // Port of LibreCorsa's `scripts/lib/gt3-reference.ts` (commit e2430c3): the GT3 measured the way their reference
-// telemetry logs were, so the vendored engine can be checked against the table they publish. Only the import paths,
-// the omission of the gearing/limiter figures (pure config arithmetic) and of the drag at each throttle row differ.
+// telemetry logs were, so the vendored engine can be checked against the table they publish.
 import * as THREE from 'three';
 import { FlatGroundQuery } from '../src/lc/vendor/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../src/lc/vendor/sim/f12026-car/VehiclePhysics';
@@ -29,7 +28,6 @@ export interface Gt3Conditions {
   fuelKg?: number;
 }
 
-/** Their reference runs' state: tyres mid-window, half a tank */
 export const GT3_LOG_CONDITIONS: Gt3Conditions = { tyreTempC: 77, fuelKg: 25 };
 
 const DT = 1 / 120;
@@ -137,7 +135,6 @@ export function measureThrottle(speeds: readonly number[], conditions = GT3_LOG_
   return speeds.map((kmh) => seen.get(kmh) ?? NaN);
 }
 
-/** Every reference manoeuvre, as their `measureGt3` runs them */
 export function measureGt3(conditions = GT3_LOG_CONDITIONS, cfg = AMG_GT3_CONFIG): Gt3Measurement {
   const lateral = GT3_REF.lateralG.map(([kmh]) => ({ kmh, ...measureLateral(kmh, conditions, cfg) }));
   // dδ/da_y = 57.3·L·g / v² + K: the intercept against 1/v² is the understeer gradient

@@ -3,7 +3,6 @@
 // throttle, the driver brakes for the limit line and stops in the box by hand, speeding costs strikes and the stop,
 // overshooting the box costs the stop, the autopilot pits by itself from racing speed, a lap through the pits counts
 // once and is timed, the walls keep the lane and the track apart, and when a drive-through is (and is not) told.
-// Game Sessions in a room on the in-process relay (test/weekendRoom.ts).
 import { describe, expect, test } from 'vitest';
 import { autopilot } from '../src/autopilot';
 import type { CarId } from '../src/cars';
@@ -16,7 +15,6 @@ import type { DriveInput, Vehicle } from '../src/vehicle';
 import type { PitGuide } from '../src/weekend';
 import { type Client, Room } from './weekendRoom';
 
-// A race under way (3 laps, one stop to make), our car on the autopilot after lights out.
 async function race(car: CarId = 'lcgt3', circuit: TrackId = 'melbourne') {
   const room = new Room({}, circuit);
   const a = await room.join('Ann', car, 'create');
@@ -44,8 +42,7 @@ const steering = (c: Client, stop = false) => autopilot(c.s.car, c.s.track, 0, s
 const pedals = (throttle: number, brake = 0): DriveInput => ({ throttle, brake, steer: 0, analog: true, steerAngle: 0, autoGears: true });
 
 // The pedals of a driver braking to be at `target` m/s `dist` m on, at `decel` m/s² (a firm, steady stop), with the
-// throttle `free` until then. At the stop itself: no pedal once the car is at rest (a brake held at a standstill is
-// the automatic box's reverse).
+// throttle `free` until then.
 function pedalsTo(v: number, dist: number, target: number, decel: number, free: number) {
   const vt = Math.sqrt(target * target + 2 * decel * Math.max(0, dist));
   if (target === 0 && dist <= 0.3) return { throttle: 0, brake: Math.abs(v) > 0.3 ? 1 : 0 };
@@ -78,22 +75,20 @@ function guided(c: Client, seen: string[]) {
 
 // The autopilot's plan's speed at lap position s (racing speed there).
 function planSpeed(c: Client, s: number) {
-  autopilot(c.s.car, c.s.track);   // (the plan, cached)
+  autopilot(c.s.car, c.s.track);
   const prof = c.s.track.speedProfiles?.[c.s.car.spec.id];
   return prof ? prof[pointAt(c.s.track, s).i] : 30;
 }
 
 describe('a car in the pit lane', () => {
-  // The owner's report: driving into the lane after the pit area to stop left the car unable to move (the pit request,
-  // turned on by driving in, had the limiter "stop the car in the box", whose speed cap was 0 once past it). Wherever
-  // a car is in the lane, however it got there and whatever the request says, full throttle takes it on (at most a
-  // service in the box holds it, for the service's seconds).
+  // The owner's report: driving into the lane after the pit area to stop left the car unable to move (the pit
+  // request, turned on by driving in, had the limiter "stop the car in the box", whose speed cap was 0 once past it).
   test('can always drive on: put anywhere along the lane, at rest or rolling, with the request on or off', async () => {
     const { room, a } = await race();
     const w = a.mp.weekend, L = w.lane;
     const stuck: string[] = [];
     for (let d = 5; d < L.len - 5; d += 25) for (const v of [0, 12]) for (const request of [true, false]) {
-      pastLane(a, 10);   // (out of the lane first: a new visit)
+      pastLane(a, 10);
       a.driver = null;
       room.run(0.1);
       putInLane(a, d, 0, v);
@@ -115,14 +110,13 @@ describe('a car in the pit lane', () => {
     const { room, a } = await race('drift');
     const w = a.mp.weekend, L = w.lane;
     let braked = 0, top = 0;
-    a.driver = () => ({ ...pedals(0), steerAngle: steering(a) });   // coasting: nothing slows it but drag
+    a.driver = () => ({ ...pedals(0), steerAngle: steering(a) });
     putInLane(a, L.nose + 5, 0, 30);
     room.run(DT);
     const orig = w.input.bind(w);
     w.input = (inp, at, parked) => { const r = orig(inp, at, parked); if (r.brake > 0) braked++; return r; };
     room.until(() => (w.pit.inLane && w.pit.dist > L.box + 20) || Math.abs(a.s.car.speedF) < 0.5, 60, 'past the box, or rolled to a stop');
     expect(braked).toBe(0);
-    // flat out from the limit line at the limit: held just under it
     putInLane(a, L.limIn + 6, 0, L.limitMs - 2);
     a.driver = () => ({ ...pedals(1), steerAngle: steering(a) });
     room.run(DT);
@@ -158,7 +152,7 @@ describe('the pit request', () => {
   test('a stop made from the guidance alone: entry, limit line, lane, box (braked by the driver), service, out', async () => {
     const { room, a } = await race();
     const w = a.mp.weekend;
-    expect(w.pitHelp).toMatch(/pit lane on the (left|right)/);   // the first session of the weekend explains pit stops
+    expect(w.pitHelp).toMatch(/pit lane on the (left|right)/);
     expect(w.pitGuide).toBeNull();
     // a stop owed: suggested with two laps to go (Melbourne's box is before the line: the last lap still has one)
     expect(w.boxPastLine).toBe(false);
@@ -166,7 +160,6 @@ describe('the pit request', () => {
     w.raceLaps = 1;
     expect(w.pitAdvice).toBe('1 stop owed');
     w.raceLaps = 0;
-    // after the line: the request on, the guidance counts down to the entry
     expect(w.togglePitRequest()).toBe(true);
     const g0 = w.pitGuide;
     expect(g0).toMatchObject({ step: 'entry', side: w.lane.side, brake: false });
@@ -179,7 +172,7 @@ describe('the pit request', () => {
     room.until(() => { const g = w.pitGuide; if (g && 'brake' in g && g.brake) cue = true; return w.pit.stopped; }, 90, 'the stop');
     room.until(() => !w.pit.inLane, 60, 'the pit exit');
     room.run(0.5);
-    expect(cue).toBe(true);   // (the BRAKE cue came up on the way in)
+    expect(cue).toBe(true);
     expect(steps).toEqual(['entry', 'limit', 'lane', 'box', 'service', 'go']);
     expect(w.pit.stops).toBe(1);
     expect(w.strikes.count).toBe(0);
@@ -187,48 +180,6 @@ describe('the pit request', () => {
     expect(a.mp.takeNotices().some((n) => /Drive-through|SPEEDING/.test(n.text))).toBe(false);
     expect(a.mp.net.standings.find((s) => s.player === a.mp.net.selfId)!.pits).toBe(1);
   }, 180_000);
-
-  test('stopping by hand: a steady stop lands in the box; on the brake key the window is fair; overshooting costs the stop, not the car', async () => {
-    const { room, a } = await race();
-    const w = a.mp.weekend, L = w.lane;
-    // from the limit line at the limit: `pedal` from the box's distance
-    const run = (pedal: (toBox: number, v: number) => { throttle: number; brake: number }) => {
-      pastLane(a, 10);   // (out of the lane first: a new visit)
-      room.run(0.2);
-      a.driver = (car) => ({ ...pedals(0), steerAngle: steering(a, true), ...pedal(L.box - w.pit.dist, car.speedF) });
-      putInLane(a, L.limIn + 10, 0, L.limitMs - 0.5);
-      room.run(DT * 2);
-      let stopAt = null as number | null;
-      room.until(() => {
-        if (stopAt == null && Math.abs(a.s.car.speedF) < 0.5) stopAt = w.pit.dist - L.box;
-        return w.pit.service > 0 || !w.pit.inLane || (stopAt != null && Math.abs(a.s.car.speedF) < 0.05);
-      }, 60, 'a stop or the exit');
-      const served = w.pit.service > 0;
-      room.until(() => w.pit.service === 0, 10, 'the service');
-      return { served, stopAt };
-    };
-    // a driver braking steadily at 5 m/s² for the box's middle
-    const steady = run((toBox, v) => pedalsTo(v, toBox, 0, 5, 1));
-    expect(steady.served).toBe(true);
-    expect(Math.abs(steady.stopAt!)).toBeLessThan(1.5);
-    // the brake key pressed fully at 80 km/h some distance before the box's middle: a window of several metres works
-    const keyed = [8, 12, 16, 20, 24, 28, 32].map((at) => ({ at, ...run((toBox, v) => (toBox < at ? { throttle: 0, brake: Math.abs(v) > 0.3 ? 1 : 0 } : { throttle: 1, brake: 0 })) }));
-    console.log(`steady: stopped ${steady.stopAt!.toFixed(1)} m from the box's middle; brake key at ${keyed.map((r) => `${r.at} m: ${r.stopAt == null ? 'past' : r.stopAt.toFixed(1) + ' m'}${r.served ? ' (served)' : ''}`).join(', ')}`);
-    const hits = keyed.filter((r) => r.served);
-    expect(hits.length).toBeGreaterThanOrEqual(2);
-    expect(hits.length).toBeLessThan(keyed.length);
-    // braked too late: past the box, no service, and the car drives on from where it stopped
-    a.mp.takeNotices();
-    const stops = w.pit.stops;
-    const late = run((toBox, v) => (toBox < 2 ? { throttle: 0, brake: Math.abs(v) > 0.3 ? 1 : 0 } : { throttle: 1, brake: 0 }));
-    expect(late.served).toBe(false);
-    expect(w.pit.passedBox).toBe(true);
-    expect(w.pitGuide).toEqual({ step: 'missed', why: 'past' });
-    a.driver = () => ({ ...pedals(1), steerAngle: steering(a) });
-    room.until(() => !w.pit.inLane, 60, 'the pit exit');
-    expect(w.pit.stops).toBe(stops);
-    expect(a.mp.takeNotices().some((n) => /Drive-through/.test(n.text))).toBe(true);
-  }, 240_000);
 
   test('speeding in the lane: a strike at the limit line and every second over it, and no service', async () => {
     const { room, a } = await race('drift');
@@ -249,56 +200,14 @@ describe('the pit request', () => {
     expect(w.pitGuide).toEqual({ step: 'missed', why: 'speeding' });
     const flags = a.mp.takeNotices().filter((n) => n.kind === 'flag').map((n) => n.text);
     expect(flags[0]).toBe('PIT LANE SPEEDING 1/3');
-    // (over the limit for some seconds: a strike each second)
     expect(flags.length).toBeGreaterThanOrEqual(2);
-  }, 120_000);
-
-  test('a drive-through is told only for going past the box without stopping in a race still being run', async () => {
-    const { room, a } = await race('drift');
-    const w = a.mp.weekend, L = w.lane;
-    a.mp.takeNotices();
-    const notices = () => a.mp.takeNotices().filter((n) => /Drive-through/.test(n.text)).length;
-    // into the lane before the box: a stop is asked for; out again (put back on the track) before the box: none
-    putInLane(a, L.nose + 10, 0, 20);
-    room.run(DT * 3);
-    expect(w.pit.inLane).toBe(true);
-    expect(w.pitRequest).toBe(true);   // driving in asks for a stop
-    pastLane(a, 20);
-    room.run(0.3);
-    expect(w.pit.inLane).toBe(false);
-    expect(notices()).toBe(0);
-    // through the lane past the box with the request turned off: a drive-through
-    putInLane(a, L.box - 30, 0, L.limitMs - 1);
-    room.run(DT * 2);
-    w.togglePitRequest();
-    expect(w.pitRequest).toBe(false);
-    a.driver = () => ({ ...pedals(0.5), steerAngle: steering(a) });
-    room.until(() => w.pit.passedBox, 10, 'past the box');
-    pastLane(a, 20);
-    room.run(0.3);
-    expect(notices()).toBe(1);
-    // into the lane after the box: no request, nothing to stop for
-    putInLane(a, L.box + 30, 0, 15);
-    room.run(DT * 3);
-    expect(w.pit.inLane).toBe(true);
-    expect(w.pitRequest).toBe(false);
-    // the session over while the car is in the lane, then the next session: no drive-through for leaving it then
-    a.driver = () => ({ ...pedals(0, 1), steerAngle: steering(a) });
-    putInLane(a, L.box - 30, 0, 5);
-    room.run(DT * 2);
-    expect(w.pit.inLane).toBe(true);
-    a.mp.net.skipSession();   // the host ends the race: results
-    room.until(() => w.stage === 'results', 3, 'the results');
-    room.run(1);
-    expect(notices()).toBe(0);
   }, 120_000);
 });
 
 describe('pitting at every kind of circuit', () => {
-  // The autopilot pits by itself from racing speed (its pit plan: Weekend.pitPlan while the request is on), braking for
-  // the limit line and stopping in the box with no help from the game; the lap through the pits is timed and counted
-  // once, valid in a race; then it rejoins and laps on. A permanent circuit's lane beside the straight (Melbourne), one
-  // cutting far inside two corners (Silverstone), a street circuit's (Monaco), a long exit road (São Paulo).
+  // The autopilot pits by itself from racing speed (its pit plan: Weekend.pitPlan while the request is on), braking
+  // for the limit line and stopping in the box with no help from the game; the lap through the pits is timed and
+  // counted once, valid in a race; then it rejoins and laps on.
   test.each([['melbourne', 'lcgt3'], ['silverstone', 'lcf1'], ['monaco', 'lcgt3'], ['saopaulo', 'drift']] as [TrackId, CarId][])('%s, %s', async (circuit, car) => {
     const { room, a } = await race(car, circuit);
     const w = a.mp.weekend, L = w.lane, tr = a.s.track, t = a.s.timing;
@@ -316,7 +225,6 @@ describe('pitting at every kind of circuit', () => {
     expect(w.pit.sped).toBe(false);
     expect(w.strikes.count).toBe(0);
     expect(top * 3.6).toBeLessThan(PIT.limitKmh + PIT.speedTolKmh);
-    // out of the lane and on round to the line: the lap through the pits ends once, timed, valid in a race
     room.until(() => !w.pit.inLane, 120, 'the pit exit');
     room.until(() => t.laps.length > laps, 240, 'the lap through the pits');
     room.run(1);

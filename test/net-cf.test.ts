@@ -9,8 +9,7 @@ import { relayUrl, WebSocketTransport } from '../src/net/websocket';
 
 // The Cloudflare relay (server/cf/worker.ts: the Worker and one Durable Object per room) run locally by wrangler's
 // own dev server (workerd through Miniflare; offline, no account), driven in real time by NetClients over
-// WebSocketTransport and by raw `ws` sockets. MAX_PLAYERS 3, MIN_LAP_SECS 1 and WEEKEND_SCALE 0.05 (vars, as a
-// deployment would set them) so a full room, an accepted lap and a weekend's deadlines fit in a short test.
+// WebSocketTransport and by raw `ws` sockets.
 
 process.env.WRANGLER_SEND_METRICS = 'false';
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
@@ -54,7 +53,6 @@ function clients() {
   };
 }
 
-// a raw socket: what it got (decoded), and how it ended
 function raw(url: string) {
   const ws = new WebSocket(url);
   const s = { ws, got: [] as ReturnType<typeof decodeMessage>[], closed: null as number | null, open: false, status: 0 };
@@ -85,7 +83,6 @@ describe('Cloudflare relay (local workerd)', () => {
     const view = await (await fetch(`${path}?player=${a}`)).json() as { top: { name: string; time: number }[]; you: { rank: number } };
     expect(view.top.map((r) => [r.name, r.time])).toEqual([['Ben', 90], ['Ann', 92]]);
     expect(view.you).toMatchObject({ rank: 2, you: true });
-    // another board is another object; a board the relay does not know creates none
     expect(await (await fetch(`${http}/leaderboard/spa/lcf1v3`)).json()).toMatchObject({ total: 0 });
     expect((await fetch(`${http}/leaderboard/atlantis/lcf1v3`)).status).toBe(404);
     expect((await post(lap(a, 92), `${http}/leaderboard/spa/kart`)).status).toBe(404);
@@ -121,29 +118,12 @@ describe('Cloudflare relay (local workerd)', () => {
       await until(() => all.every((p) => p.c.board.length === 1));
       expect(c.c.board[0]).toMatchObject({ player: a.c.selfId, name: 'Ann', best: 1.5, laps: 1 });
       expect(b.events.some((e) => e.type === 'lap' && e.player === a.c.selfId)).toBe(true);
-      a.c.sendLap({ time: 0.5, sectors: [0.2, 0.2, 0.1], valid: true });   // under MIN_LAP_SECS: refused
+      a.c.sendLap({ time: 0.5, sectors: [0.2, 0.2, 0.1], valid: true });
       await until(() => a.events.some((e) => e.type === 'error' && e.code === ERROR.lapRejected));
 
       b.c.close();
       await until(() => a.c.players.size === 2 && c.c.players.size === 2);
       expect(a.events.some((e) => e.type === 'leave' && e.player.id === b.c.selfId)).toBe(true);
-    } finally { net.stop(); }
-  });
-
-  it('refuses a full room, and keeps two rooms apart', async () => {
-    const net = clients();
-    try {
-      const full = [net.add('CF2', 'P1'), net.add('CF2', 'P2'), net.add('CF2', 'P3')];
-      const other = net.add('CF3', 'Solo');
-      await until(() => full.every((p) => p.c.status === 'joined') && other.c.status === 'joined');
-      const late = net.add('CF2', 'P4');
-      await until(() => late.c.status === 'closed');
-      expect(late.events.some((e) => e.type === 'error' && e.code === ERROR.roomFull)).toBe(true);
-      await sleep(200);
-      expect(other.c.players.size).toBe(1);
-      expect(other.c.remotes.size).toBe(0);
-      expect(other.c.stats.statesReceived).toBe(0);
-      for (const p of full) expect(p.c.players.size).toBe(3);
     } finally { net.stop(); }
   });
 
@@ -170,7 +150,6 @@ describe('Cloudflare relay (local workerd)', () => {
       host.c.setSettings({ practice: 1, practiceMinutes: 1, qualifying: 'none', raceLaps: 2, weather: 'wet' });
       await until(() => guest.c.settings.raceLaps === 2);
       host.c.startWeekend();
-      // (the session and its weather are two WebSocket messages: wait for both, as for the results below)
       await until(() => guest.c.session.phase === 'practice' && guest.c.weather.kind === 'wet');
       const p = guest.c.session;
       expect(p.end! - p.start).toBeCloseTo(3, 6);   // a settings minute is 3 s at WEEKEND_SCALE 0.05
