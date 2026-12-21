@@ -11,36 +11,21 @@ only the baseline), against the environment worker of `docs/ai-env.md`, and inst
     ./specialists_all.sh <base run> lcgt3 3000000 melbourne silverstone ...   # a specialist per circuit from it
     .venv/bin/python stint.py lcgt3 5                 # the installed policies over five laps on end
     .venv/bin/python install_specialists.py lcgt3     # validate each over 12 laps, install the clean ones
-    .venv/bin/python -m pytest tests -q               # ~80 s (the Pendulum check: -m sanity)
+    .venv/bin/python -m pytest tests -q               
 
-## Where it stands (24 November 2026), and how to go on
+## Where it stands
 
-Installed in `public/ai/`: a GT3 specialist for each of the 24 circuits, each validated on four or six six-lap stints
-(every lap valid, no wall contact) and driven for three laps on end in the game's `Session` (`npm run test:laps`) and
-in headless Chromium (`browser_stint.mjs`). Nothing for the F1 or the drift car (the F1's Melbourne runs, `mel_f1_*`,
-were the test bed for the method; their policies predate the pit lane's observation or the long episodes).
+`public/ai/` holds a GT3 specialist for each of the 24 circuits, but none is listed in `policies.json`: they were trained
+before the physics engine was updated and need retraining (`docs/ai-env.md`). There is nothing for the F1 or the drift car.
 
-The **smoothness round** (`rate_round.sh`: the absolute action-rate penalty, about 1% off the first lap for a
-steering command that moves half as much, measured at Melbourne) is done and installed at all 24 circuits, the last
-12 on 24 November. This is how a round like it is run (about 45 minutes a circuit; `runs/` must still be there: it
-is git-ignored and holds every circuit's checkpoints):
+The last round (smoothness) continued each circuit's run for 4.5M steps, about 45 minutes a circuit, with:
 
-    cd ai/rl
-    setsid nohup ./rate_round.sh lcgt3 monza madrid baku > runs/rate.err 2>&1 &
-    # runs/rate.log says where it is; when it says "all done":
-    .venv/bin/python install_specialists.py lcgt3 --tracks monza,madrid,baku --suffix _rate --stint 6 --laps 4 --force --candidates 5
-    cd ../.. && GHOSTS=write npm test && GHOSTS=write npm run test:laps   # each installed policy drives three laps on
-                                                     # end in the game, and its first becomes the car's ghost lap there
-                                                     # (public/ghosts/: the Ghost car setting's Autopilot choice)
-    npm run dev -- --port 5199 --strictPort &        # then the same in Chromium:
-    node ai/rl/browser_stint.mjs lcgt3 3
+    FROM=_s TO=_rate ./refine.sh lcgt3 <track> 4500000 --set sac.actor_obs_noise=0.05 --set env.episodeSecs=900 \
+      --set eval.laps=5 --set eval.repeats=4 --set eval.every_secs=300 --set eval.keep_clean=true \
+      --set 'reward={"off_event":10.0,"pit_event":10.0,"wall_event":5.0,"steer_rate":2.0,"pedal_rate":0.5}'
+    .venv/bin/python install_specialists.py lcgt3 --tracks <track> --suffix _rate --stint 6 --laps 4 --force --candidates 5
 
-A circuit the install leaves out (its table says `no`) keeps what it has: give it another round from its `_rate`
-run (`FROM=_rate TO=_rate2 ./refine.sh ...` with rate_round.sh's settings, then `--suffix _rate2`).
-
-Known and open: about one unclean lap in fifty on a long run; the steering still reverses on about a third of
-steps after the smoothness round (a half before); conditions the policies never saw (tyre wear, a wet track, other
-cars, pit stops: the built-in autopilot drives those).
+Known and open: about one unclean lap in fifty on a long run, and the steering still reverses on about a third of steps.
 
 ## What is here
 
@@ -51,8 +36,6 @@ cars, pit stops: the built-in autopilot drives those).
   actor; each update a CUDA graph. `train.py`: collector thread, learner, evaluation thread, checkpoints, resume.
 - `reward.py`: the training reward, composed from the env's info. `config.py`: every hyperparameter; `configs/`.
 - `policy_np.py`, `export_web.py`: the exported policy (`.npz`, and the web file the game loads).
-- Tools: `trace_lap.py` + `lap_stats.py` (one lap, step by step: where it lost validity, how it was driven),
-  `diag_events.py` (when excursions happen in training conditions), `bench_pool.py`, `bench_agent.py`.
 
 ## What was learnt (GT3 and F1, November 2026; one 6-core machine, an RTX 4060, 8 GB of RAM)
 
@@ -86,12 +69,12 @@ The env gives about 1,650 steps/s over 6 workers x 16 envs; the learner 540 upda
   instead of 1,482; the autopilot's lap has about 200). The steering still dithers: not solved.
 - **A lap is chaotic**: actions that differ in the last bit (numpy, torch, the browser's `Math`) give laps tenths
   apart, and a marginal lap valid in one and deleted in another. So: evaluate with repeats under noise, select on
-  clean laps before time, and check the installed file in the game (`test/policyLap.ts`).
+  clean laps before time.
 - **Test what the game does, not what the evaluation does: consecutive laps.** An evaluation episode is one lap from
   the flying start, on tyres at the heat the autopilot leaves them, and training episodes were 90 s from that same
   heat. The policies drive much harder than the autopilot: at Barcelona the front-left's carcass went from below its
   window to twice its top in three laps. Driven on as `?autopilot=rl` drives, 23 of the 24 specialists spun or hit
-  a wall on their second or third lap (`stint.py`, `stint_trace.py`). Episodes of 600-900 s (`env.episodeSecs`), so
+  a wall on their second or third lap (`stint.py`). Episodes of 600-900 s (`env.episodeSecs`), so
   that training reaches the heat the policy itself makes, and selection on stints (`eval.laps`) fixed Barcelona's
   in one 3M-step round: 24 laps in four stints clean, 97.0 s for the first and 99.7 s for the slowest (it had gone
   97.0, 99.6, 102.8, 104.8, 106.3). The first lap lost nothing. Validate with `install_specialists.py --stint`.
@@ -99,8 +82,7 @@ The env gives about 1,650 steps/s over 6 workers x 16 envs; the learner 540 upda
   circuits mostly), validated on four six-lap stints each. Checkpoints of one run swing between all clean and
   mostly not from one evaluation to the next, so keep every clean one (`eval.keep_clean`) and let the validation
   pick: at Lusail the round's best drove one clean stint of six and its third clean checkpoint all six.
-  `stint.py lcgt3 5` on the installed set: 1 of 24 circuits before, 23 after; `browser_stint.mjs` (three laps in
-  headless Chromium): 23 of 24. What is left is about one unclean lap in fifty: twelve laps on end at six circuits
+  `stint.py lcgt3 5` on the installed set: 1 of 24 circuits before, 23 after. What is left is about one unclean lap in fifty: twelve laps on end at six circuits
   were 71 clean of 72, lap times level after five or six (Melbourne 110.5 s to 113.6 s), so the policies hold far
   past the 900 s they were trained to. Spa's is installed at 35 clean validation laps of 36.
 - A one-circuit policy does not transfer: the F1's Melbourne specialist (93.1 s; the autopilot 116.5 s) finished no
