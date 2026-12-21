@@ -5,10 +5,9 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
-// Rapier's -compat package inlines its WebAssembly as a 2 MB base64 string. In the production build, swap that for
-// the byte-identical .wasm file the package also ships: ~210 KB less to download (gzip), streaming compilation,
-// and no base64 decode on the main thread. The build fails if the inline copy and the file ever differ, so the
-// browser always runs exactly the binary the Node tests run (dev and tests keep the inline copy).
+// Rapier's -compat package inlines its WebAssembly as a 2 MB base64 string; ship the byte-identical .wasm file instead
+// (~210 KB less gzipped, streaming compilation). The build fails if the two ever differ, so the browser runs exactly
+// the binary the tests run.
 function rapierWasmFile(): Plugin {
   let swapped = false;
   return {
@@ -24,7 +23,6 @@ function rapierWasmFile(): Plugin {
         this.error('rapier-wasm-file: the inline WebAssembly in rapier.mjs is not the shipped .wasm; update this plugin');
       }
       const ref = this.emitFile({ type: 'asset', name: 'rapier_wasm3d_bg.wasm', source: wasm });
-      // the bundled wasm-bindgen init takes { module_or_path } and fetches it with instantiateStreaming
       return code.replace(found[0][0], () => `{ module_or_path: import.meta.ROLLUP_FILE_URL_${ref} }`);
     },
     buildEnd(err) {
@@ -33,8 +31,8 @@ function rapierWasmFile(): Plugin {
   };
 }
 
-// boot.ts loads the game with a dynamic import (so a failed download can be reported). List the game's chunks and
-// the physics .wasm in index.html, so the browser fetches them alongside the boot module instead of after it.
+// boot.ts loads the game with a dynamic import (so a failed download can be reported): preload its chunks and the .wasm
+// from index.html, so they are fetched alongside the boot module instead of after it.
 function preloadGame(): Plugin {
   return {
     name: 'preload-game',
@@ -61,8 +59,6 @@ function preloadGame(): Plugin {
   };
 }
 
-// Car model files (public/cars/<id>/model.glb, a few MB each) and their content hashes. The game asks for
-// `<file>?v=<hash>` (carModels.ts), so a changed model is a new URL and no cache can serve a stale one.
 const MODEL_DIR = 'public/cars';
 function carModels(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -75,11 +71,8 @@ function carModels(): Record<string, string> {
 const CAR_MODELS = carModels();
 
 // Writes dist/sw.js (from src/sw.js) with the list of every built file to precache, and a version that changes
-// whenever any of them does, so a new deploy installs a new service worker. The car models are not precached
-// (most players never drive some cars): the service worker keeps each one the first time the game fetches it. Nor
-// are the trained policies (public/ai/: only ?autopilot=rl fetches them, and they are replaced in place by better
-// ones), nor the autopilot's ghost laps (public/ghosts/: one small file per car and circuit, fetched only with the
-// Ghost car setting on Autopilot), which are left to the network.
+// whenever any of them does, so a new deploy installs a new service worker.
+// Not precached: car models (kept on first use by sw.js), trained policies and ghost laps (left to the network).
 function serviceWorker(): Plugin {
   let root = '', outDir = '';
   return {
@@ -124,11 +117,10 @@ export default defineConfig({
       output: {
         // Libraries in their own chunks, so a game-code change doesn't invalidate them in the browser cache.
         codeSplitting: { groups: [
-          // the glTF loader only for the car models, fetched with the first one (carModels.ts)
           { name: 'gltf', test: /node_modules[\\/]three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|libs[\\/]meshopt_decoder)/, includeDependenciesRecursively: false },
           { name: 'three', test: /node_modules[\\/]three[\\/]/ },
           { name: 'rapier', test: /node_modules[\\/]@dimforge[\\/]/ },
-          { name: 'librecorsa', test: /src[\\/]lc[\\/]vendor[\\/]/ },   // the vendored engine changes as rarely as a library
+          { name: 'librecorsa', test: /src[\\/]lc[\\/]vendor[\\/]/ },
         ] },
       },
     },
@@ -137,7 +129,7 @@ export default defineConfig({
   // (everything in test/, with the pinned laps at Melbourne and Silverstone), npm run test:laps runs `laps` (the
   // pinned autopilot laps at every other circuit, a few minutes on a desktop CPU).
   test: {
-    testTimeout: 60_000, setupFiles: ['test/setup.ts'],   // a lap simulates 2-3 minutes of driving
+    testTimeout: 60_000, setupFiles: ['test/setup.ts'],
     projects: [
       { extends: true, test: { name: 'unit', include: ['test/*.test.ts'] } },
       { extends: true, test: { name: 'laps', include: ['test/calendar/*.test.ts'], testTimeout: 300_000 } },   // three laps a file

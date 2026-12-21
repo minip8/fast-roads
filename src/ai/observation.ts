@@ -4,25 +4,18 @@ import type { Vehicle } from '../vehicle';
 import type { ObsConfig } from './config';
 import { pitOpen } from './pitOpen';
 
-// ============================================================================
-// The RL observation: a flat Float32 vector, track-relative so that one policy can drive any circuit and car. A pure
-// function of the car (read only through Vehicle), the track's arrays and the controller state the environment
-// passes in: no Node or DOM APIs, so the browser can build the same vector for inference. Every element is
-// raw value x scale (after the transform, if one is named), then clipped to +-OBS_CLIP; observationSpec lists them all.
-// ============================================================================
-// 2: the wheel slips read 1 at the tyre's peak in any direction, on every car. 3: the pit lane (in_pit_lane, where it is
-// open beside the car and at each look-ahead sample).
+// The RL observation: a flat Float32 vector, track-relative so that one policy can drive any circuit and car.
 export const OBS_VERSION = 3;
 export const OBS_CLIP = 10;
 export const CAR_IDS: readonly CarId[] = ['lcf1', 'lcgt3', 'drift'];   // the one-hot's order
-export const CURV_REF_M = 50;   // look-ahead curvature: sign(k) sqrt(|k| x CURV_REF_M), so a 50 m radius reads 1
-const WALL_FAR_M = 50;          // a wall further than this (or none) reads as this far
+const CURV_REF_M = 50;   // look-ahead curvature: sign(k) sqrt(|k| x CURV_REF_M), so a 50 m radius reads 1
+const WALL_FAR_M = 50;
 const WHEELS = ['fl', 'fr', 'rl', 'rr'] as const;
 const SURFS = ['asphalt', 'kerb', 'grass', 'gravel'] as const;
 
 export interface ObsEntry {
   name: string; index: number;
-  scale: number;                 // element = transform(raw) x scale
+  scale: number;
   transform?: 'signed_sqrt_curvature' | 'one_hot' | 'flag';
   unit: string;                  // the raw value's unit
   desc: string;
@@ -32,9 +25,9 @@ export interface ObsEntry {
 export interface ObsControl {
   steerLock: number;             // the car's full road-wheel lock (rad): steering commands are shares of it
   targetSteer: number; targetPedal: number;   // the command the actions ask for (delta mode: integrated), -1..1
-  cmdSteer: number; cmdPedal: number;         // the command sent in the last tick (after the slew limits)
-  prevSteer: number; prevPedal: number;       // the last action as given (delta mode: the deltas)
-  wallContact: boolean; wallHit: number;      // over the last step
+  cmdSteer: number; cmdPedal: number;
+  prevSteer: number; prevPedal: number;
+  wallContact: boolean; wallHit: number;
 }
 
 // The car's full road-wheel lock (rad), on either engine.
@@ -154,7 +147,6 @@ export function observe(out: Float32Array, car: Vehicle, tr: Track, p: TrackPos,
   put(ctl.prevSteer); put(ctl.prevPedal);
   put(ctl.wallContact ? 1 : 0);
   put(ctl.wallHit / 10);
-  // look-ahead along the centreline
   const reach = cfg.lookMinM + cfg.lookSecs * Math.max(0, vF);
   put(reach / 400);
   const L = tr.L, px = car.pos.x, pz = car.pos.z, lx = car.left.x, lz = car.left.z;
@@ -173,7 +165,7 @@ export function observe(out: Float32Array, car: Vehicle, tr: Track, p: TrackPos,
     const a = dx * lx + dz * lz, b = dx * fx + dz * fz, r = Math.hypot(a, b) || 1;
     put(a / r);
     put(b / r);
-    const q = f < 0.5 ? j : j2;   // (the nearer sample)
+    const q = f < 0.5 ? j : j2;
     put(po.left[q] ? 1 : po.right[q] ? -1 : 0);
   }
   const ty = car.tyres;

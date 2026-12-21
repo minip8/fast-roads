@@ -10,13 +10,9 @@ import { buildTrackMeshes } from './trackMeshes';
 import { buildTrackside } from './trackside';
 import { PitLaneMesh } from './pitLaneMesh';
 
-// ============================================================================
-// Renderer, scene, lights and everything static around the circuit
-// ============================================================================
 const SHADOW_HALF = 60, SHADOW_AHEAD = 28, SUN_DIST = 250;
-// Shadow map size for each Shadows setting (0: the sun casts none).
-export const SHADOW_MAPS = { off: 0, low: 1024, high: 2048 };
-export type ShadowQuality = keyof typeof SHADOW_MAPS;
+const SHADOW_MAPS = { off: 0, low: 1024, high: 2048 };
+type ShadowQuality = keyof typeof SHADOW_MAPS;
 export type SceneryDetail = 'high' | 'low';
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -35,10 +31,9 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
   scene.fog = new THREE.FogExp2(0xffffff, 0.00042);   // (colour and density: the time of day's, setTime)
   const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 9000);
 
-  // The key light: the sun, or at night the floodlights, nearly overhead. sunDir points towards it.
   const sunDir = new THREE.Vector3(0, 1, 0), skyDir = new THREE.Vector3(0, 1, 0);
   const sky = buildSky(scene, skyDir);
-  installCarModels();   // cars with a model file swap it in when it has loaded
+  installCarModels();
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6a40, 1.1);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 3.0);
@@ -47,7 +42,6 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
   Object.assign(sun.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: SUN_DIST - 120, far: SUN_DIST + 120 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
-  // floodlights from overhead while the low sun is the key light (dusk): no shadow, 0 by day and at night
   const fill = new THREE.DirectionalLight(0xfff2e0, 0);
   fill.position.set(0.25, 1, 0.3);
   scene.add(fill);
@@ -57,7 +51,6 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
   const lx = new THREE.Vector3(), ly = new THREE.Vector3();
   let texel = (2 * SHADOW_HALF) / SHADOW_MAPS.high;
   const centre = new THREE.Vector3();
-  // Centre the shadow map a little ahead of the view (where shadows are seen), snapped to texels.
   const followSun = (p: THREE.Vector3, viewDir: THREE.Vector3) => {
     const h = Math.hypot(viewDir.x, viewDir.z) || 1;
     centre.set(p.x + (viewDir.x / h) * SHADOW_AHEAD, p.y, p.z + (viewDir.z / h) * SHADOW_AHEAD);
@@ -67,7 +60,7 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
     sun.position.copy(centre).addScaledVector(sunDir, SUN_DIST);
   };
 
-  const glow = new Glow();   // lamps, lit windows and signs (on at dusk and night)
+  const glow = new Glow();
   const trackMaterials = buildTrackMeshes(track, scene);
   const { bounds, terrain } = buildScenery(track, scene, def, glow);
   const trackside = buildTrackside(track, def, scene, glow, trackMaterials.lineMat);
@@ -84,14 +77,13 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
   // Also catches devicePixelRatio changes (browser zoom, moving the window to another monitor).
   addEventListener('resize', fit);
 
-  // Graphics settings
   const setResolution = (share: number) => { if (share !== resolution) { resolution = share; fit(); } };
   const setShadows = (q: ShadowQuality) => {
     const size = SHADOW_MAPS[q];
-    sun.castShadow = size > 0;   // changes the lights' state, so materials pick up the change by themselves
+    sun.castShadow = size > 0;
     if (size && sun.shadow.mapSize.x !== size) {
       sun.shadow.mapSize.set(size, size);
-      sun.shadow.map?.dispose(); sun.shadow.map = null;   // rebuilt at the new size on the next render
+      sun.shadow.map?.dispose(); sun.shadow.map = null;
       texel = (2 * SHADOW_HALF) / size;
     }
   };
@@ -103,8 +95,6 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
   };
   const setDetail = (level: SceneryDetail) => trackside.setDetail(level);
 
-  // The reflections (cars' paint and glass, the wet road): the sky as it is now over a dark ground, with the lamps
-  // at dusk and night. Every material reflecting the old map is moved onto the new one.
   const makeEnv = (look: Look) => {
     const envScene = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), sky.material);
@@ -155,12 +145,10 @@ export function buildStage(canvas: HTMLCanvasElement, track: Track, def: TrackDe
     }
     flood.uFloodDark.value = look.flood;
     glow.set(look.lamps);
-    // floodlight masts: at dusk and night, and always at a circuit raced at night (they stand there by day too)
     trackside.setLamps(look.lamps > 0 || LOOKS[def.light].phase !== 'day');
     useEnv(makeEnv(look));
   };
 
-  // (weather.ts changes the sky, lights, fog and these materials while it rains or the track is wet, from `light`)
   const surfaces = { ...trackMaterials, terrain, laneRoads: pitLane?.roads ?? [] };
   const stage = {
     renderer, scene, camera, sky, sun, sunDir, hemi, env: null as THREE.Texture | null, surfaces, followSun, bounds, brakeMarkers, trackside,

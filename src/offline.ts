@@ -13,31 +13,15 @@ import type { Track } from './track';
 import type { TrackDef } from './tracks';
 import type { DriveInput } from './vehicle';
 
-// ============================================================================
-// Race vs AI: a race weekend against AI drivers, offline. The real relay (server/relay.ts) runs in the page over a
-// perfect in-process network (LoopbackNet: no latency, no loss), the player joins it as the host of room OFFLINE_ROOM
-// exactly as an online room, and every AI driver is one more client: its own Session (its car, timing kept in memory),
-// NetClient and Multiplayer, so the weekend (sessions, the grid, lights, pit stops, tyre wear, weather, recoveries,
-// classification) is the multiplayer one, untouched, and so are the HUD and the menu's room tab. Each AI car is driven
-// by a Racer (racer.ts) that reads every car each tick, at a pace from the difficulty, and makes its pit stops
-// (`strategy`). The page loads this module only for Race vs AI (it is the one module in src/ that imports server/).
-//
-// The race clock (`t`) runs only while the game does: the menu pauses the race, unlike an online one. Every client
-// and the relay read it, so nothing times out or moves on while paused. In the lobby the AI cars wait unseen (not
-// simulated, `hidden`); in practice, qualifying and the race they drive.
-// ============================================================================
-export const OFFLINE_ROOM = 'AI';
+const OFFLINE_ROOM = 'AI';
 const SPREAD = 0.04;          // the field's paces: from the difficulty's down to this share below it
 
-// Made-up drivers (none is a real racing driver).
-export const AI_NAMES = [
+const AI_NAMES = [
   'Ines Varga', 'Tomas Rudd', 'Mika Solberg', 'Ada Kwame', 'Luca Ferro', 'June Hartley', 'Ravi Menon', 'Odile Brandt',
   'Kenji Arao', 'Petra Lind', 'Sam Okoro', 'Nora Quist', 'Felix Dahl', 'Yara Costa', 'Ivo Marek', 'Lena Vos',
   'Omar Haddad', 'Greta Holm', 'Pablo Ruiz',
 ];
 
-// The relay as the page runs it: one room, up to the player and MAX_OPPONENTS, and nothing ever timing out (the clock
-// stops with the game).
 const RELAY: Partial<RelayOptions> = { maxPlayers: MAX_OPPONENTS + 1, maxRooms: 1, maxConnections: MAX_OPPONENTS + 8, minLapSecs: 20 };
 
 interface Bot {
@@ -46,17 +30,17 @@ interface Bot {
   readonly mp: Multiplayer;
   readonly racer: Racer;
   readonly me: Traffic;
-  resets: number;               // Session.resets last seen (a placement: the racer starts its line afresh)
+  resets: number;
   plan: number[];               // the race's planned stops: after this many laps
   planKey: string;
 }
 
-export interface OfflineOptions {
+interface OfflineOptions {
   track: Track; def: TrackDef;
   name: string; car: CarId;     // the player's
   opponents: number; skill: Skill;
   seed?: number;
-  relay?: Partial<RelayOptions>;   // tests: shorter sessions
+  relay?: Partial<RelayOptions>;
 }
 
 export class OfflineRace {
@@ -86,7 +70,6 @@ export class OfflineRace {
     this.player = this.client(o.name, o.car, 'create');
   }
 
-  // A room with the player in it as the host (the AI drivers join with `fill`).
   static open(o: OfflineOptions): OfflineRace {
     const r = new OfflineRace(o);
     r.settle(() => r.player.status === 'joined' || r.player.status === 'closed');
@@ -104,11 +87,10 @@ export class OfflineRace {
     return only && only in CARS ? only as CarId : (this.mp?.session.car.spec.id as CarId | undefined) ?? this.o.car;
   }
   isBot(id: number) { return this.bots.some((b) => b.mp.net.selfId === id); }
-  // An AI car the game does not draw: waiting in the lobby.
   hidden(id: number) { return this.phase === 'lobby' && this.isBot(id); }
 
   // Add or remove AI drivers to `opponents` (and replace any in another car than `car`), one more each call so the
-  // page stays responsive; true once the field is complete. Only in the lobby (a weekend's grid is the room's).
+  // page stays responsive; true once the field is complete.
   fill(): boolean {
     if (this.phase !== 'lobby') return true;
     const car = this.car, wrong = this.bots.find((b) => b.session.car.spec.id !== car);
@@ -159,14 +141,12 @@ export class OfflineRace {
     this.pump();
   }
 
-  // ------------------------------------------------------------------------
   private client(name: string, car: CarId, mode: 'create' | 'join') {
     const pair = this.net.pair(PERFECT_LINK);
     this.relay.accept(pair.server);
     return new NetClient(pair.client, { room: OFFLINE_ROOM, name, car, mode, circuit: this.o.def.id, clock: () => this.t, timeout: 1e9 });
   }
 
-  // Deliver everything due and run the relay when its next deadline (or a second) has come.
   private pump() {
     this.net.advance(this.t);
     if (this.t - this.lastRelay >= 1 || (this.due != null && this.t >= this.due)) { this.relay.update(); this.lastRelay = this.t; this.net.advance(this.t); }
@@ -228,7 +208,6 @@ export class OfflineRace {
     if (w.pitRequest) return;
     const owed = w.pit.stops < m && w.raceLaps >= b.plan[w.pit.stops];
     if (!owed && !w.pitAdvice) return;
-    // (a dry stop: the next harder set, for the run to the end; the weekend fits rain tyres for a wet track itself)
     if (!w.tyresWrong()) {
       const next: Partial<Record<CompoundId, CompoundId>> = { soft: 'medium', medium: 'hard', hard: 'medium' };
       const want = next[car.compound.id];

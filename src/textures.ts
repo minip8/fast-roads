@@ -1,9 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from './util';
 
-// ============================================================================
-// Procedural textures
-// ============================================================================
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
 export function canvasTex(w: number, h: number, draw: Draw, { srgb = true, repeat = true, nearest = false } = {}) {

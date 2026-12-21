@@ -9,15 +9,10 @@ import { TyreWidget } from './tyreHud';
 import { clamp, fmtDelta, fmtSec, fmtTime } from './util';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// In-game HUD: lap/sector timing, messages, dash (shift lights, pedals, gear, speed), minimap, key help, frame rate.
-// What shows, and how big, follows the HUD settings (the setters below, called from main.ts's applySetting).
-// ============================================================================
 const MPH = 2.236936;   // per m/s (km/h is 3.6)
 const HELP_SECS = 14;   // the key help's 'At start' setting: shown for this long of driving
 // The HUD updates every frame, but most of it changes a few times a second: only write what changed, so unchanged
 // text, classes and styles don't cost a DOM mutation (and style recalculation) each frame.
-// Those parts of the page are only ever written through these, so the caches always match it.
 const texts = new WeakMap<Node, string>(), classes = new WeakMap<Element, string>(), styles = new WeakMap<HTMLElement, string>();
 function setText(el: Node, text: string) { if (texts.get(el) !== text) { texts.set(el, text); el.textContent = text; } }
 function setClass(el: Element, cls: string) { if (classes.get(el) !== cls) { classes.set(el, cls); el.className = cls; } }
@@ -27,14 +22,14 @@ function setStyle(el: HTMLElement, prop: 'left' | 'height', value: string) {
 
 const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
-export interface HudFrame {
+interface HudFrame {
   car: Vehicle; timing: Timing;
-  simTime: number; alpha: number;   // physics time and interpolation fraction into the next tick
+  simTime: number; alpha: number;
   dt: number; autoOn: boolean; paused: boolean;
-  mouseSteer: number | null;        // mouse steering position, or null when mouse steering is off
+  mouseSteer: number | null;
   ghost?: { x: number; z: number } | null;   // the ghost car's position for the minimap, or null when it isn't shown
-  others?: readonly MapDot[];       // other players' cars for the minimap (multiplayer)
-  netGhost?: boolean;               // in a room, our car is not collidable yet (just restarted, or back from the menu)
+  others?: readonly MapDot[];
+  netGhost?: boolean;
   // A race weekend's word on the lap (Weekend.lapState): the race's lap of its total, or our session over (no clock)
   lapState?: { text: string; clock: boolean } | null;
   pitRequest?: boolean;             // a race weekend's pit request is on (the minimap's pit lane stands out)
@@ -77,7 +72,6 @@ export class Hud {
 
   showMsg(html: string, secs = 2.5) { this.el.msg.innerHTML = html; this.el.msg.classList.add('show'); this.msgTimer = secs; }
 
-  // ---- settings ----
   setUnits(u: 'kmh' | 'mph') { this.perSpeed = u === 'mph' ? MPH : 3.6; this.el.unit.textContent = u === 'mph' ? 'MPH' : 'KM/H'; }
   setTimingPanel(mode: 'full' | 'compact' | 'off') { this.el.timing.hidden = mode === 'off'; this.el.timing.classList.toggle('compact', mode === 'compact'); }
   setDelta(on: boolean) { this.showDelta = on; this.el.delta.hidden = !on; }
@@ -86,7 +80,6 @@ export class Hud {
   setFps(on: boolean) { this.el.fps.hidden = !on; this.fpsFrames = 0; this.fpsTime = 0; setText(this.el.fps, '— fps'); }
   setScale(pct: number) { this.root.style.setProperty('--hud-scale', String(pct / 100)); }
   setOpacity(pct: number) { this.root.style.setProperty('--panel-a', String(pct / 100)); this.root.classList.toggle('clear', pct < 40); }
-  // At start: shown for the first HELP_SECS of driving, then a small reminder chip; always; or off (the help key still shows it).
   setHelpMode(mode: 'auto' | 'always' | 'off') {
     this.helpMode = mode; this.helpShown = mode !== 'off'; this.helpTimer = mode === 'auto' ? HELP_SECS : 0;
     this.syncHelp();
@@ -96,7 +89,6 @@ export class Hud {
     this.el.help.classList.toggle('hidden', !this.helpShown);
     this.el.helpChip.classList.toggle('hidden', this.helpShown || this.helpMode === 'off');
   }
-  // The key help and its reminder chip, from the current bindings.
   setKeys(b: Readonly<Bindings>) {
     const k = (a: Action) => keysFor(b, a).map((c) => `<kbd>${esc(keyLabel(c))}</kbd>`).join(' ') || '<kbd>—</kbd>';
     this.el.help.innerHTML = [
@@ -135,7 +127,7 @@ export class Hud {
   update(f: HudFrame) {
     if (this.root.hidden) return;
     const { car, timing, simTime } = f, el = this.el;
-    const dt = f.paused ? 0 : f.dt;   // messages and the help panel wait while the game is paused
+    const dt = f.paused ? 0 : f.dt;
     const ls = f.lapState, lapStart = timing.lapStart, lapRunning = lapStart != null && (!ls || ls.clock);
     setText(el.lap, lapRunning ? fmtTime(simTime + f.alpha * DT - lapStart) : '-:--.---');
     el.lap.classList.toggle('invalid', lapRunning && !timing.valid);

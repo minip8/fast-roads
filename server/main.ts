@@ -3,12 +3,6 @@ import { relayEnv } from './env';
 import { MemoryBoards } from './leaderboard';
 import { listen } from './ws';
 
-// ============================================================================
-// `npm run server`: the multiplayer relay on WebSocket. PORT (default 8787) and HOST (default all interfaces)
-// from the environment; MAX_PLAYERS, BATCH_MS, MIN_LAP_SECS and WEEKEND_SCALE optionally (server/env.ts). Logs
-// rooms opening, joins, leaves, the weekend's phases and kicks. The time-trial leaderboard's boards are kept in
-// memory, and in LEADERBOARD_FILE (JSON) if it is set: read at start, written a second after each change.
-// ============================================================================
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST || undefined;
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`bad PORT ${process.env.PORT}`);

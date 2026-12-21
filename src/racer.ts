@@ -4,20 +4,9 @@ import { pointAt, type Track } from './track';
 import { clamp } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 
-// ============================================================================
 // An AI racing driver (Race vs AI, offline.ts): the autopilot (pure pursuit of an offset from the centreline, its
-// speed plan) with racecraft on top. No DOM: the tests drive it in a Session as the game does.
-// - Pace: the driver's skill scales the speed plan (RaceDrive.pace; 1 is the autopilot's own lap, which is safe up to
-//   about 1.04: MAX_PACE).
-// - Traffic: every other car is read each tick (Traffic: track position, speed along the track, footprint). The
-//   nearest car ahead in our line that we are catching (or are close behind) is passed on whichever side has room
-//   (on the road, no other car there, the side needing the smaller move, else the inside of the next corner), the side
-//   kept until the pass is done; with no side free the driver follows it (RaceDrive.cap: its speed, closing to a
-//   gap that grows with speed). A car alongside is never moved into, nor one just behind on the side we would move
-//   to. Back to the centreline when the road is clear.
-// - The line moves at most LAT_RATE m/s, so a car changes lanes as a driver would, never darting across.
-// Cars that do not collide (ghosts: after a restart, recovering, in the pit lane, finished) are ignored.
-// ============================================================================
+// speed plan) with racecraft on top. A car alongside is never moved into, nor one just behind on the side we would
+// move to.
 export const MAX_PACE = 1.04;
 const LAT_RATE = 2.5;       // m/s: how fast the line moves across the road
 const EDGE = 0.5;           // m kept between the car's side and the edge of the road
@@ -26,13 +15,12 @@ const FOLLOW_GAP = 4;       // m nose to tail when following at walking pace, pl
 const FOLLOW_SECS = 0.3;
 const CATCH_SECS = 3.5;     // a car ahead counts once we would reach it within this
 
-// One car as the racers see it.
 export interface Traffic {
   id: number;
   s: number; lat: number;   // track position (m along the lap, m left of the centreline)
   v: number;                // speed along the track (m/s)
   front: number; rear: number; half: number;   // footprint: nose and tail from the centre, half width (m)
-  solid: boolean;           // collides: not a ghost, not in the pit lane
+  solid: boolean;
 }
 
 // A car's Traffic, into `out`.
@@ -47,14 +35,13 @@ export function trafficOf(car: Vehicle, tr: Track, id: number, solid: boolean, o
 
 export class Racer {
   lat: number | null = null;          // the line: m left of the centreline (null: take the car's own on the next tick)
-  following = 0;                      // id of the car we are held behind (0: none)
-  passing = 0;                        // id of the car we are passing (0: none)
+  following = 0;
+  passing = 0;
   private passSide = 0;
   private readonly drive: RaceDrive = { pace: 1, cap: Infinity };
 
   constructor(public pace = 1) {}
 
-  // Forget the line (after the car is placed somewhere: the grid, a recovery, the pit lane).
   reset() { this.lat = null; this.following = 0; this.passing = 0; this.passSide = 0; }
 
   // This tick's input. me: our own Traffic; others: every other car (ours among them is skipped by id). pit: the
@@ -64,7 +51,6 @@ export class Racer {
     d.pace = this.pace; d.cap = Infinity;
     if (inLane) { this.reset(); return autopilot(car, tr, 0, pit, d); }
     const L = tr.L, i = car.proj.i < 0 ? 0 : car.proj.i, v = Math.max(0, me.v);
-    // the road here, as room for our centre
     let lo = -(tr.WR[i] - me.half - EDGE), hi = tr.WL[i] - me.half - EDGE;
     if (lo > hi) lo = hi = (lo + hi) / 2;
     if (this.lat == null || Math.abs(this.lat - me.lat) > 4) this.lat = clamp(me.lat, lo, hi);
@@ -104,7 +90,6 @@ export class Racer {
       }
     }
     if (!this.passing) {
-      // the car in our way: the nearest ahead on our line that we are catching, or are close behind
       let block: Traffic | null = null, gap = Infinity;
       const look = Math.min(220, 25 + 2.5 * v);
       for (const o of others) {
@@ -131,9 +116,9 @@ export class Racer {
         } else {
           this.following = block.id;
           d.cap = followCap(block, gap);
-          want = lat;   // (hold the line: there may be room further on)
+          want = lat;
         }
-      } else if (taken(clamp(0, lo, hi), 6, me.front + 2, 0)) want = lat;   // (back to the centreline, not into a car on it)
+      } else if (taken(clamp(0, lo, hi), 6, me.front + 2, 0)) want = lat;
     }
 
     // never into a car alongside

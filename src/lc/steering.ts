@@ -2,13 +2,11 @@ import * as THREE from 'three';
 import { compoundData, DEFAULT_FRICTION_LIMIT_ANGLE_DEG } from './vendor/sim/f12026-car/F12026CarConfig';
 import type { VehiclePhysics } from './vendor/sim/f12026-car/VehiclePhysics';
 
-// ============================================================================
 // Input shaping for LibreCorsa-engine cars, ported from LibreCorsa at commit c31ac20 (MIT): their keyboard steering
 // assist, the rack-rate limit every non-wheel device gets, and the key pedal ramps with the throttle's slip help.
 // Their keyboard assist is adapted from AC-Advanced-Gamepad-Assist v1.5.5 by Adam D. (MIT, Copyright (c) 2023
 // Adam D.; github.com/adam10603/AC-Advanced-Gamepad-Assist; the notice is in README.md, Credits).
 // Sign conventions are the engine's: steer + = right, yaw rate + = right; body +x is the car's LEFT, +z its nose.
-// ============================================================================
 const G = 9.81;
 const RAD2DEG = 180 / Math.PI;
 const DEG2RAD = Math.PI / 180;
@@ -20,7 +18,7 @@ const signedPow = (x: number, y: number) => Math.sign(x) * Math.pow(Math.abs(x),
 const approach = (v: number, target: number, maxStep: number) => v + clamp(target - v, -maxStep, maxStep);
 
 // A car's keyboard steering: how fast a held key steers in at low and at high speed, and lets go, relative to the
-// base ramp (src/lib/input/keyboard-steer.ts KeyboardSteerProfile). The curve blends between 60 and 200 km/h.
+// base ramp (src/lib/input/keyboard-steer.ts KeyboardSteerProfile).
 export interface KeyboardSteerProfile { lowSpeedRate: number; highSpeedRate: number; returnRate: number }
 const KB_LOW_SPEED_MS = 60 / 3.6, KB_HIGH_SPEED_MS = 200 / 3.6;
 function keyboardSteerSpeedRate(p: KeyboardSteerProfile, speed: number) {
@@ -29,16 +27,9 @@ function keyboardSteerSpeedRate(p: KeyboardSteerProfile, speed: number) {
   return p.lowSpeedRate * Math.pow(p.highSpeedRate / p.lowSpeedRate, u * u * (3 - 2 * u));
 }
 
-// ----------------------------------------------------------------------------
-// Keyboard steering assist (src/lib/sim/steering-assist.ts SteeringAssist, keyboard path only). A key is all or
-// nothing, so it does not go to the rack: its direction ramps along an S-curve to the angle that holds the fronts just
-// under their peak slip, the wheels follow the rear axle's travel (self-steer plus yaw damping, so a released key
-// straightens the car and a slide is caught), and a yaw-rate guard and a slide catch keep a held key from spinning it.
-// ----------------------------------------------------------------------------
-
 // The keyboard's coefficients at their default sliders (steering-assist.ts deviceAssistTuning, every slider 0.5,
 // margin 0, countersteer cap 25 deg; the player's ramp-time scales at 1)
-const KB_RATE_INCREASE_WITH_SPEED = -0.25;   // a held key steers in more slowly at speed
+const KB_RATE_INCREASE_WITH_SPEED = -0.25;
 const KB_SELF_STEER_RESPONSE = 0.37;
 const KB_DAMPING = 0.37;
 const KB_MAX_SELF_STEER_DEG = 25;
@@ -75,7 +66,6 @@ class SmoothTowards {
   reset() { this.state = this.start; }
 }
 
-// Per-axle tyre slip, load-weighted (src/lib/sim/tyre-slip.ts axleSlip; combinedSlip is 1 at the peak)
 interface AxleSlip {
   frontSlipDeg: number; frontNdSlip: number; rearNdSlip: number;
   frontSlipRatioAbs: number; frontOnRoad: boolean; frontGrounded: boolean;
@@ -96,8 +86,7 @@ function axleSlip(v: VehiclePhysics, out: AxleSlip) {
 const newAxleSlip = (): AxleSlip => ({ frontSlipDeg: 0, frontNdSlip: 0, rearNdSlip: 0, frontSlipRatioAbs: 0, frontOnRoad: true, frontGrounded: true });
 
 // The fronts' peak slip angle, learned while cornering near the grip with no longitudinal slip, starting from the
-// tyre data's (steering-assist.ts PeakSlipEstimator). Theirs survives a reset (it belongs to the tyres); ours is reset
-// with the car, whose reset puts on fresh tyres anyway.
+// tyre data's (steering-assist.ts PeakSlipEstimator).
 class PeakSlipEstimator {
   private readonly smoother = new SmoothTowards(0.12, 0.05, 0, 15, 0);
   private baseDeg = NaN;
@@ -118,7 +107,6 @@ class PeakSlipEstimator {
   reset() { this.baseDeg = NaN; this.smoother.reset(); this.fastLearningS = 0; }
 }
 
-// Steering rate multiplier, scaled with speed by `rateIncreaseWithSpeed` (steering-assist.ts steeringRateMult)
 function steeringRateMult(speed: number, lockDeg: number, rate: number, rateIncreaseWithSpeed: number) {
   const speedAdjusted = lockDeg / Math.min(65 / (Math.max(speed, 8) - 7.3) + 3.5, lockDeg);
   return Math.pow(speedAdjusted, rateIncreaseWithSpeed) * rate;
@@ -131,7 +119,7 @@ function selfSteerDeg(rearAngleDeg: number, lockDeg: number) {
   return clampEased(signedPow(clamp(rearAngleDeg / 72, -1, 1), exponent) * 72, -capDeg, capDeg, 1);
 }
 
-export interface SteeringCar {
+interface SteeringCar {
   keyboardSteer: KeyboardSteerProfile;
   padLateralMu: number;   // grip the yaw-rate guard assumes, per g of weight plus downforce
 }
@@ -160,7 +148,6 @@ export class KeyboardSteering {
   // Keys (-1, 0, +1, + = right) to the wanted rack position (-1..1) for one engine step; brake: the step's pedal
   update(keys: number, brake: number, dt: number): number {
     const v = this.v, kbCar = this.car.keyboardSteer;
-    // The car as the assist reads it (F12026CarSim.ts steeringAssistState)
     const q = v.quaternion;
     const vx = v.velocity.dot(_ez.set(0, 0, 1).applyQuaternion(q));
     const vy = v.velocity.dot(_ex.set(1, 0, 0).applyQuaternion(q));
@@ -171,7 +158,6 @@ export class KeyboardSteering {
       ? (fl.fz * fl.peakSlipAngleRad + fr.fz * fr.peakSlipAngleRad) / fz
       : (compoundData(v.config, v.compound).modelData.friction_limit_angle || DEFAULT_FRICTION_LIMIT_ANGLE_DEG) * DEG2RAD;
     const maxLateralAccel = this.car.padLateralMu * (G + v.telemetry.downforceN / v.totalMassKg);
-    // The less bent front: the lightly loaded inside one slips the most and reaches its peak first
     const frontCompliance = -(Math.abs(fl.complianceRad) < Math.abs(fr.complianceRad) ? fl.complianceRad : fr.complianceRad);
     const slip = axleSlip(v, this.slip);
 
@@ -188,11 +174,9 @@ export class KeyboardSteering {
     const kbCentring = Math.abs(kbState) - Math.sign(kbState) * kbDir > 0;
     const raw = clamp(this.keyboard.get(kbDir, dt, kbCentring ? kbOut * 1.5 : kbIn), -1, 1);
 
-    // Then the rounded smoother: the S-curve
     const st = this.steering.state;
     const towardCentre = Math.sign(raw) !== Math.sign(st) || Math.abs(raw) < Math.abs(st);
     const rateMult = towardCentre ? kbOut : kbIn;
-    // Under half rate the return to centre stays at least as quick as at half rate
     const centringRate = rateMult > 0 && rateMult < 0.5 && towardCentre ? (rateMult * 0.5 + 0.25) / rateMult : 1;
     const initial = this.steering.get(raw, dt, rateMult * centringRate);
     const absInitial = this.absSteering.get(Math.abs(raw), dt, rateMult * centringRate);
@@ -215,7 +199,6 @@ export class KeyboardSteering {
     const damping = -yawRate * KB_DAMPING * 0.15 * (30 / lockDeg);
     const selfSteer = clamp(this.selfSteer.get(selfSteerDeg(rearAngle, lockDeg) / lockDeg + damping, dt), -2, 2) * selfSteerStrength;
 
-    // Grip limit: the fronts just under their peak slip angle
     const targetSlipDeg = peakDeg * KB_TARGET_SLIP;
     const maxLimitReduction = lerp(targetSlipDeg * 0.4, targetSlipDeg * 0.75, clamp01(KB_MAX_LIMIT_REDUCTION / 10));
     const angleSubLimit = lerp(maxLimitReduction, maxLimitReduction * 0.9, brake);
@@ -229,7 +212,6 @@ export class KeyboardSteering {
     const counter = this.counterIndicator.get(rawCounter, dt, rawCounter < this.counterIndicator.state ? returnRate : 1) * midSpeedFade;
     const rearToward = inputSign * rearAngle;
     const counterMult = lerp(lerpInvSat(rearToward, 0, 30) / 3 + 2 / 3, 1, KB_COUNTERSTEER_RESPONSE);
-    // Yaw-rate guard: the limit shrinks by the steering the excess rotation stands for
     const maxYawRate = (1.1 * maxLateralAccel) / Math.max(5, speed);
     const yawExcessDeg = (Math.max(0, inputSign * yawRate - maxYawRate) * v.wheelbaseM * RAD2DEG) / Math.max(5, speed);
     const targetInward = targetSlipDeg - frontAway - 2.5 * yawExcessDeg;
@@ -239,7 +221,6 @@ export class KeyboardSteering {
     const complianceDeg = -inputSign * frontCompliance * RAD2DEG;
     const targetAngle = lerp(clamp(targetInward + complianceDeg, 0, lockDeg), clamp(targetCounter + complianceDeg, 0, lockDeg), counter);
 
-    // No limit when travelling sideways or backwards
     const travelDeg = Math.atan2(vy, vx) * RAD2DEG;
     const notForward = Math.pow(Math.sin(clamp(((travelDeg * 2) / 3) * DEG2RAD, -Math.PI / 2, Math.PI / 2)), 16);
     const limit = lerp(this.limit.get(targetAngle, dt) / lockDeg, 1, notForward);
@@ -255,10 +236,9 @@ export class KeyboardSteering {
   }
 }
 
-// ----------------------------------------------------------------------------
 // Rack-rate limit (F12026CarSim.ts driverCommand): keys, stick and mouse alike turn the rack no faster than hands
-// turn a wheel, 900 deg/s at the rim. A mouse flick otherwise reaches the tyres as a step, which snaps a car at speed.
-// ----------------------------------------------------------------------------
+// turn a wheel, 900 deg/s at the rim. A mouse flick otherwise reaches the tyres as a step, which snaps a car at
+// speed.
 const DRIVER_RIM_SPEED_DEG_S = 900;
 
 export class RackRateLimiter {
@@ -272,15 +252,12 @@ export class RackRateLimiter {
   reset() { this.cmd = 0; }
 }
 
-// ----------------------------------------------------------------------------
 // Pedals: LibreCorsa's key ramps (src/lib/drive-session.ts, KB_THROTTLE_* / KB_BRAKE_*), here for keys and mouse
 // buttons alike, and the throttle's slip help (src/lib/input/keyboard-pedals.ts, tyre-slip.ts throttleSlipAllowance)
-// at its default strength 0.5. The help eases a held throttle back while the rears pass their grip, so a key is usable
-// with traction control off; it is off while TC is on. Theirs has a brake half for ABS off: our ABS is always on.
-// ----------------------------------------------------------------------------
+// at its default strength 0.5.
 const THROTTLE_RISE_S = 0.25, THROTTLE_FALL_S = 0.1;
 const BRAKE_RISE_S = 0.17, BRAKE_FALL_S = 0.08;
-const SLIP_LOOKAHEAD_S = 0.045;   // the slip is extrapolated this far ahead from its rate of change
+const SLIP_LOOKAHEAD_S = 0.045;
 const SCALE_RATE = 10;            // help scale per s per unit of slip under the peak; three times that past it
 const HELP_STRENGTH = 0.5;
 

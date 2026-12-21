@@ -1,10 +1,5 @@
 import { SoundGraph, type AudioCar } from './audioGraph';
 
-// ============================================================================
-// Audio: owns the AudioContext and its lifecycle; the sound itself is in audioGraph.ts.
-// The context is created on the first user gesture (browser autoplay policy), fades out and suspends while muted or
-// while the tab is hidden, and resumes when sound is wanted again.
-// ============================================================================
 const GESTURES = ['pointerdown', 'keydown', 'touchend'] as const;
 const SUSPEND_AFTER = 300;   // ms: let the fade-out finish before suspending
 
@@ -13,7 +8,7 @@ export class EngineAudio {
   readonly weather = { rain: 0, wetness: 0 };   // rain and track wetness 0..1 (set by weather.ts): rain and wet tyre sound
   private ctx: AudioContext | null = null;
   private graph: SoundGraph | null = null;
-  private out: GainNode | null = null;   // the Volume setting, between the sound graph and the speakers
+  private out: GainNode | null = null;
   private volume = 1;
   private suspendTimer = 0;
 
@@ -22,7 +17,6 @@ export class EngineAudio {
     document.addEventListener('visibilitychange', this.sync);
   }
 
-  // Create the context (only inside a user gesture), or resume it if it should be running. Safe to call any time.
   start = () => {
     if (!this.ctx) {
       const ua = (navigator as { userActivation?: UserActivation }).userActivation;
@@ -52,13 +46,11 @@ export class EngineAudio {
     if (ctx && this.graph && ctx.state === 'running') this.graph.update(car, dt, active, ctx.currentTime, this.weather);
   }
 
-  // Fade the master in or out to match mute and tab visibility; suspend the context once it is silent.
   private sync = () => {
     const ctx = this.ctx, g = this.graph;
     if (!ctx || !g) return;
     clearTimeout(this.suspendTimer);
     if (this.wanted()) {
-      // resume() can take a while; if sound stopped being wanted meanwhile, suspend again
       if (ctx.state !== 'running') ctx.resume().then(() => { if (!this.wanted()) this.sync(); }, () => {});
       g.setLevel(1, ctx.currentTime);
     } else {

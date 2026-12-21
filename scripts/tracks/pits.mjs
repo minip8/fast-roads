@@ -98,7 +98,6 @@ const PAD = 0.003;
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
 const UA = 'pit-lane-data-script/1.0';
 
-// ---------------------------------------------------------------------------------------------------- fetch
 function query([s, w, n, e]) {
   const b = [s - PAD, w - PAD, n + PAD, e + PAD].map((v) => v.toFixed(4)).join(',');
   return `[out:json][timeout:180];
@@ -126,13 +125,12 @@ async function fetchAll(cache, only) {
       if (res.ok) { const t = await res.text(); JSON.parse(t); fs.writeFileSync(file, t); console.log(`${id}: ${t.length} bytes`); break; }
       console.log(`${id}: HTTP ${res.status}, retrying`);
       if (attempt > 8) throw new Error(`${id}: giving up`);
-      await new Promise((r) => setTimeout(r, 20000 * 2 ** Math.min(attempt, 4)));   // back off (429 / 504 / 502)
+      await new Promise((r) => setTimeout(r, 20000 * 2 ** Math.min(attempt, 4)));
     }
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
 
-// ---------------------------------------------------------------------------------------------------- geometry
 function projector([s, w, n, e]) {
   const lat0 = (s + n) / 2, lon0 = (w + e) / 2;
   const a = 6378137, e2 = 6.69437999014e-3, rad = Math.PI / 180, sl = Math.sin(lat0 * rad), q = 1 - e2 * sl * sl;
@@ -151,7 +149,6 @@ function readOurs(id) {
   return { P, N, S, L: S[N], wr: rows.map((r) => r[2]), wl: rows.map((r) => r[3]) };
 }
 const wrapS = (s, L) => ((s % L) + L) % L;
-// signed circular difference b - a in (-L/2, L/2]
 const dS = (a, b, L) => { let d = wrapS(b - a, L); if (d > L / 2) d -= L; return d; };
 
 // Nearest point of our centreline (closed polyline) to p, optionally only where s is from `back` m before sNear to `fwd` m after it.
@@ -216,7 +213,6 @@ class Grid {
 const apply = (T, p) => [T.c * p[0] - T.s * p[1] + T.tx, T.s * p[0] + T.c * p[1] + T.ty];
 const inverse = (T) => ({ c: T.c, s: -T.s, tx: -(T.c * T.tx + T.s * T.ty), ty: -(-T.s * T.tx + T.c * T.ty) });
 const rot = (th, tx = 0, ty = 0) => ({ c: Math.cos(th), s: Math.sin(th), tx, ty });
-// least-squares rigid transform taking A[i] to B[i]
 function procrustes(A, B) {
   const n = A.length; let ax = 0, ay = 0, bx = 0, by = 0;
   for (let i = 0; i < n; i++) { ax += A[i][0]; ay += A[i][1]; bx += B[i][0]; by += B[i][1]; }
@@ -244,11 +240,10 @@ function icp(pts, grid, T, cuts = [40, 25, 15, 10, 7, 5, 4, 4, 4, 4]) {
 function residual(pts, grid, T) {
   const d = pts.map((p) => { const q = apply(T, p); return Math.min(grid.nearest(q[0], q[1], 100).d, 100); }).sort((a, b) => a - b);
   const q = (f) => d[Math.min(d.length - 1, Math.floor(f * d.length))];
-  const near = d.filter((v) => v <= 10);   // where OSM has the circuit mapped at all
+  const near = d.filter((v) => v <= 10);
   return { median: q(0.5), p95: q(0.95), max: d.at(-1), mean20: d.reduce((s, v) => s + Math.min(v, 20), 0) / d.length,
     coverage: near.length / d.length, nearMedian: near[Math.floor(near.length / 2)] ?? NaN, nearP95: near[Math.floor(near.length * 0.95)] ?? NaN };
 }
-// coarse: centroids together, every rotation, then ICP; the best by trimmed mean distance
 function coarseFit(pts, grid, target) {
   const cen = (P) => [P.reduce((s, p) => s + p[0], 0) / P.length, P.reduce((s, p) => s + p[1], 0) / P.length];
   const c0 = cen(pts), c1 = cen(target), sub = pts.filter((_, k) => k % 4 === 0);
@@ -262,7 +257,6 @@ function coarseFit(pts, grid, target) {
   return icp(pts, grid, best.T, [80, 50, 30, 20, 12, 8, 6]) ?? best.T;
 }
 
-// ---------------------------------------------------------------------------------------------------- OSM
 const PIT_ROLE = /pit/i;
 // a pit lane's name in the languages of the calendar (Pit Lane, Pitstraat, Boxenstraße, Voie des stands, Corsia box...)
 const PIT_NAME = /(^|[^a-z])(pit ?lane|pits?|pit ?road|pit ?(straat|stra(ss|ß)e)|boxen(gasse|stra(ss|ß)e)|voie des stands|corsia (dei )?box|(calle|carril|v[ií]a) de boxes|boxutca)([^a-z]|$)/i;
@@ -307,7 +301,7 @@ function chain(ws, maxGap = 30) {
     let best = null;
     for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
       const A = parts[a], B = parts[b];
-      for (const ae of [0, 1]) for (const be of [0, 1]) {   // which end of each (0 start, 1 end)
+      for (const ae of [0, 1]) for (const be of [0, 1]) {
         const an = ae ? A.nodes.at(-1) : A.nodes[0], bn = be ? B.nodes.at(-1) : B.nodes[0];
         const shared = an === bn, gap = shared ? 0 : hyp(ae ? A.P.at(-1) : A.P[0], be ? B.P.at(-1) : B.P[0]);
         if (!best || gap < best.gap) best = { a, b, ae, be, gap, shared };
@@ -351,7 +345,6 @@ function trackDefs() {
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------------- one circuit
 const r1 = (v) => Math.round(v * 10) / 10;
 const sSigned = (s, L) => (s > L / 2 ? s - L : s);
 
@@ -381,7 +374,7 @@ function register(id, c, tr, osm, proj, geoDir) {
   }
   const geoRes = residual(ours, new Grid(geoPts), T0);
   if (!best) return { T: inverse(T0), res: geoRes, label: `bacinger/f1-circuits ${c.geo} only (no OSM circuit)`, ws: [], geoRes };
-  return { ...best, T: inverse(best.T), geoRes };   // T: OSM (projected) -> ours
+  return { ...best, T: inverse(best.T), geoRes };
 }
 
 function pitWays(c, osm, reg, tr) {
@@ -456,7 +449,6 @@ function analyse(id, tr, rows, def, opts) {
     }
     if (ss.length) {
       const a = Math.max(Math.min(...ss), sRel[leave]), b = Math.min(Math.max(...ss), sRel[rejoin]);
-      // only a row of garages (a single small building named "Box" or "Pit" says little)
       if (b - a >= 120) working = { from: r1(wrapS(own[0].s + a, L)), to: r1(wrapS(own[0].s + b, L)), source: 'OSM pit buildings' };
     }
   }
@@ -601,7 +593,6 @@ function buildCircuit(id, c, def, cache, geoDir) {
   return { tr, reg, osm, rows, an, summary, text: lines.join('\n') + '\n', buildings, pw };
 }
 
-// ---------------------------------------------------------------------------------------------------- picture
 function svg(id, r, def) {
   const { tr, reg, rows, an, summary } = r;
   const W = 1500, H = 760, out = [];
@@ -629,7 +620,6 @@ function svg(id, r, def) {
     }
     out.push(pl(rows.map((q) => q.p), `fill="none" stroke="${summary.quality === 'osm' ? '#1c4fd8' : '#e8590c'}" stroke-width="${detail ? 2.5 : 2}"`));
     if (detail) for (const q of rows) out.push(`<circle cx="${X(q.p)}" cy="${Y(q.p)}" r="1.6" fill="#1c4fd8"/>`);
-    // start line
     const a = pointAt(tr, 0, tr.wl[0] + 4), b = pointAt(tr, 0, -tr.wr[0] - 4);
     out.push(`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="#000" stroke-width="4"/>`);
     // direction arrow at 60 m
@@ -644,7 +634,6 @@ function svg(id, r, def) {
       if (ws.length > 1) out.push(pl(ws, `fill="none" stroke="#7b3fa0" stroke-width="3" stroke-dasharray="6 4"`));
     }
     for (const g of summary.otherPartOfLap) { const p = rows[g.laneRows[0]].p; out.push(`<circle cx="${X(p)}" cy="${Y(p)}" r="9" fill="none" stroke="#e8590c" stroke-width="2"/>`); }
-    // scale bar
     const m = detail ? 50 : 500;
     out.push(`<line x1="${x0 + 10}" y1="${y0 + h - 12}" x2="${x0 + 10 + m * sc}" y2="${y0 + h - 12}" stroke="#000" stroke-width="2"/><text x="${x0 + 10}" y="${y0 + h - 18}" font-size="12">${m} m</text>`);
     out.push('</g>');
@@ -659,7 +648,6 @@ function svg(id, r, def) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${out.join('\n')}</svg>`;
 }
 
-// ---------------------------------------------------------------------------------------------------- main
 async function build(cache, geoDir, rest) {
   let svgDir = null;
   const only = [];

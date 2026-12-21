@@ -12,13 +12,7 @@ import type { TrackDef } from './tracks';
 import { fmtTime } from './util';
 import type { DriveInput } from './vehicle';
 
-// ============================================================================
-// Our car in a room's race weekend (docs/net.md, **In the game**): where it is put at each session, holding it on the
-// grid until the lights go out, the race's standing first lap, the pit lane (limiter, box, service, the stop
-// reported), recoveries, which laps are sent, the conditions (tyre wear, the relay's weather) and the live running
-// order. Multiplayer owns one and calls it around every tick; it has no DOM, so the tests run it as the game does.
-// What a HUD or menu needs is plain state here (`phase`, `pit`, `order`, `startCompound`, ...).
-// ============================================================================
+// Our car in a room's race weekend (docs/net.md).
 export const RECOVERY_SECS = 5;       // s a recovered car is held where it was put back: the cost of a recovery
 const CONDITIONS_EVERY = 0.5;         // s between conditions updates (wetness moves slowly)
 const ORDER_EVERY = 0.1;              // s between running-order updates
@@ -28,8 +22,8 @@ const GAP_BUCKET = 10;                // m: the running order's timing loops
 // nor right behind one; at most ONE_SHOT_WAIT s, in case that car has stopped there.
 const CLEAR_BEHIND = 500, CLEAR_AHEAD = 200, ONE_SHOT_WAIT = 15;
 // Speeding in the pit lane (over the limit by more than PIT.speedTolKmh between the limit lines): a strike at once and
-// another every SPEEDING_EVERY s while it lasts, so driving through fast never pays (docs/net.md, **The pit lane**).
-export const SPEEDING_EVERY = 1;
+// another every SPEEDING_EVERY s while it lasts, so driving through fast never pays (docs/net.md).
+const SPEEDING_EVERY = 1;
 const WORN = 0.75;                    // tread worn (0..1) from which the HUD suggests a stop
 const PIT_HELP_SECS = 12;             // s the one-line explanation of pit stops stays up
 // s a car must be back within the track limits (a wheel inside them) before going off again is another strike
@@ -44,45 +38,43 @@ export const COMPOUND_CODE: Record<CompoundId, number> = {
 export const COMPOUND_LETTER = ['', 'S', 'M', 'H', 'I', 'W', '', ''];
 
 // One car in the live running order (a race), or on the board (other sessions: by best lap).
-export interface RaceEntry {
+interface RaceEntry {
   id: number; name: string; car: string; self: boolean;
-  pos: number;                        // 1-based
-  laps: number;                       // completed
+  pos: number;
+  laps: number;
   dist: number;                       // m driven since the start (the race), for the order
   gap: number | null;                 // s behind the leader (null: the leader, or more than a lap down: see lapsDown)
   lapsDown: number;
   status: StandingStatus;
-  compound: number;                   // COMPOUND
-  pits: number;                       // stops made
+  compound: number;
+  pits: number;
   inPits: boolean;
   penalty: number;                    // s
 }
 
-export interface PitState {
+interface PitState {
   zone: 'track' | 'near' | 'lane';
-  inLane: boolean;                    // in the pit lane (a ghost; the limiter acts on the entry ramp and the limited stretch)
+  inLane: boolean;
   limiter: boolean;                   // the limiter is holding the car's speed down this tick
   dist: number;                       // m along the lane (on its road), else minus the m to its start along the lap
   off: number;                        // m from the lane's path (+ towards the far side) while on its road
   service: number;                    // s of service left (0: none under way)
   serviceTotal: number;
-  stops: number;                      // stops made this session
+  stops: number;
   stopped: boolean;                   // this visit: serviced (else a drive-through so far)
-  passedBox: boolean;                 // this visit: the car has gone past the box (or came in after it)
-  sped: boolean;                      // this visit: over the limit (no service this time)
-  speeding: boolean;                  // over the limit now
+  passedBox: boolean;
+  sped: boolean;
+  speeding: boolean;
 }
 
-// What the HUD shows to guide a pit stop (Weekend.pitGuide): the step and what it needs.
-// `brake`: brake now (firmly) to be down to the limit at the limit line, or to stop in the box.
 export type PitGuide =
   | { step: 'entry'; dist: number; side: 1 | -1; brake: boolean }   // box this lap: the pit entry dist m ahead, on that side
   | { step: 'limit'; dist: number; brake: boolean }      // in the lane, the limit line dist m ahead
   | { step: 'lane'; box: number; limiter: boolean }      // past the limit line, the box `box` m ahead (the limiter on)
   | { step: 'box'; box: number; brake: boolean }         // stop in the box (m to its middle; negative: past it)
   | { step: 'service'; left: number; total: number }     // the service under way (s left)
-  | { step: 'go' }                                       // serviced: drive out
-  | { step: 'missed'; why: 'past' | 'speeding' }         // no service this visit: past the box, or over the limit
+  | { step: 'go' }
+  | { step: 'missed'; why: 'past' | 'speeding' }
   | { step: 'through' };                                 // in the lane without a request: driving through
 
 type Notify = (kind: 'flag' | 'race' | 'error', text: string, sub?: string) => void;
@@ -93,37 +85,33 @@ interface Runner { dist: number; s: number; seen: boolean; hint: number; times: 
 export class Weekend {
   readonly lane: PitLane;
   private grid: GridSlot[] = [];
-  // the session as we last acted on it
   phase: Phase = 'lobby'; index = 0; stage: Stage = 'running';
   raceStage: RaceStage | null = null;
   private key = '';
-  // tyres: the set to start each session on (null: by the weather), and the set the next stop or restart fits
   startCompound: CompoundId | null = null;
   nextCompound: CompoundId;
   readonly pit: PitState = { zone: 'track', inLane: false, limiter: false, dist: 0, off: 0, service: 0, serviceTotal: 0, stops: 0, stopped: false, passedBox: false, sped: false, speeding: false };
   private speedingFor = 0;            // s since the last speeding strike
-  // The pit request ("box this lap", the `pit` key): guidance to the box. Entering the lane before the box turns it on;
-  // the key turns it off again (a drive-through). Off once the stop is made, or the box passed, and the car is out.
   pitRequest = false;
-  pitHelp: string | null = null;      // a one-line explanation of pit stops, the first time in a weekend
+  pitHelp: string | null = null;
   pitHelpFor = 0;                     // s it stays up
   private pitExplained = false;
   private compoundChosen = false;     // the player picked the next tyres this session (else the weather may)
   private lastLapIn = false;          // a race: our last lap is in (the relay's word on our finish may still be coming)
   held = false;                       // on the grid (or one-shot's start spot) until the release
   recovering = 0;                     // s left held after a recovery
-  parked = false;                     // the player is in the menu during a race: the car brakes to a stop, a ghost
+  parked = false;
   finished = false;                   // our session is over (race finished, one-shot lap or qualifying's last lap done)
-  spectator = false;                  // in a race we are not in
-  raceLaps = 0;                       // laps we completed in this race
+  spectator = false;
+  raceLaps = 0;
   order: RaceEntry[] = [];            // the race's live running order (empty outside a race)
   gapAhead: number | null = null; gapBehind: number | null = null;   // s to the car ahead / behind in the race
   aheadId = 0; behindId = 0;
   rain = 0; wetness = 0;              // the relay's weather now (drawn and heard by the game)
-  private oneShotGo = false;          // one-shot: released this session
-  private parkPending = false;        // one-shot: lap done, the car goes back to its spot in the pit lane
-  readonly oneShotDone = new Set<number>();   // one-shot: entrants whose lap is in (the relay accepted it)
-  private goSim: number | null = null;   // sim time of lights out
+  private oneShotGo = false;
+  private parkPending = false;
+  readonly oneShotDone = new Set<number>();
+  private goSim: number | null = null;
   private orderWait = 0;
   private wasRaining = false; private wasWet = false;
   private runners = new Map<number, Runner>();
@@ -140,7 +128,6 @@ export class Weekend {
     this.strikes = new Strikes(notify, PIT.limitKmh / 3.6);
     this.nextCompound = session.car.compound.id;
     session.setStoreTag('.mp');
-    // the hybrid deploys and the tyres' heat is live in every session of a weekend (not in the time trial)
     session.setConditions({ ers: true, tyreHeat: 'live' });
     session.autoReset = () => this.autoReset();
   }
@@ -157,12 +144,9 @@ export class Weekend {
     s.restart();
   }
 
-  // ------------------------------------------------------------------------ for the HUD and the menu
   get inRace() { return this.phase === 'race'; }
-  // The game keeps simulating our car while the menu is open: a race we are in (the race does not stop for us).
   get keepsRunning() { return this.phase === 'race' && !this.spectator && this.stage !== 'results'; }
   get mandatoryStops() { return this.phase === 'race' ? this.net.settings.pitStops : 0; }
-  // Why our car is shown as it is (CAR_REASON), and whether that makes it a ghost.
   get reason(): number {
     if (this.pit.inLane) return CAR_REASON.pits;
     if (this.spectator) return CAR_REASON.spectator;
@@ -185,8 +169,8 @@ export class Weekend {
   }
   private get oneShotGhost() { return this.phase === 'qualifying' && this.net.session.oneShot; }
   private get oneShotEntrant() { return this.oneShotGhost && this.net.session.grid.includes(this.net.selfId); }
-  // One-shot qualifying as the HUD shows it: every entrant in release order, when it goes out (relay time) and where it
-  // is: waiting in the pits, out (on its run-up and lap), or done. Empty outside one-shot qualifying.
+  // One-shot qualifying as the HUD shows it: every entrant in release order, when it goes out (relay time) and where
+  // it is: waiting in the pits, out (on its run-up and lap), or done.
   oneShotRunners(now: number): { id: number; at: number; state: 'waiting' | 'out' | 'done' }[] {
     const s = this.net.session;
     if (!this.oneShotGhost) return [];
@@ -213,35 +197,23 @@ export class Weekend {
     return this.nextCompound;
   }
   setStartCompound(id: CompoundId | null) { this.startCompound = id && this.session.car.compounds.some((c) => c.id === id) ? id : null; }
-  // About how many laps a fresh set of `id` lasts here at the room's wear (from the F1's at Melbourne at scale 1,
-  // per km: 43 / 64 / 90 laps soft / medium / hard, the rain tyres about as the medium; CarInfo.race.wearScale makes
-  // each car's about the F1's). Null for a car or compound that does not wear.
-  // k: the wear setting (the room's by default; the lobby screen passes the one the host is choosing).
-  tyreLife(id: CompoundId = this.nextCompound, k = this.net.settings.tyreWear): number | null {
-    const base: Partial<Record<CompoundId, number>> = { soft: 43, medium: 64, hard: 90, intermediate: 64, wet: 64, allweather: 60 };
-    const b = base[id];
-    return b == null || !(k > 0) ? null : (b * 5.278) / (this.def.lengthKm * k);
-  }
   // The start compound the weather calls for (rain tyres on a wet track, else the medium for a race, soft otherwise):
-  // intermediates beat slicks from a wetness of about 0.18 and wets beat intermediates from about 0.65 (README, Race
-  // conditions), so the switch is just past each.
+  // intermediates beat slicks from a wetness of about 0.18 and wets beat intermediates from about 0.65 so the switch is just past each.
   autoCompound(): CompoundId {
     const cs = this.session.car.compounds, has = (id: CompoundId) => cs.some((c) => c.id === id);
     const want: CompoundId = this.wetness >= 0.65 ? 'wet' : this.wetness >= 0.2 ? 'intermediate' : this.net.session.phase === 'race' ? 'medium' : 'soft';
     return has(want) ? want : cs[0].id;
   }
 
-  // ------------------------------------------------------------------------ driving
-  // The player's restart key: a flying start on a fresh set of the next compound, except where a race has no start
-  // spot to go back to (a race we are in, one-shot qualifying's lap): there it is a recovery.
+  // The player's restart key: a flying start on a fresh set of the next compound, except where a race has no
+  // start spot to go back to (a race we are in, one-shot qualifying's lap): there it is a recovery.
   requestRestart() {
-    if (this.held || this.pit.service > 0) return;   // (one-shot: waiting in the pits, or the lap done; a stop under way)
+    if (this.held || this.pit.service > 0) return;
     if (this.recoveryOnly) this.recover(); else this.flyingStart(this.nextCompound);
   }
   private get recoveryOnly() {
     return (this.phase === 'race' && !this.spectator && this.stage !== 'results') || (this.oneShotGhost && this.oneShotGo && !this.finished);
   }
-  // (a car we hold still is not stuck)
   private autoReset() {
     if (this.held || this.recovering > 0 || this.pit.service > 0 || this.parked) return;
     if (this.recoveryOnly) this.recover(); else this.flyingStart(this.nextCompound);
@@ -256,7 +228,6 @@ export class Weekend {
     if (s.stage !== this.stage) this.stageChanged(s);
     this.raceStage = this.net.raceStage(now);
     this.spectator = this.net.isSpectator();
-    // one-shot: our release, one car at a time (oneShotRelease), from the pit lane to the start spot once it is clear
     const at = this.oneShotEntrant ? oneShotRelease(s, this.net.selfId) : null;
     if (at != null && T >= at && !this.oneShotGo && !this.finished && (T >= at + ONE_SHOT_WAIT || this.startSpotClear())) {
       this.oneShotGo = true;
@@ -292,7 +263,6 @@ export class Weekend {
     this.session.placeCar(p.s, p.lat, 0, keepLap, p.heading);
   }
 
-  // Events Multiplayer passes on (ours included).
   onEvent(e: NetEvent) {
     if (e.type === 'standings') this.standings();
     if (e.type === 'lap' && this.oneShotGhost && this.net.session.grid.includes(e.player)) this.oneShotDone.add(e.player);
@@ -307,7 +277,6 @@ export class Weekend {
     // (one-shot: an entrant waits in the pits until its release, and goes back there when its lap is done)
     this.held = this.oneShotEntrant ? !this.oneShotGo || this.finished : this.net.held(tickAt);
     if (wasHeld && !this.held && s.phase === 'race' && !this.spectator) {
-      // lights out: lap 1 is timed from here (from the grid, through the first crossing, to the second)
       this.goSim = this.session.simTime + Math.max(0, Math.min(DT, (s.goAt ?? T) - (T - DT)));
       this.session.timing.startStanding(this.goSim);
       const n = this.mandatoryStops;
@@ -317,9 +286,9 @@ export class Weekend {
     // stopping: the brake while it rolls, then nothing (a brake held at a standstill is the automatic box's reverse)
     const stop = { throttle: 0, brake: Math.abs(v) > 0.3 ? 1 : 0, steer: 0, analog: inp.analog, steerAngle: null, autoGears: inp.autoGears };
     if (this.held || this.pit.service > 0 || this.recovering > 0 || this.parked) return stop;
-    inp = this.strikes.input(inp, v);   // (a track limits penalty: no throttle above the pit limit)
-    // the pit limiter, between the limit lines: no throttle above the limit (eased off over the last 1.5 m/s below it,
-    // so the car settles just under it). It never brakes: the driver brakes for the limit line and stops in the box.
+    inp = this.strikes.input(inp, v);
+    // the pit limiter, between the limit lines: no throttle above the limit (eased off over the last 1.5 m/s below
+    // it, so the car settles just under it).
     const vmax = this.pit.inLane && this.limited(this.pit.dist) ? this.lane.limitMs : Infinity;
     this.pit.limiter = vmax < Infinity && v > vmax - 2;
     if (vmax < Infinity) return { ...inp, throttle: Math.min(inp.throttle, Math.max(0, (vmax - v) / 1.5)) };
@@ -344,7 +313,6 @@ export class Weekend {
       if (!this.held && !this.pitRequest && !pastBox) this.setPitRequest(true);
     }
     if (inLane && pastBox) p.passedBox = true;
-    // speeding: over the limit (and the tolerance) between the limit lines (a held or recovering car aside)
     const over = inLane && this.limited(p.dist) && car.speedF > this.lane.limitMs + PIT.speedTolKmh / 3.6
       && !this.held && this.recovering === 0;
     if (over) {
@@ -371,7 +339,6 @@ export class Weekend {
     if ((this.orderWait -= DT) <= 0) { this.orderWait = ORDER_EVERY; this.updateOrder(tickAt); }
   }
 
-  // Whether to report a lap that has just been completed (crossing: its relay time).
   shouldSend(lap: { time: number }, crossing: number): boolean {
     const s = this.net.session;
     if (this.phase === 'qualifying' && s.oneShot) {
@@ -391,16 +358,14 @@ export class Weekend {
     return !this.finished;
   }
 
-  // ------------------------------------------------------------------------ track limits in a race
-  // A strike against us (reason: what for, as the notice says it, e.g. 'Track limits'): only in a race we are racing
-  // in, and for the track limits rule (rule 'trackLimits') only with the room's setting on; the pit lane's speed limit
-  // ('pitSpeed') always counts. Returns whether it counted.
+  // track limits in a race A strike against us (reason: what for, as the notice says it, e.g. 'Track limits'): only
+  // in a race we are racing in, and for the track limits rule (rule 'trackLimits') only with the room's setting on;
+  // the pit lane's speed limit ('pitSpeed') always counts.
   addStrike(reason: string, rule: 'trackLimits' | 'pitSpeed' = 'trackLimits'): boolean {
     if ((rule === 'trackLimits' && !this.net.settings.trackLimits) || !this.racing || this.held) return false;
     this.strikes.add(reason);
     return true;
   }
-  // Speeding in the pit lane: a strike (in a race), and no service this visit (told once a visit outside a race).
   private speedingStrike() {
     const first = !this.pit.sped;
     this.pit.sped = true;
@@ -412,17 +377,13 @@ export class Weekend {
     this.backFor = out ? 0 : this.backFor + DT;
     if (out && !this.offTrack) { this.offTrack = true; this.addStrike('Track limits', 'trackLimits'); }
     else if (this.offTrack && this.backFor >= REJOIN_SECS) this.offTrack = false;
-    // (a penalty is served on the track, not in the pit lane, where the limiter holds the car anyway)
     const lane = this.pit.inLane;
     this.strikes.tick(DT, !this.offTrack && !lane, !lane && !this.held && this.recovering === 0 && this.pit.service === 0 && !this.parked);
   }
 
-  // ------------------------------------------------------------------------ the pit request and its guidance
-  // In a race we are still racing in (not finished, not a spectator, past the grid).
   private get racing() { return this.phase === 'race' && !this.spectator && !this.finished && !this.lastLapIn && this.stage !== 'results'; }
   // The box serves the car: not once its race is over (the relay would refuse the stop).
   private get serviceAllowed() { return this.phase !== 'race' || this.racing; }
-  // The box is past the start/finish line (the lane runs across it): a stop on a lap is made after the line.
   get boxPastLine() { const L = this.session.track.L; return laneLapS(this.lane, L, this.lane.box) < L / 2; }
   // Between the limit lines (d m along the lane).
   private limited(d: number) { return d >= this.lane.limIn && d <= this.lane.limOut; }
@@ -454,8 +415,6 @@ export class Weekend {
     this.pitHelp = `Pit stops: press the pit key to box this lap, follow the arrows into the pit lane on the ${side}, brake to `
       + `${PIT.limitKmh} km/h by the limit line (the limiter holds you there) and stop in your yellow box; new tyres go on, then drive out.`;
   }
-  // The tyres fitted are wrong for the conditions: slicks on a wet track (or rain tyres on a dry one), intermediates in
-  // standing water, wets on a merely damp track.
   tyresWrong(): boolean {
     const id = this.session.car.compound.id, w = this.wetness;
     if (id === 'allweather') return false;
@@ -468,14 +427,12 @@ export class Weekend {
   get pitAdvice(): string | null {
     if (!this.racing || this.held || this.pitRequest || this.pit.inLane || this.pit.service > 0) return null;
     const me = this.net.standings.find((x) => x.player === this.net.selfId);
-    // laps still to go in which a stop can be made, this one too (not the last where the box is past the line)
     const owed = this.mandatoryStops - (me?.pits ?? this.pit.stops), left = this.net.settings.raceLaps - this.raceLaps - (this.boxPastLine ? 1 : 0);
     if (owed > 0 && left > 0 && left <= owed + 1) return `${owed} stop${owed > 1 ? 's' : ''} owed`;
     if (this.tyresWrong()) return this.wetness > 0.3 && !this.session.car.compound.rain ? 'Rain tyres needed' : 'Wrong tyres for the track';
     if (this.session.car.tyreWear.some((x) => x >= WORN)) return 'Tyres worn';
     return null;
   }
-  // The guidance for the HUD (null: nothing to show).
   get pitGuide(): PitGuide | null {
     const p = this.pit, tr = this.session.track, L = this.lane, v = this.session.car.speedF, decel = this.cueDecel;
     if (this.held) return null;   // (one-shot qualifying's cars waiting in the lane, or done)
@@ -491,7 +448,7 @@ export class Weekend {
       return box < 50 || brake ? { step: 'box', box, brake } : { step: 'lane', box, limiter: p.limiter };
     }
     if (!this.pitRequest || this.held || this.recovering > 0) return null;
-    if (p.zone !== 'track' && p.dist >= 0 && p.dist < L.limIn) return limit();   // (on the way in)
+    if (p.zone !== 'track' && p.dist >= 0 && p.dist < L.limIn) return limit();
     // (on the lane's road where it runs on the track: the entry is here; else the lap's way to it)
     const d = p.zone === 'near' && p.dist < L.limIn ? 0 : ((L.sStart - this.session.car.proj.s) % tr.L + tr.L) % tr.L;
     return { step: 'entry', dist: d, side: L.side, brake: brakeCue(v, d + L.limIn, L.limitMs, decel) };
@@ -499,10 +456,8 @@ export class Weekend {
   // The braking the BRAKE cue is timed for: PIT.cueShare of the car's low-speed braking.
   private get cueDecel() { return PIT.cueShare * this.session.car.spec.autoLong * 9.81; }
 
-  // ------------------------------------------------------------------------
   private startCompoundNow(): CompoundId { return this.startCompound ?? this.autoCompound(); }
 
-  // A new session (or the first one we see): reset what is per session and put the car where it belongs.
   private enter(s: SessionInfo, T: number, first: boolean, now: number) {
     const ses = this.session, tr = ses.track;
     this.phase = s.phase; this.index = s.index; this.stage = s.stage;
@@ -510,7 +465,7 @@ export class Weekend {
     this.strikes.reset(); this.offTrack = false; this.backFor = 0;
     Object.assign(this.pit, { service: 0, stops: 0, stopped: false, limiter: false, inLane: false, passedBox: false, sped: false, speeding: false });
     this.pitRequest = false; this.compoundChosen = false; this.lastLapIn = false;
-    if (s.phase === 'lobby') this.pitExplained = false;   // (once a weekend)
+    if (s.phase === 'lobby') this.pitExplained = false;
     this.runners.clear(); this.order = []; this.gapAhead = this.gapBehind = null;
     this.oneShotDone.clear(); this.parkPending = false;
     // (a race's best times are this race's: the timing panel's BEST is the best lap of this race, not of earlier ones)
@@ -526,7 +481,6 @@ export class Weekend {
     if (first && s.phase === 'lobby') return;   // joining a room's lobby: driving on from where we are
     if (s.phase !== 'lobby' && !s.oneShot && !this.spectator) this.explainPits();   // (the weekend's first session)
     if (s.phase === 'race' && slot != null && s.goAt != null && T >= s.goAt) {
-      // back in a race under way (a reload): out of our pit box, on a fresh set
       ses.car.fitTyres(c, 'blanket');
       this.placeInLane(this.lane.box, this.lane.boxOff);
       this.standings();   // (the welcome's standings: whether our race is already over)
@@ -534,7 +488,6 @@ export class Weekend {
     } else if (s.phase === 'race' && slot != null) {
       this.grid = gridSlots(tr, Math.max(this.net.maxPlayers, s.grid.length, slot + 1));
       const g = this.grid[slot];
-      // the start spot first: a fresh car (full battery) as from the garage, then onto the grid on a fresh set
       ses.placeCar(ses.startS, 0, 0);
       ses.car.fitTyres(c, 'blanket');
       ses.placeCar(g.s, g.lat, 0);
@@ -558,7 +511,6 @@ export class Weekend {
   private stageChanged(s: SessionInfo) {
     const before = this.stage;
     this.stage = s.stage;
-    // (not for the winner, whose finish the standings may have told already, nor for a spectator)
     if (s.phase === 'race' && s.stage === 'finishing' && before === 'running' && !this.finished && !this.spectator) this.notify('flag', 'CHEQUERED FLAG', 'Finish this lap');
     if (s.phase === 'race' && s.stage === 'results') this.finished = true;
     if (s.phase === 'qualifying' && s.stage === 'finishing' && !s.oneShot) this.notify('flag', 'CHEQUERED FLAG', 'Finish the lap you are on: it is your last');
@@ -644,9 +596,9 @@ export class Weekend {
   }
   private condAt = -Infinity;
 
-  // ------------------------------------------------------------------------ the running order
-  // Every car's distance since the start: its track position unwrapped from tick to tick, put right by its laps at
-  // each lap report; each car's timing loops (when it passed every GAP_BUCKET m over the last lap) give the gaps.
+  // Every car's distance since the start: its track position unwrapped from tick to tick, put right
+  // by its laps at each lap report; each car's timing loops (when it passed every GAP_BUCKET m over the last lap)
+  // give the gaps.
   private updateOrder(tickAt: number) {
     if (this.phase !== 'race') { if (this.order.length) this.order = []; return; }
     const net = this.net, tr = this.session.track, T = net.serverTime(tickAt), L = tr.L;
@@ -663,12 +615,11 @@ export class Weekend {
         r = { dist: 0, s: 0, seen: false, hint: -1, times: new Float64Array(n).fill(Number.NaN), ids: new Int32Array(n).fill(-1), last: -1, laps: st.laps };
         this.runners.set(st.player, r);
       }
-      r.hint = locate(tr, p.x, p.z, r.hint, this.proj).i;   // (in the pit lane: the lap position of where it runs)
+      r.hint = locate(tr, p.x, p.z, r.hint, this.proj).i;
       const s = this.proj.s;
       if (!r.seen) { r.seen = true; r.dist = st.laps * L + (s > L / 2 ? s - L : s); }
       else { let d = s - r.s; if (d > L / 2) d -= L; if (d < -L / 2) d += L; r.dist += d; }
       r.s = s;
-      // the timing loops passed since the last update
       const b = Math.floor(r.dist / GAP_BUCKET), n = r.ids.length;
       if (r.last < 0) r.last = b;
       for (let k = Math.max(r.last + 1, b - n + 1); k <= b; k++) { r.ids[((k % n) + n) % n] = k; r.times[((k % n) + n) % n] = T; }
@@ -690,7 +641,7 @@ export class Weekend {
       if (k > 0 && lead && r) {
         if (st.status === 'racing') {
           const t = passed(lead, dist);
-          if (t != null) gap = T - t; else down = Math.max(0, Math.floor((lead.dist - dist) / L));   // (0: the leader has not been there yet)
+          if (t != null) gap = T - t; else down = Math.max(0, Math.floor((lead.dist - dist) / L));
         } else if (fin[0] && st.laps === fin[0].laps && st.time != null && fin[0].time != null) gap = st.time + st.penalty - (fin[0].time + fin[0].penalty);
         else down = (all[0].laps - st.laps);
       }
@@ -705,7 +656,6 @@ export class Weekend {
       if (behind) { this.behindId = behind.id; const t = passed(mr, this.runners.get(behind.id)?.dist ?? -1); this.gapBehind = t != null ? T - t : null; }
     }
   }
-  // Other cars' latest positions (Multiplayer fills it each tick): id -> where, compound, reason
   readonly mpSamples = new Map<number, { x: number; z: number; compound: number; reason: number }>();
 }
 

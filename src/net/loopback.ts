@@ -1,21 +1,12 @@
 import { Rng } from '../ai/rng';
 import type { Lane, Transport, TransportState } from './transport';
 
-// ============================================================================
-// An in-process network for tests: pairs of Transports joined by emulated links, on a manual clock (no timers) and
-// a seeded rng, so a run is the same every time. Each direction of a link has its own conditions:
-//   latency   one-way delay (s)
-//   jitter    extra delay, uniform in [0, jitter] (s), drawn per message; on the unreliable lane it reorders
-//             messages, on the reliable lane deliveries keep their order (as TCP: a late one holds back the rest)
-//   loss      share of unreliable messages dropped
-//   duplicate share of unreliable messages delivered twice (the copy with its own jitter)
-// The reliable lane never loses, duplicates or reorders. Nothing is delivered until advance() reaches its time;
-// deliveries due at the same time go in the order they were sent.
-// ============================================================================
+// An in-process network for tests: pairs of Transports joined by emulated links, on a manual clock (no timers) and a
+// seeded rng, so a run is the same every time.
 export interface LinkConditions { latency: number; jitter: number; loss: number; duplicate: number }
 export const PERFECT_LINK: LinkConditions = { latency: 0, jitter: 0, loss: 0, duplicate: 0 };
 
-export interface LinkStats { messages: number; bytes: number; unreliableMessages: number; unreliableBytes: number; dropped: number }
+interface LinkStats { messages: number; bytes: number; unreliableMessages: number; unreliableBytes: number; dropped: number }
 const emptyStats = (): LinkStats => ({ messages: 0, bytes: 0, unreliableMessages: 0, unreliableBytes: 0, dropped: 0 });
 
 interface Pending { at: number; order: number; run: () => void }
@@ -58,7 +49,7 @@ export class LoopbackNet {
 export class LoopbackPair {
   readonly client: LoopbackEnd;
   readonly server: LoopbackEnd;
-  down = false;                    // a dead link: everything vanishes both ways, and nobody is told
+  down = false;
   constructor(readonly net: LoopbackNet, public up: LinkConditions, public downLink: LinkConditions) {
     this.client = new LoopbackEnd(this, 'connecting');
     this.server = new LoopbackEnd(this, 'open');

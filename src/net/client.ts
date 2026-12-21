@@ -9,18 +9,11 @@ import { RemoteCar, type RemoteOptions, type RemoteSample } from './remote';
 import type { Transport } from './transport';
 import { type Conditions, weatherAt } from './weather';
 
-// ============================================================================
-// The game's side of a multiplayer session (docs/net.md has the API and an example game loop). Plain data in and
-// out: the game hands it its own car as a CarState and reads the other cars back as RemoteSamples; it knows nothing
-// of Vehicle, three.js or the DOM. It has no timers: the game calls update(now) every frame (or tick), and
-// sendState(state, at) every tick or frame, which sends at most `sendHz` times a second.
-// All times are seconds: `now` is the game's local monotonic clock (performance.now() / 1000), relay times come
-// from serverTime(now). The room's weekend (settings, session, weather, standings) is kept here as the relay says.
-// ============================================================================
+// The game's side of a multiplayer session.
 export interface NetClientOptions {
-  room: string;                 // room code, 1-8 of A-Z 0-9 (lower case is upper-cased)
-  name: string;                 // trimmed to NAME_CHARS characters; the relay sanitises it further
-  car: string;                  // car id (cars.ts)
+  room: string;
+  name: string;
+  car: string;
   // 'create': a new room (refused with roomTaken if the code is in use: pick another and try again); 'join': an
   // existing one (noRoom if there is none); 'either' (the default): join it, or create it if there is none.
   mode?: HelloMode;
@@ -31,7 +24,7 @@ export interface NetClientOptions {
   // message counts as arriving at the next update(now), which adds up to an update interval to every round trip.
   clock?: () => number;
   timeout?: number;             // s with nothing heard from the relay before giving up (default 15)
-  remote?: Partial<RemoteOptions>;   // proxy tuning (remote.ts)
+  remote?: Partial<RemoteOptions>;
 }
 
 export type LeaveReason = 'left' | 'timeout' | 'kicked' | 'replaced';
@@ -39,19 +32,18 @@ export type NetEvent =
   | { type: 'welcome'; you: number; room: string; circuit: string; players: PlayerInfo[]; host: number; token: number }
   | { type: 'join'; player: PlayerInfo }
   | { type: 'leave'; player: PlayerInfo; reason: LeaveReason }
-  | { type: 'player'; player: PlayerInfo; before: PlayerInfo }       // a name or car change (also our own, echoed)
+  | { type: 'player'; player: PlayerInfo; before: PlayerInfo }
   // Another car's client resolved a hit with us. impulse: what to apply to OUR car (N s, world; the opposite of
   // what the sender's car received) at `point`; time: relay time of the hit; closing speed (m/s).
   | { type: 'contact'; from: number; time: number; impulse: Vec3; point: Vec3; closing: number }
   // accepted laps only, ours included; lap: the sender's number for it this session; crossing: relay time
   | { type: 'lap'; player: number; lap: number; crossing: number; time: number; sectors: (number | null)[]; valid: boolean }
-  | { type: 'pit'; player: number; time: number; compound: number }  // accepted pit stops, ours included
+  | { type: 'pit'; player: number; time: number; compound: number }
   | { type: 'board'; board: BoardEntry[] }
   | { type: 'restart'; player: number }
   | { type: 'host'; host: number; before: number }
-  // circuitChanged: the host moved the room to another circuit (the game reloads onto it, rejoining with `token`)
   | { type: 'settings'; settings: RoomSettings; before: RoomSettings; circuitChanged: boolean }
-  | { type: 'session'; session: SessionInfo; before: SessionInfo }   // a new session or a new stage of one
+  | { type: 'session'; session: SessionInfo; before: SessionInfo }
   | { type: 'weather'; weather: WeatherInfo }
   | { type: 'standings'; standings: Standing[]; final: boolean }
   | { type: 'error'; code: number; fatal: boolean; message: string }
@@ -60,11 +52,11 @@ export interface Vec3 { x: number; y: number; z: number }
 
 export type ClientStatus = 'connecting' | 'joining' | 'joined' | 'closed';
 
-export interface ClientStats {
+interface ClientStats {
   sentMessages: number; sentBytes: number; statesSent: number;
   receivedMessages: number; receivedBytes: number; statesReceived: number;
-  malformed: number;            // messages from the relay that did not decode
-  unknownSender: number;        // states for no player in the roster (or ourselves)
+  malformed: number;
+  unknownSender: number;
 }
 
 const LEAVE_NAMES: Record<number, LeaveReason> = {
@@ -81,7 +73,7 @@ export class NetClient {
   circuit = '';                  // the room's circuit (settings.circuit; from the welcome: may differ from the one asked for)
   maxPlayers = 0;
   sendHz: number;
-  readonly players = new Map<number, PlayerInfo>();   // everyone in the room, ourselves included
+  readonly players = new Map<number, PlayerInfo>();
   readonly remotes = new Map<number, RemoteCar>();    // everyone else's proxy
   board: BoardEntry[] = [];
   host = 0;                      // the host's id (0: none)
@@ -94,17 +86,17 @@ export class NetClient {
   readonly stats: ClientStats = { sentMessages: 0, sentBytes: 0, statesSent: 0, receivedMessages: 0, receivedBytes: 0, statesReceived: 0, malformed: 0, unknownSender: 0 };
 
   private events: NetEvent[] = [];
-  private inbox: { data: Uint8Array | null; at: number | null; reason?: string }[] = [];   // data null: the transport closed
+  private inbox: { data: Uint8Array | null; at: number | null; reason?: string }[] = [];
   private name: string; private car: string; private wantCircuit: string; private mode: HelloMode; private wantToken: number;
   private helloAt = -1;
   private seq = 0;
   private nextSend = -Infinity;
   private nonce = 0;
-  private pings = new Map<number, number>();         // nonce -> local send time
+  private pings = new Map<number, number>();
   private nextPing = 0;
   private lastHeard = 0;
   private lastNow = 0;
-  private lapNo = 0;                                 // laps reported this session
+  private lapNo = 0;
   private readonly stateBuf = new Uint8Array(STATE_BYTES);
   private readonly timeout: number;
   private readonly clockFn: (() => number) | null;
@@ -129,7 +121,6 @@ export class NetClient {
     transport.onClose = (reason) => this.inbox.push({ data: null, at: null, reason });
   }
 
-  // Every frame: handles what arrived, says hello once the transport is open, pings the clock, notices a dead link.
   update(now: number) {
     this.lastNow = now;
     const inbox = this.inbox; this.inbox = [];
@@ -154,13 +145,12 @@ export class NetClient {
     if ((this.status === 'joining' || this.status === 'joined') && now - this.lastHeard > this.timeout) this.close('timeout');
   }
 
-  // The relay clock at local time `now`.
   serverTime(now: number) { return this.clock.serverTime(now); }
   get rtt() { return this.clock.rtt; }
   get jitter() { return this.clock.jitter; }
 
-  // Our car's state as of local time `at` (now, or the time the physics tick is for when sending from inside a
-  // batch of ticks). Sent only once joined and when due (sendHz, by `at`); returns whether it went.
+  // Our car's state as of local time `at` (now, or the time the physics tick is for when sending from inside a batch
+  // of ticks).
   sendState(state: CarState, at: number): boolean {
     if (this.status !== 'joined' || at + 1e-4 < this.nextSend) return false;
     const iv = 1 / this.sendHz;
@@ -180,12 +170,11 @@ export class NetClient {
     return s;
   }
 
-  // We were put back at the start spot (bump CarState.epoch as well, so proxies do not blend across the jump).
   sendRestart() { if (this.status === 'joined') this.send(encodeMessage({ type: 'restart', player: 0 })); }
 
   // A lap finished (all laps, valid or not: the relay keeps the board from the valid ones), its line crossing at
-  // local time `at` (default: now). Numbered for the relay here, from 1 each session. Not sent while it could not
-  // count: spectating a race, or the race over for us (finished, results).
+  // local time `at` (default: now). Not sent while it could not count: spectating a race, or the race over for us
+  // (finished, results).
   sendLap(lap: { time: number; sectors: (number | null)[]; valid: boolean; at?: number }) {
     if (this.status !== 'joined') return;
     if (this.session.phase === 'race') {
@@ -198,7 +187,6 @@ export class NetClient {
       sectors: lap.sectors.slice(0, 3), valid: lap.valid }));
   }
 
-  // A pit stop made at local time `at` (default: now), fitting `compound` (race.ts COMPOUND).
   sendPit(p: { compound: number; at?: number }) {
     if (this.status !== 'joined') return;
     this.send(encodeMessage({ type: 'pit', player: 0, timeWire: timeToWire(this.serverTime(p.at ?? this.localNow())), compound: p.compound & 7 }));
@@ -213,7 +201,6 @@ export class NetClient {
       closing: Math.max(0, Math.min(200, c.closing)) }));
   }
 
-  // A new car or name (the relay answers with a 'player' event for us when it takes it).
   setPlayer(p: { name?: string; car?: string }) {
     if (p.car !== undefined && !isId(p.car)) throw new Error(`bad car id ${JSON.stringify(p.car)}`);
     if (p.name !== undefined) this.name = clipName(p.name);
@@ -221,19 +208,17 @@ export class NetClient {
     if (this.status === 'joined') this.send(encodeMessage({ type: 'player', player: { id: 0, name: this.name, car: this.car } }));
   }
 
-  // ------------------------------------------------------------------------ the host's calls (others get notHost)
-  // New settings (merged into the current ones; the relay clamps them and answers with a 'settings' event). Lobby only.
   setSettings(s: Partial<RoomSettings>) {
     if (this.status !== 'joined') return;
     this.send(encodeMessage({ type: 'settings', settings: { ...this.settings, ...s } }));
   }
-  startWeekend() { this.control('start'); }     // lobby -> the first practice (or qualifying, or the race)
-  skipSession() { this.control('skip'); }       // end the session (the race: to its results; the results: to the lobby)
-  abortWeekend() { this.control('abort'); }     // back to the lobby, the race unfinished
+  startWeekend() { this.control('start'); }
+  skipSession() { this.control('skip'); }
+  abortWeekend() { this.control('abort'); }
   get isHost() { return this.status === 'joined' && this.host === this.selfId; }
 
-  // ------------------------------------------------------------------------ the weekend, read
-  // Whether our car and player `id`'s collide now: neither is a spectator, and the session has collisions on.
+  // Whether our car and player `id`'s collide now: neither is a spectator, and the session has
+  // collisions on.
   collides(id: number): boolean {
     const s = this.session;
     if (!s.collisions) return false;
@@ -243,7 +228,6 @@ export class NetClient {
   // A player on track in a race without being in it (joined after the race began): never collides, not classified.
   isSpectator(id = this.selfId): boolean { return this.session.phase === 'race' && !this.session.grid.includes(id); }
   gridSlot(id = this.selfId): number | null { const k = this.session.grid.indexOf(id); return k < 0 ? null : k; }
-  // The race stage and the start lights at local time `now` (null / 0 outside a race).
   raceStage(now: number): RaceStage | null { return raceStage(this.session, this.serverTime(now)); }
   lightsLit(now: number): number { return lightsLit(this.session, this.serverTime(now)); }
   // Whether our car must be held still (on the grid until the lights go out; one-shot qualifying until our release,
@@ -257,7 +241,6 @@ export class NetClient {
   timeLeft(now: number): number | null { return this.session.end == null ? null : Math.max(0, this.session.end - this.serverTime(now)); }
   // Rain and track wetness (0..1) at local time `now`.
   conditions(now: number, out?: Conditions): Conditions { return weatherAt(this.weather.keys, this.serverTime(now) - this.weather.origin, out); }
-  // Laps completed in the race by player `id` (from the standings).
   raceLaps(id = this.selfId): number { return this.standings.find((s) => s.player === id)?.laps ?? 0; }
 
   // What happened since the last call, in order.
@@ -269,7 +252,6 @@ export class NetClient {
     this.closed(reason);
   }
 
-  // ------------------------------------------------------------------------
   private localNow() { return this.clockFn ? this.clockFn() : this.lastNow; }
   private control(action: ControlAction) { if (this.status === 'joined') this.send(encodeMessage({ type: 'control', action })); }
 
@@ -367,7 +349,6 @@ export class NetClient {
       case 'pit': this.events.push({ type: 'pit', player: m.player, time: unwrapTime(m.timeWire, this.serverTime(at)), compound: m.compound }); return;
       case 'board': this.board = m.board; this.events.push({ type: 'board', board: m.board }); return;
       case 'restart':
-        // (the proxy is not reset here: the state after the restart may already be in, and its epoch handles the jump)
         this.events.push({ type: 'restart', player: m.player });
         return;
       case 'host': {
@@ -385,7 +366,7 @@ export class NetClient {
       case 'session': {
         const before = this.session;
         this.session = m.session;
-        if (m.session.start !== before.start || m.session.phase !== before.phase) this.lapNo = 0;   // a new session: laps count from 1
+        if (m.session.start !== before.start || m.session.phase !== before.phase) this.lapNo = 0;
         this.events.push({ type: 'session', session: m.session, before });
         return;
       }

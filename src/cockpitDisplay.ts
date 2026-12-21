@@ -7,16 +7,9 @@ import type { Timing } from './timing';
 import { clamp } from './util';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// The cockpit's live instruments, seen from the Driver camera: a screen and a row of shift lights, both drawn on
-// one canvas per car that textures one unlit mesh (one draw call). Three styles: the F1's steering-wheel display
-// with shift LEDs across the top, the GT3's dash display with its LED bar above it, and the drift car's cluster
-// (tachometer, gear, speed) with a shift light on its hood.
-// The meshes are built with the car body (carMeshes.ts, also in Node); the canvas only in the browser, the first
-// time the display is shown. It is redrawn only while the Driver camera is on, only when a shown value changes,
-// and at most REDRAW_HZ times a second.
-// ============================================================================
-export type SpeedUnit = 'kmh' | 'mph';
+// The cockpit's live instruments, seen from the Driver camera: a screen and a row of shift lights, both drawn on one
+// canvas per car that textures one unlit mesh (one draw call).
+type SpeedUnit = 'kmh' | 'mph';
 export type ScreenStyle = 'f1' | 'gt3' | 'cluster';
 
 const REDRAW_HZ = 30;
@@ -24,18 +17,14 @@ const AID_HOLD = 0.3;   // s a TC / ABS light stays lit after the aid last cut i
 const SPEED_PER_MS: Record<SpeedUnit, number> = { kmh: 3.6, mph: 2.236936 };
 const UNIT_LABEL: Record<SpeedUnit, string> = { kmh: 'KM/H', mph: 'MPH' };
 
-// Canvas layout (px): the LED strip is the top `ledH` rows, the screen the w x h below it.
 interface Layout { w: number; h: number; ledH: number; leds: number }
-export const LAYOUTS: Record<ScreenStyle, Layout> = {
+const LAYOUTS: Record<ScreenStyle, Layout> = {
   f1: { w: 512, h: 256, ledH: 40, leds: 15 },
   gt3: { w: 512, h: 384, ledH: 40, leds: 10 },
   cluster: { w: 512, h: 200, ledH: 40, leds: 7 },
 };
 
-// ---------------------------------------------------------------------------------------------------------------
-// Meshes
-// ---------------------------------------------------------------------------------------------------------------
-// A flat rectangle in its parent's frame: centre, size (m), facing -z (the driver), its top leaning `tilt` rad
+// Meshes A flat rectangle in its parent's frame: centre, size (m), facing -z (the driver), its top leaning `tilt` rad
 // away (towards +z).
 export interface Quad { x: number; y: number; z: number; w: number; h: number; tilt?: number }
 
@@ -44,8 +33,8 @@ export interface CockpitScreen {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 }
 
-// The screen and the LED strip as one mesh, mapped onto their parts of the canvas; without a strip the screen
-// shows the whole canvas, its LEDs along the top. Until a canvas is attached it is a dark, unlit panel.
+// The screen and the LED strip as one mesh, mapped onto their parts of the canvas; without a strip the screen shows
+// the whole canvas, its LEDs along the top.
 export function buildScreen(style: ScreenStyle, screen: Quad, strip: Quad | null): CockpitScreen {
   const L = LAYOUTS[style], H = L.ledH + L.h;
   const quad = (q: Quad, top: number, rows: number) => {
@@ -61,15 +50,12 @@ export function buildScreen(style: ScreenStyle, screen: Quad, strip: Quad | null
   return { style, mesh };
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// What the instruments show, as numbers: compared field by field to decide whether to redraw.
-// ---------------------------------------------------------------------------------------------------------------
-export interface DashValues {
+interface DashValues {
   gear: number;        // -1 R, 0 N, 1.. as the HUD shows it
   speed: number;       // in the display's unit, whole
-  rpm: number;         // to 50 rpm
-  lights: number;      // shift lights lit, 0..leds
-  flash: number;       // 1 while they blink off at the shift point
+  rpm: number;
+  lights: number;
+  flash: number;
   lap: number;         // running lap time in tenths, -1 on the out lap
   lapNo: number; valid: number;
   delta: number;       // live delta to the best lap in hundredths, NONE without one
@@ -77,7 +63,7 @@ export interface DashValues {
   battery: number;     // % charge, -1 without a battery
   ers: number;         // the hybrid's deployment: -1 no hybrid, 0 switched off, 1 on, 2 not in this session (time trial)
   flaps: number;       // -1 none, 0 shut, 1 open
-  tc: number; abs: number;      // 0 off, 1 on, 2 cutting in (ABS is always on)
+  tc: number; abs: number;
   throttle: number; brake: number;   // 0..10
   tyre: number;        // % tread left on the most worn tyre, -1 while the tyres do not wear
   compound: number;    // the fitted compound (index in COMPOUND_IDS) while they wear, else -1
@@ -85,7 +71,7 @@ export interface DashValues {
 export const NONE = 1e9;
 const KEYS: (keyof DashValues)[] = ['gear', 'speed', 'rpm', 'lights', 'flash', 'lap', 'lapNo', 'valid', 'delta', 'last', 'best',
   'battery', 'ers', 'flaps', 'tc', 'abs', 'throttle', 'brake', 'tyre', 'compound'];
-export const blankValues = (): DashValues => ({ gear: -9, speed: -1, rpm: -1, lights: -1, flash: -1, lap: -2, lapNo: -1, valid: -1, delta: -1,
+const blankValues = (): DashValues => ({ gear: -9, speed: -1, rpm: -1, lights: -1, flash: -1, lap: -2, lapNo: -1, valid: -1, delta: -1,
   last: -2, best: -2, battery: -2, ers: -2, flaps: -2, tc: -1, abs: -1, throttle: -1, brake: -1, tyre: -2, compound: -2 });
 
 // Shift lights lit out of n: they fill from the car's shiftLightsFrom to its upshift point (as the HUD's).
@@ -93,8 +79,7 @@ export function shiftLights(spec: CarInfo, gear: number, rpm: number, n: number)
   return gear < 0 ? 0 : Math.round(clamp((rpm - spec.shiftLightsFrom) / (spec.shiftPoint - spec.shiftLightsFrom), 0, 1) * n);
 }
 
-// The car and timing state the display shows, into `out`. now: wall-clock seconds (the lights' blink).
-export function dashValues(car: Vehicle, timing: Timing, simTime: number, alpha: number, unit: SpeedUnit, leds: number, now: number, out: DashValues) {
+function dashValues(car: Vehicle, timing: Timing, simTime: number, alpha: number, unit: SpeedUnit, leds: number, now: number, out: DashValues) {
   out.gear = car.gear < 0 ? -1 : car.gear === 0 || (!car.manual && Math.abs(car.speedF) < 0.5 && car.throttle < 0.05) ? 0 : car.gear;
   out.speed = Math.round(Math.abs(car.speedF) * SPEED_PER_MS[unit]);
   out.rpm = Math.round(car.rpm / 50) * 50;
@@ -120,9 +105,7 @@ export function dashValues(car: Vehicle, timing: Timing, simTime: number, alpha:
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
 // Drawing (browser only)
-// ---------------------------------------------------------------------------------------------------------------
 interface Painter { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; shown: DashValues; drawnAt: number }
 const painters = new WeakMap<CockpitScreen, Painter | null>();
 
@@ -138,7 +121,7 @@ function painter(screen: CockpitScreen): Painter | null {
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
-      tex.userData.owned = true;   // carMeshes' dispose frees it with the material
+      tex.userData.owned = true;
       const m = screen.mesh.material;
       m.map = tex; m.color.set(0xffffff); m.needsUpdate = true;
       p = { ctx, tex, shown: blankValues(), drawnAt: -Infinity };
@@ -156,7 +139,7 @@ export class CockpitDisplay {
 
   // visible: the Driver camera is on (no other camera sees the displays, so they are not drawn otherwise)
   update(car: Vehicle, timing: Timing, simTime: number, alpha: number, visible: boolean) {
-    const screen = car.mesh.cockpit.screen;   // read at use: a model swapped in brings its own
+    const screen = car.mesh.cockpit.screen;
     if (!visible || !screen) return;
     const p = painter(screen);
     if (!p) return;
@@ -192,7 +175,7 @@ const msText = (ms: number) => {
 const deltaText = (cs: number) => (cs === NONE ? '-.--' : (cs > 0 ? '+' : cs < 0 ? '−' : '') + (Math.abs(cs) / 100).toFixed(2));
 const deltaColour = (cs: number) => (cs === NONE ? C.dim : cs <= 0 ? C.green : C.red);
 
-export function drawDisplay(ctx: CanvasRenderingContext2D, style: ScreenStyle, v: DashValues, spec: CarInfo, unit: SpeedUnit) {
+function drawDisplay(ctx: CanvasRenderingContext2D, style: ScreenStyle, v: DashValues, spec: CarInfo, unit: SpeedUnit) {
   const L = LAYOUTS[style];
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, L.w, L.ledH + L.h);
@@ -214,7 +197,6 @@ function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); }
   ctx.strokeStyle = stroke; ctx.lineWidth = 3; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 }
-// A lamp: a filled box with its label, lit or dark.
 function lamp(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, w: number, h: number, on: boolean, colour: string, size: number) {
   box(ctx, x, y, w, h, on ? colour : C.frame, on ? colour : C.off);
   text(ctx, label, x + w / 2, y + h / 2 + 2, size, on ? '#000' : C.dim);
@@ -269,7 +251,6 @@ function drawF1(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, unit: S
     ctx.fillStyle = off ? C.dim : v.battery < 20 ? C.amber : C.green;
     ctx.fillRect(x0 + 5, 103, (bw - 10) * v.battery / 100, 20);
   }
-  // the flaps' lamp, sharing its row with the tyres while they wear
   const tw = v.tyre >= 0 ? Math.round(bw * 0.55) : 0;
   if (v.flaps >= 0) lamp(ctx, 'SM', x0, 148, bw - tw - (tw ? 4 : 0), 54, v.flaps === 1, C.green, tw ? 30 : 40);
   if (tw) tyreBox(ctx, v, x0 + bw - tw, 148, tw, 54, 26);
@@ -279,14 +260,12 @@ function drawF1(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, unit: S
 // GT3 dash: rpm bar across the top, gear in the middle, lap time and delta on the left, speed and the aids on the right.
 function drawGt3(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, spec: CarInfo, unit: SpeedUnit) {
   const { w, h } = L;
-  // rpm bar
   const f = clamp(v.rpm / spec.redline, 0, 1), from = spec.shiftLightsFrom / spec.redline;
   box(ctx, 0, 0, w, 52);
   ctx.fillStyle = C.off; ctx.fillRect(6, 6, w - 12, 40);
   ctx.fillStyle = f >= spec.shiftPoint / spec.redline ? C.red : f >= from ? C.amber : C.text;
   ctx.fillRect(6, 6, (w - 12) * f, 40);
   text(ctx, String(v.rpm), w / 2, 27, 34, f > 0.55 ? '#000' : C.text);
-  // gear
   const gx = 170, gw = w - 340;
   box(ctx, gx, 60, gw, 230);
   text(ctx, gearText(v.gear), w / 2, 184, 210, v.lights === L.leds ? C.red : C.text);
@@ -302,7 +281,6 @@ function drawGt3(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, spec: 
   text(ctx, UNIT_LABEL[unit], w - 6, 186, 24, C.label, 'right');
   lamp(ctx, 'ABS', gx + gw + 8, 216, (w - gx - gw - 16) / 2 - 2, 74, v.abs === 2, C.amber, 30);
   lamp(ctx, v.tc ? 'TC' : 'OFF', gx + gw + 8 + (w - gx - gw - 16) / 2 + 2, 216, (w - gx - gw - 16) / 2 - 2, 74, v.tc === 2, C.blue, 30);
-  // bottom: pedals
   const py = 304, ph = h - py - 4;
   box(ctx, 0, py, w, ph + 4);
   text(ctx, 'THR', 10, py + ph / 4 + 4, 22, C.label, 'left');
@@ -332,12 +310,10 @@ function drawCluster(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, sp
   ctx.fillStyle = C.frame; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
   text(ctx, 'x1000', cx, cy + 48, 18, C.label);
   if (v.tyre >= 0) tyreBox(ctx, v, cx - 50, cy + 66, 100, 26, 20);
-  // gear and speed
   box(ctx, 212, 4, 116, 150);
   text(ctx, gearText(v.gear), 270, 86, 150, v.lights === L.leds ? C.red : C.text);
   text(ctx, String(v.speed), w - 8, 86, 96, C.text, 'right');
   text(ctx, UNIT_LABEL[unit], w - 8, 138, 24, C.label, 'right');
-  // lap time and lamps
   text(ctx, lapText(v.lap), 270, 180, 34, v.valid || v.lap < 0 ? C.text : C.red);
   lamp(ctx, v.tc ? 'TC' : 'TC OFF', 344, 152, 80, 44, v.tc === 2, C.amber, v.tc ? 28 : 20);
   lamp(ctx, 'ABS', 428, 152, 80, 44, v.abs === 2, C.amber, 28);

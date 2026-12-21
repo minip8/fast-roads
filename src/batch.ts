@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// ============================================================================
-// Static geometry batching: many small parts merged into one mesh per material, so a grandstand or a row of
-// boards costs a couple of draw calls instead of dozens.
-// ============================================================================
+// Static geometry batching: many small parts merged into one mesh per material, so a grandstand or a row of boards
+// costs a couple of draw calls instead of dozens.
 export class Batch {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
@@ -29,7 +27,6 @@ export class Batch {
     if (!list) this.parts.set(mat, (list = []));
     list.push(g);
   }
-  // One mesh per material, added to `parent`.
   build(parent: THREE.Object3D, { castShadow = true, receiveShadow = true } = {}) {
     const meshes: THREE.Mesh[] = [];
     for (const [mat, list] of this.parts) {

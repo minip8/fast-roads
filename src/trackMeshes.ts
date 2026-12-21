@@ -3,18 +3,13 @@ import { GRAVEL_W, KERB_W } from './config';
 import { canvasTex, noiseFill } from './textures';
 import type { Track } from './track';
 
-// ============================================================================
-// Track meshes
-// ============================================================================
-// Columns are ordered by increasing lateral offset. A column with `cut: true` emits no face between it and the next.
-export interface RibbonCol {
-  o: (i: number) => number;               // lateral offset at sample i
-  y: number | ((i: number) => number);    // height
-  u: number | ((i: number) => number);    // texture u
+interface RibbonCol {
+  o: (i: number) => number;
+  y: number | ((i: number) => number);
+  u: number | ((i: number) => number);
   cut?: boolean;
 }
-// `shade` (optional) gives a grey vertex colour per sample and column (the material needs vertexColors).
-export function ribbon(tr: Track, cols: RibbonCol[], { mask = null, vScale = 1, material, shade }:
+function ribbon(tr: Track, cols: RibbonCol[], { mask = null, vScale = 1, material, shade }:
   { mask?: Uint8Array | null; vScale?: number; material: THREE.Material; shade?: (i: number, c: number) => number }) {
   const N = tr.N, C = cols.length;
   const pos = new Float32Array((N + 1) * C * 3), uv = new Float32Array((N + 1) * C * 2);
@@ -106,7 +101,6 @@ export function buildTrackMeshes(tr: Track, scene: THREE.Scene) {
   scene.add(ribbon(tr, [{ o: (i) => -tr.WR[i], y: 0.005, u: 0 }, { o: (i) => tr.WL[i], y: 0.005, u: 1 }],
     { mask: chkMask, vScale: 1 / (tr.S[1] * 1), material: new THREE.MeshStandardMaterial({ map: chkTex, roughness: 0.7, side: THREE.DoubleSide }) }));
 
-  // Barriers: concrete wall with painted top band
   const wallTex = canvasTex(64, 128, (g, w, h) => {
     noiseFill(g, w, h, [178, 178, 172], 18);
     g.fillStyle = '#1d4f9e'; g.fillRect(30, 0, 30, h);

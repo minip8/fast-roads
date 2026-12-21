@@ -6,11 +6,9 @@ import { compoundChip } from './raceHud';
 import { fmtTime } from './util';
 import { sessionName } from './weekend';
 
-// ============================================================================
-// The room's board in the HUD (under the timing panel): room code, players, each one's best lap in the car they
-// drive now, and where they are (on track, in the menu, a ghost, gone quiet); then a short feed of notices (joins,
-// leaves, best laps), each shown for FEED_SECS. Redrawn only when its text changes, at most BOARD_HZ times a second.
-// ============================================================================
+// The room's board in the HUD (under the timing panel): room code, players, each one's best lap in the car they drive
+// now, and where they are (on track, in the menu, a ghost, gone quiet); then a short feed of notices (joins, leaves,
+// best laps), each shown for FEED_SECS.
 const FEED_SECS = 5, FEED_MAX = 4, BOARD_HZ = 4;
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const carName = (id: string) => (id in CARS ? CARS[id as CarId].name : id);

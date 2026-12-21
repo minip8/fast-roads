@@ -1,12 +1,8 @@
 import { ROOM_PATH } from './protocol';
 import type { Lane, Transport, TransportState } from './transport';
 
-// ============================================================================
 // The client's Transport over a WebSocket (the browser's, or Node's global WebSocket): both lanes share the one
-// socket, so in practice everything arrives, in order. The unreliable lane drops a message instead of queueing it
-// while the socket is backed up (more than UNRELIABLE_BACKLOG bytes unsent): over TCP a queue of old car states only
-// adds latency. Binary frames only; a text frame from the relay closes the connection.
-// ============================================================================
+// socket, so in practice everything arrives, in order.
 export const UNRELIABLE_BACKLOG = 16 * 1024;
 
 // The address to open for a room: the relay's URL with /room/CODE after its path (query kept), e.g.
@@ -31,7 +27,7 @@ export class WebSocketTransport implements Transport {
   onMessage: ((data: Uint8Array) => void) | null = null;
   onClose: ((reason: string) => void) | null = null;
   state: TransportState = 'connecting';
-  dropped = 0;                     // unreliable messages dropped for backlog
+  dropped = 0;
   private ws: Socket;
   private closed = false;
 

@@ -11,91 +11,80 @@ import { defaultServer, parseInvite, validServer, type NetPrefs } from './netPre
 import { MAX_OPPONENTS, SKILLS, type OfflinePrefs, type Skill } from './offlinePrefs';
 import { clamp, fmtTime, wrapI } from './util';
 
-// ============================================================================
-// Main / pause menu. A header with the main action (Drive, or Resume and Restart lap), then five tabs: Time trial
-// (car cards, the online leaderboard, circuit cards), Race vs AI (how many AI drivers, how quick, Set up race),
-// Online (create or join a room; in a room, the tab is the room: invite, session, drivers, results, your car, the
-// weekend's settings, the circuit), Settings (one section at a time) and Controls (steering devices, key bindings,
-// mouse and gamepad). In a room the Time trial and Race vs AI tabs are gone: the room decides the circuit. A race
-// against the AI is a room too (offline.ts), so its tab is the room's, without the invite and with the AI's options.
-// Mouse, keyboard (↑ ↓ move, ← → change, Enter select, Esc back) or gamepad (d-pad, A, B, LB / RB tabs).
-// It talks to the game only through MenuHost; the room's own module (lobby.ts) and its NetClient come through
-// MenuHost.net.room(), so the menu itself imports no networking code (types only).
-// ============================================================================
+// Main / pause menu. A race against the AI is a room too (offline.ts), so its tab is the room's, without the invite
+// and with the AI's options.
 export interface MenuHost {
   readonly settings: Readonly<Settings>;
-  readonly loadedTrack: TrackId;       // the circuit built at startup (choosing another reloads the page)
+  readonly loadedTrack: TrackId;
   started(): boolean;                   // false before the first Drive: shows Drive instead of Resume / Restart
   bestLap(track: TrackId, car: CarId): number | null;
   setSetting<K extends SettingKey>(key: K, value: Settings[K]): void;
   cycleSetting(key: SettingKey, dir?: number): void;
-  resetSettings(): void;                // every setting but car and circuit back to its default
+  resetSettings(): void;
   bindings(): Readonly<Bindings>;
   rebind(action: Action, slot: Slot, code: string | null): void;
   resetBindings(): void;
   restart(): void;
-  resetBestTimes(): void;               // the current car at the current circuit
+  resetBestTimes(): void;
   onOpen(): void;
   onClose(): void;
-  readonly net: NetHost;                // multiplayer (the Online tab)
-  readonly board: BoardHost;            // the online leaderboard (the Time trial tab)
+  readonly net: NetHost;
+  readonly board: BoardHost;
 }
 
-// The online time-trial leaderboard of the loaded circuit, per car (src/leaderboard.ts).
-export interface BoardHost {
-  state(car: CarId): BoardState | null; // null: not fetched yet
+interface BoardHost {
+  state(car: CarId): BoardState | null;
   refresh(car: CarId, maxAge?: number): void;
   name(): string;                       // the player's name ('' : none chosen yet)
 }
 
-// ---------------- Multiplayer, as the menu sees it ----------------
-// off: not in a room (text: why it was left, if it was); connecting; joined; error (text: what went wrong, offer:
-// the one thing to do about it, room: the room it was about).
+// Multiplayer, as the menu sees it off: not in a room (text: why it was left, if it was); connecting; joined; error
+// (text: what went wrong, offer: the one thing to do about it, room: the room it was about).
 export interface NetStatus { state: 'off' | 'connecting' | 'joined' | 'error'; text: string; offer?: JoinOffer; room?: string }
-export interface NetHost {
+interface NetHost {
   status(): NetStatus;
-  prefs(): NetPrefs;                    // name and relay (server: '' = the default) as saved
-  setPrefs(p: Partial<NetPrefs>): void; // saved as typed
-  create(room?: string): void;          // open a room (a made-up code, or this one: the link of a room that closed)
-  join(invite: string): void;           // a room code or an invite link
+  prefs(): NetPrefs;
+  setPrefs(p: Partial<NetPrefs>): void;
+  create(room?: string): void;
+  join(invite: string): void;
   retry(): void;                        // the last room tried again (rejoining with this tab's seat)
-  dismiss(): void;                      // forget the error (and a room link that failed)
+  dismiss(): void;
   leave(): void;
-  room(): RoomView | null;              // joined: the room, read straight from its NetClient
-  raceGoesOn(): boolean;                // a race we are in: it does not stop while the menu is open (our car is parked)
+  room(): RoomView | null;
+  raceGoesOn(): boolean;
   // The starting tyre for the room's sessions (Weekend.setStartCompound fits it whenever a session puts the car on track).
   readonly tyre: TyreChoice | null;
-  readonly offline: OfflineHost;        // Race vs AI (the Race vs AI tab; once set up, the room tab)
+  readonly offline: OfflineHost;
 }
 // Race vs AI before it is set up: its saved choices, and setting it up (status() says how that goes).
-export interface OfflineHost {
+interface OfflineHost {
   open(): void;
   prefs(): OfflinePrefs;
   setOpponents(n: number): void;
   setSkill(s: Skill): void;
 }
 // Race vs AI once set up (RoomView.offline): the AI's options, live.
-export interface OfflineView {
+interface OfflineView {
   opponents(): number;
-  setOpponents(n: number): void;        // the drivers join or leave in the lobby, one a frame
+  setOpponents(n: number): void;
   skill(): Skill;
   setSkill(s: Skill): void;
-  filled(): boolean;                    // every AI driver in (Start weekend waits for them)
+  filled(): boolean;
   isBot(id: number): boolean;
 }
-export interface RoomView {
-  readonly net: NetClient;              // players, host, isHost, settings, session, standings, board (read only here)
-  readonly kit: LobbyKit;               // src/lobby.ts, loaded with the networking code
-  readonly log: RoomLog;                // what the menu keeps between events (the last qualifying)
-  readonly server: string;              // the relay
-  readonly invite: string;              // the link to send others
+interface RoomView {
+  readonly net: NetClient;
+  readonly kit: LobbyKit;
+  readonly log: RoomLog;
+  readonly server: string;
+  readonly invite: string;
   readonly circuitName: (id: string) => string;
   now(): number;                        // local clock (s) for net.serverTime / sample
-  readonly offline: OfflineView | null; // Race vs AI (null: an online room)
+  readonly offline: OfflineView | null;
 }
-export interface TyreChoice {
+interface TyreChoice {
   options(): { id: string; name: string; letter: string; colour: string }[];   // the current car's compounds
-  get(): string | null;                 // null: Auto (the weather and the session decide)
+  get(): string | null;
   set(id: string | null): void;
 }
 type LobbyKit = typeof import('./lobby');
@@ -103,13 +92,12 @@ type LobbyKit = typeof import('./lobby');
 type Tab = 'race' | 'ai' | 'online' | 'settings' | 'controls';
 type Armed = 'best' | 'settings' | 'keys' | 'leave' | 'skip' | 'abort' | 'circuit';
 
-// One stop for ↑ ↓. cycle: what ← → do on it; update: bring it in line with the settings after a change.
 interface MenuItem { el: HTMLElement; target?: () => HTMLElement; run?: () => void; cycle?: (dir: number) => void; update?: () => void }
 
 // Rows that only matter with mouse steering; dimmed while steering by keyboard (so are the assist and halo rows on a
 // car without one).
 const MOUSE_ROWS: SettingKey[] = ['mouseSens', 'mouseDeadzone', 'mouseBar'];
-const SEARCH_FROM = 7;   // circuits: a search box once there are this many
+const SEARCH_FROM = 7;
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -120,7 +108,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): 
 function button(cls: string, text = '') { const b = h('button', cls, text); b.type = 'button'; return b; }
 
 export class Menu {
-  isOpen = true;                        // the page opens on the menu
+  isOpen = true;
   private readonly overlay = $('overlay');
   private readonly menuEl = $('menu');
   private readonly actionsEl = $('menuActions');
@@ -128,23 +116,23 @@ export class Menu {
   private readonly contentEl = $('menuContent');
   private readonly body = $('menuBody');
   private items: MenuItem[] = [];
-  private focus = 0;                    // item ↑ ↓ move from; follows real focus (Tab, clicks)
+  private focus = 0;
   private tab: Tab = 'race';
   private section: SettingSection = 'driving';
   private query = '';
   private armed: Armed | null = null;   // a reset link clicked once (a second click within 3 s does it)
   private armTimer = 0;
-  private capture: { action: Action; slot: Slot } | null = null;   // waiting for the key to bind
-  private extraUpdates: (() => void)[] = [];   // updates of elements that are not stops for ↑ ↓
-  private relayOpen = false;            // the relay address field shown (it is, too, when the address is not the default)
-  private joinText = '';                // what the Join field holds (kept across rebuilds)
+  private capture: { action: Action; slot: Slot } | null = null;
+  private extraUpdates: (() => void)[] = [];
+  private relayOpen = false;
+  private joinText = '';
   // The host's settings changes not yet echoed by the relay: shown at once, and merged into the next change (the
-  // relay takes the settings whole). Dropped once every change sent has come back, or after 2 s.
+  // relay takes the settings whole).
   private pending: Partial<RoomSettings> = {};
   private pendingN = 0;
   private pendingAt = 0;
-  private armedCircuit = '';            // the circuit card clicked once (the host moving the room)
-  private copied = 0;                   // performance.now() of the last copy of the invite link
+  private armedCircuit = '';
+  private copied = 0;
   private moreOpen = false;             // the host's weekend: "More options" shown
   private circuitsOpen = false;         // the host's room tab: every circuit shown, not just the room's
 
@@ -160,7 +148,6 @@ export class Menu {
     }, true);
   }
 
-  // Hide the loading text and show the menu itself.
   show() { $('loadState').hidden = true; this.body.hidden = false; this.build(); }
   refresh() { if (this.isOpen && !this.body.hidden) this.update(); }
   rebuild() { if (this.isOpen && !this.body.hidden) this.build(); }
@@ -173,7 +160,7 @@ export class Menu {
     if (e.type === 'settings' && --this.pendingN <= 0) { this.pending = {}; this.pendingN = 0; }
     if (!this.isOpen || this.body.hidden || this.tab !== 'online') return;
     const phaseChanged = e.type === 'session' && (e.before as { phase: string }).phase !== e.session!.phase;
-    if (phaseChanged) this.contentEl.scrollTop = 0;   // the session box, at the top, is what changed
+    if (phaseChanged) this.contentEl.scrollTop = 0;
     if (e.type === 'host' || e.type === 'welcome' || phaseChanged) this.build();
     else if (e.type !== 'state' && e.type !== 'contact') this.update();
   }
@@ -181,7 +168,7 @@ export class Menu {
   open() {
     if (this.isOpen) return;
     this.isOpen = true; this.focus = 0; this.armed = null; this.capture = null;
-    this.contentEl.scrollTop = 0;       // (from the top: in a room, the session box)
+    this.contentEl.scrollTop = 0;
     this.overlay.classList.remove('hidden');
     this.host.onOpen();
     this.show();                        // also when the page skipped the menu (?autopilot) and it was never shown
@@ -194,14 +181,11 @@ export class Menu {
     this.host.onClose();
   }
 
-  // A gamepad button, as the key it stands for (Input.pollMenuPad).
   press(code: string) {
     if (!this.isOpen || this.body.hidden) return;
     if (code === 'TabPrev' || code === 'TabNext') { this.switchTab(code === 'TabNext' ? 1 : -1); return; }
     this.handle(code, false, true);
   }
-
-  // ---------------- Building ----------------
 
   private hasFocus() { const a = document.activeElement; return a instanceof HTMLElement && this.menuEl.contains(a) && a !== document.body; }
 
@@ -229,7 +213,6 @@ export class Menu {
 
   private update() {
     const { host } = this, car = CARS[host.settings.car], track = TRACKS[host.loadedTrack], room = host.net.room();
-    // (a race does not pause: say so, and that the car is stopped where it is)
     const raceOn = host.net.raceGoesOn(), badge = $('menuPaused');
     badge.hidden = !host.started() && !raceOn;
     badge.textContent = raceOn ? 'Race on · your car is stopped' : 'Paused';
@@ -241,7 +224,6 @@ export class Menu {
     for (const u of this.extraUpdates) u();
   }
 
-  // Whether an item is on screen (not hidden itself or inside something hidden): ↑ ↓ skip the others.
   private shown(it: MenuItem) { return it.el.isConnected && !it.el.closest('[hidden]'); }
 
   private tabs(): [Tab, string][] {
@@ -250,9 +232,8 @@ export class Menu {
     return [...ways, ['settings', 'Settings'], ['controls', 'Controls']];
   }
 
-  // ---------------- Race vs AI tab (before it is set up) ----------------
+  // Race vs AI tab (before it is set up)
 
-  // How many AI drivers and how quick, then Set up race: the room tab takes over (the format, the circuit, Start).
   private buildAi() {
     const { host } = this, c = this.contentEl, off = host.net.offline, track = TRACKS[host.loadedTrack];
     const busy = () => host.net.status().state === 'connecting';
@@ -303,9 +284,6 @@ export class Menu {
     } });
   }
 
-  // ---------------- Online tab: the way in ----------------
-
-  // A text field as a stop for ↑ ↓ (Enter: `enter`). Typing updates the menu (buttons enabled, hints).
   private textField(parent: HTMLElement, value: string, attrs: Record<string, string>, enter?: () => void) {
     const input = h('input');
     input.type = 'text'; input.value = value; input.spellcheck = false; input.autocomplete = 'off';
@@ -321,7 +299,6 @@ export class Menu {
   // and the relay's address (hidden unless opened or not the default).
   private buildWayIn() {
     const { host } = this, c = this.contentEl, prefs = host.net.prefs(), track = TRACKS[host.loadedTrack];
-    // what happened, and the one thing to do about it
     const status = h('div', 'netstatus'), stText = h('p', ''), offers = h('div', 'offers');
     status.append(stText, offers); c.append(status);
     const busy = () => host.net.status().state === 'connecting';
@@ -380,7 +357,6 @@ export class Menu {
       hint.textContent = typed && !parseInvite(typed) ? 'A room code is up to 8 letters and digits, like K7QX.' : '';
     } });
 
-    // the relay: an advanced detail
     const relayRow = h('div', 'relay'); c.append(relayRow);
     const relayNote = h('span', 'mnote');
     const change = button('link', 'Change');
@@ -416,8 +392,6 @@ export class Menu {
       'Your own best laps and ghost are kept in this browser, as in time trial.']) how.append(h('li', '', t));
   }
 
-  // ---------------- Online tab: in a room ----------------
-
   // The room's settings as shown: the relay's, with the host's changes still on their way on top.
   private roomSettings(r: RoomView): RoomSettings {
     if (this.pendingN > 0 && performance.now() - this.pendingAt > 2000) { this.pending = {}; this.pendingN = 0; }
@@ -430,20 +404,14 @@ export class Menu {
     this.update();
   }
 
-  // The room tab. In the lobby: the room (code, invite), the session box (Start weekend), the last results and the
-  // lobby's board, the weekend (the host's formats and options; everyone else a summary), the drivers, your car, the
-  // circuit. During a weekend: the session, the times, the drivers, your car, the weekend's summary, the circuit and
-  // the room.
   private buildRoom(r: RoomView) {
     const { host } = this, c = this.contentEl, { net, kit } = r;
     const lobby = net.session.phase === 'lobby', isHost = net.isHost, editable = isHost && lobby;
     const hostName = () => net.players.get(net.host)?.name ?? 'the host';
 
-    // --- the room: its code, the invite, leaving (during a weekend, under the session: that matters more then)
     const cardItems = this.items.length;
     const card = h('section', 'roomcard'); c.append(card);
     if (r.offline) {
-      // (Race vs AI: nothing to invite anyone to)
       const box = h('div', 'rcode'), what = h('span', 'rmeta');
       box.append(h('span', 'rlabel', 'Race vs AI'), what); card.append(box);
       this.extraUpdates.push(() => {
@@ -538,7 +506,6 @@ export class Menu {
     if (editable) this.weekendEditor(r);
     else if (lobby) this.weekendFacts(r, () => `The weekend · set by ${hostName()}`);
 
-    // --- drivers
     const dh = this.heading('Drivers');
     const list = h('ul', 'drivers'); c.append(list);
     let listHtml = '';
@@ -555,7 +522,6 @@ export class Menu {
       if (html !== listHtml) list.innerHTML = listHtml = html;
     });
 
-    // --- your car (and starting tyres)
     this.heading('Your car');
     // (a car change puts the car back at the start: in a race, or one-shot qualifying's single lap, that is not allowed)
     const locked = () => (net.session.phase === 'race' && net.session.stage !== 'results' ? 'the race'
@@ -597,7 +563,7 @@ export class Menu {
       c.append(h('p', 'mnote', isHost ? 'The circuit can change in the lobby, after the weekend.' : `${hostName()} (the host) chooses the circuit.`));
     }
 
-    if (!lobby) {   // during a weekend the session comes first, the invite last
+    if (!lobby) {
       c.append(card);
       const moved = this.items.splice(cardItems, cardEnd - cardItems);
       this.items.push(...moved);
@@ -663,7 +629,6 @@ export class Menu {
     }
   }
 
-  // The weekend as plain text: for everyone but the host in the lobby, and for all during the weekend.
   private weekendFacts(r: RoomView, title: () => string) {
     const c = this.contentEl;
     const head = this.heading(title());
@@ -676,7 +641,6 @@ export class Menu {
     });
   }
 
-  // A weekend setting for the host in the lobby: buttons, or − value + for numbers with many steps.
   private roomRow(r: RoomView, f: RoomField, parent: HTMLElement, editable: boolean) {
     const kit = r.kit;
     const row = h('div', 'mrow'); row.tabIndex = -1;
@@ -798,7 +762,7 @@ export class Menu {
   private buildTabs() {
     this.tabsEl.innerHTML = '';
     const tabs = this.tabs();
-    if (!tabs.some(([t]) => t === this.tab)) this.tab = 'online';   // (in a room there is no Time trial tab)
+    if (!tabs.some(([t]) => t === this.tab)) this.tab = 'online';
     const bts = tabs.map(([t, label]) => {
       const bt = button(t === this.tab ? 'on' : '', label);
       bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', String(t === this.tab));
@@ -846,8 +810,6 @@ export class Menu {
     } });
   }
 
-  // ---------------- Time trial tab ----------------
-
   private buildRace() {
     const { host } = this, c = this.contentEl;
     this.heading('Car');
@@ -866,7 +828,6 @@ export class Menu {
       () => host.bestLap(host.loadedTrack, host.settings.car) != null);
   }
 
-  // The online leaderboard for the chosen car at the loaded circuit: the top times, your own place, Refresh.
   private boardBox(c: HTMLElement) {
     const { host } = this, track = TRACKS[host.loadedTrack];
     const head = h('div', 'mh-row'); c.append(head);
@@ -915,8 +876,6 @@ export class Menu {
     }
   }
 
-  // A card for each circuit (a search box in `head` once there are enough). sel: the chosen one; locked: dimmed and
-  // not choosable. With `only`, just the cards it lets through.
   private circuitCards(head: HTMLElement, sel: (info: CircuitInfo) => boolean, pick: (info: CircuitInfo, bt: HTMLElement, best: HTMLElement) => void,
     locked: (info: CircuitInfo) => boolean, only?: (info: CircuitInfo) => boolean) {
     const { host } = this, c = this.contentEl;
@@ -960,14 +919,11 @@ export class Menu {
     filter();
   }
 
-  // ← → on a card: the next visible item.
   private step(dir: number) {
     let k = this.focus;
     do { k = wrapI(k + dir, this.items.length); } while (!this.shown(this.items[k]) && k !== this.focus);
     this.focus = k; this.target(this.items[k]).focus();
   }
-
-  // ---------------- Settings tab ----------------
 
   private buildSettings() {
     const c = this.contentEl;
@@ -1003,8 +959,8 @@ export class Menu {
     })));
     row.append(lab);
     const dim = () => (MOUSE_ROWS.includes(key) && host.settings.steering !== 'mouse')
-      || (key === 'assist' && !hasAssist(CARS[host.settings.car]))    // this car has no assist
-      || (key === 'halo' && !CARS[host.settings.car].halo);           // ...or no halo
+      || (key === 'assist' && !hasAssist(CARS[host.settings.car]))
+      || (key === 'halo' && !CARS[host.settings.car].halo);
     let target: () => HTMLElement, sync: () => void;
     if (d.slider) {
       const wrap = h('div', 'slider'), input = h('input'), out = h('output', 'num');
@@ -1034,8 +990,6 @@ export class Menu {
     this.items.push({ el: row, target, cycle: (dir) => host.cycleSetting(key, dir), run: d.slider ? () => {} : () => host.cycleSetting(key, 1),
       update: () => { sync(); row.classList.toggle('dim', dim()); } });
   }
-
-  // ---------------- Controls tab ----------------
 
   private buildControls() {
     const { host } = this, c = this.contentEl, b = host.bindings();
@@ -1090,9 +1044,6 @@ export class Menu {
     return dl;
   }
 
-  // ---------------- Keys ----------------
-
-  // The element ↑ ↓ focus for an item.
   private target(it: MenuItem): HTMLElement { return it.target?.() ?? it.el; }
 
   private onKey(e: KeyboardEvent) {
@@ -1109,14 +1060,12 @@ export class Menu {
     if (this.handle(e.code, e.repeat)) e.preventDefault();
   }
 
-  // Menu navigation for a key (or gamepad button). Returns whether it was used.
   private handle(code: string, repeat: boolean, pad = false): boolean {
     const it = this.items[this.focus];
     const active = document.activeElement, hasFocus = this.hasFocus();
     const typing = active instanceof HTMLInputElement && (active.type === 'search' || active.type === 'text');
     const nav = ({ ArrowUp: -1, ArrowDown: 1 } as Record<string, number>)[code];
     if (nav) {
-      // the first press only shows where the focus is
       if (hasFocus) {
         let k = this.focus;
         do { k = wrapI(k + nav, this.items.length); } while (!this.shown(this.items[k]) && k !== this.focus);
@@ -1127,7 +1076,7 @@ export class Menu {
       return true;
     }
     if (typing) {
-      if (code === 'Escape' && (active as HTMLInputElement).type === 'search' && (active as HTMLInputElement).value) return false;   // the search box clears itself
+      if (code === 'Escape' && (active as HTMLInputElement).type === 'search' && (active as HTMLInputElement).value) return false;
       if (code !== 'Escape') return false;
     }
     if ((code === 'ArrowLeft' || code === 'ArrowRight') && it?.cycle) {
@@ -1152,7 +1101,6 @@ export class Menu {
 
 const BOARD_ROWS = 10;   // the leaderboard's rows shown (the relay sends 20)
 
-// The leaderboard as HTML: its top rows (and yours under them if you are further down), or what is the matter.
 function boardHtml(st: BoardState | null): string {
   const v = st?.view;
   if (!v) {

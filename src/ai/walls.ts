@@ -5,18 +5,8 @@ import { LcCar } from '../lc/lcCar';
 import type { VehicleInputs } from '../lc/vendor/sim/f12026-car/VehiclePhysics';
 import type { Vehicle } from '../vehicle';
 
-// ============================================================================
 // Barrier contact per physics tick, for the RL environment's reward and observation, read from whichever engine
-// drives the car and never acted on: whether the car touched a wall during the tick, and the hardest hit's speed
-// into it (m/s: the contact point's velocity along the wall's normal before the wall pushed back; about 0 for a
-// scrape along it). Kept here rather than in the cars, so the game's bundle carries none of it.
-//   Rapier (our physics): the world's contact pairs between the car's colliders and the walls after the step, with
-//     the velocity the car had as the tick began.
-//   LibreCorsa: the engine's own per-step telemetry (wallContact, wallImpactMs), over every engine step in the tick,
-//     by wrapping its step method (the engine instance is replaced on a spawn: attach after every placement). An
-//     engine is wrapped once and reports to the sensor attached to it last (a policy driver made again in the game
-//     picks up the same engine).
-// ============================================================================
+// drives the car and never acted on.
 const _v = new THREE.Vector3(), _r = new THREE.Vector3();
 const owner = new WeakMap<object, WallSensor>();
 

@@ -3,30 +3,25 @@ import { END_REASONS, INFO_FIELDS, PHYSICS_HZ, TRACK_IDS } from './env';
 import { CAR_IDS, OBS_CLIP, OBS_VERSION, type ObsEntry } from './observation';
 import type { VecEnv } from './vec';
 
-// ============================================================================
-// The worker's wire protocol (docs/ai-env.md is the reference): length-prefixed frames, little-endian. Every frame
-// is u32 payload length, then the payload: an 8-byte header (u8 type, 3 zero bytes, u32 argument), then the body.
-// Binary bodies keep every array at an offset that is a multiple of its element size (float64 blocks at multiples
-// of 8), so a client can view them in place. Pure byte handling: the Node worker (ai/worker.ts) does the I/O.
-// ============================================================================
+// The worker's wire protocol (docs/ai-env.md is the reference): length-prefixed frames, little-endian.
 export const PROTOCOL_VERSION = 1;
 export const HEADER = 8;
 
 export const MSG = {
-  hello: 0x01,      // worker -> client, on start: JSON
-  init: 0x02,       // client -> worker: JSON { numEnvs, seed?, config? }
-  ready: 0x03,      // worker -> client: JSON (the specs for that config)
-  reset: 0x10,      // client -> worker: JSON reset options (object for all, array per env, or empty)
-  resetOk: 0x11,    // worker -> client: binary
+  hello: 0x01,
+  init: 0x02,
+  ready: 0x03,
+  reset: 0x10,
+  resetOk: 0x11,
   step: 0x20,       // client -> worker: binary, arg = N, body f32[N x 2]
-  stepOk: 0x21,     // worker -> client: binary
-  error: 0x7e,      // worker -> client: JSON { error }
-  close: 0x7f,      // client -> worker: the worker exits
+  stepOk: 0x21,
+  error: 0x7e,
+  close: 0x7f,
 } as const;
 
-export interface GameBuild { commit: string; dirty: boolean; builtAt: string }
+interface GameBuild { commit: string; dirty: boolean; builtAt: string }
 
-export const ACTION_SPEC = [
+const ACTION_SPEC = [
   { name: 'steer', index: 0, low: -1, high: 1, desc: 'absolute mode: steering command as a share of the car\'s full road-wheel lock, + = left; delta mode: change of that command per step, x deltaScale[0]' },
   { name: 'pedal', index: 1, low: -1, high: 1, desc: 'absolute mode: + throttle, - brake (one pedal at a time); delta mode: change per step, x deltaScale[1]' },
 ];
@@ -51,7 +46,6 @@ export function readyJson(vec: VecEnv, cfg: EnvConfig, spec: ObsEntry[], seed: n
 const enc = new TextEncoder(), dec = new TextDecoder();
 const pad8 = (n: number) => (n + 7) & ~7;
 
-// A whole frame (length prefix included) around a JSON body.
 export function jsonFrame(type: number, value: unknown): Uint8Array {
   const body = enc.encode(JSON.stringify(value));
   const out = new Uint8Array(4 + HEADER + body.length), v = new DataView(out.buffer);

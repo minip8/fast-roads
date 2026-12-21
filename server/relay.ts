@@ -9,40 +9,28 @@ import type { Transport } from '../src/net/transport';
 import { MAX_WEATHER_KEYS, MAX_WEATHER_T, resolveWeather, seededRandom, WEATHER_STEP, type WeatherKind, weatherKeys } from '../src/net/weather';
 import { classify, type Entry, gridOrder } from './weekend';
 
-// ============================================================================
 // The relay: rooms of players, a shared clock, the session's lap board, and race weekends (practice, qualifying,
-// race) timed on its clock. It runs no physics: each client simulates its own car and the relay passes the car
-// states on (the client's own bytes, with the player byte set to the sender's id: a client's claimed id is never
-// used). Transport-agnostic: hand it each new connection (accept) and call update() now and then (timeouts) and
-// when it asks (RelayOptions.schedule: the next phase deadline); tests run it in-process over loopback.ts,
-// server/ws.ts over WebSocket, server/cf/ on Cloudflare. docs/net.md lists the limits and the weekend's rules.
-// ============================================================================
+// race) timed on its clock.
 export interface RelayOptions {
   now: () => number;              // s, monotonic: the room clock every client syncs to
-  maxPlayers: number;             // per room (ids 1-255)
+  maxPlayers: number;
   maxRooms: number;
   maxConnections: number;
-  stateHz: number;                // car states a second a client may send (told in the welcome)
-  stateBurst: number;             // ... and how many above that rate it may send in a burst
-  reliableRate: number;           // other messages a second
+  stateHz: number;
+  stateBurst: number;
+  reliableRate: number;
   reliableBurst: number;
   maxViolations: number;          // bad or excess messages (decaying at 2 a second) before a client is kicked
   helloTimeout: number;           // s to send hello after connecting
   idleTimeout: number;            // s with nothing from a joined client (clients ping every 2 s)
   roomLinger: number;             // s an empty room (and its lap board) is kept for players to come back
-  // 0: relay each car state as it comes. More: queue them per recipient and send what is queued as one bundle
-  // (MSG.states) when flush() runs, which the caller does every batchInterval s (server/ws.ts does). Fewer, larger
-  // frames (per-packet TCP/IP overhead is more than a state's 43 bytes) for up to batchInterval of added delay.
   batchInterval: number;
   cars: readonly string[];
   circuits: readonly string[];
-  defaultCircuit: string;         // for a hello that does not name one
-  minLapSecs: number | Record<string, number>;   // a lap quicker than this is refused (per circuit, or for all)
-  // Decides whether a lap claim stands. The default (plausibleLap) checks it against the clock only. A later
-  // verifier can replay the lap's inputs headlessly (the claim would then carry them: a new protocol version).
+  defaultCircuit: string;
+  minLapSecs: number | Record<string, number>;
   verifyLap: (claim: LapClaim, opt: RelayOptions) => LapVerdict;
   log: (line: string) => void;
-  // Race weekends (docs/net.md, **Race weekends**). Durations are injectable so tests need not wait.
   minute: number;                 // s in a minute of the settings' session lengths (60)
   gridSecs: number;               // s from the race session's start (cars on the grid) to the first light
   lightsHold: [number, number];   // s from the fifth light to lights out, uniform in this range
@@ -50,30 +38,30 @@ export interface RelayOptions {
   overtimeSecs: number;           // s after timed qualifying's flag for laps under way to finish, at most
   oneShotPrep: number;            // s from one-shot qualifying's start to the cars' release
   oneShotLimit: number;           // s from the last entrant's release (ONE_SHOT_GAP apart) to the session's end, at most
-  maxRaceLapSecs: number;         // the race stops at lights out + laps x this, at the latest
+  maxRaceLapSecs: number;
   missedStopPenalty: number;      // s added, once the race is over, to a car that made too few pit stops
   hostGrace: number;              // s the host role waits for a host who left to come back (its token)
   pitSpacing: number;             // s two pit stops of a car must be apart at least
-  random: () => number;           // tokens, room seeds (Math.random; tests pass a seeded one)
+  random: () => number;
   // Called with the relay time at which update() should next run for a phase deadline (null: none), whenever that
   // changes; the servers set a timer. Without it the deadlines are still met at the next update() or message.
   schedule: ((at: number | null) => void) | null;
 }
 
-export interface LapClaim {
+interface LapClaim {
   player: number; name: string; car: string; circuit: string;
   time: number; sectors: (number | null)[]; valid: boolean;
   lap: number;                    // the client's lap number (this session)
-  crossing: number;               // relay time of the line crossing that ended it, as the client says
-  now: number;                    // relay time the claim arrived
-  joinedAt: number;               // relay time the player joined
+  crossing: number;
+  now: number;
+  joinedAt: number;
   lastLapAt: number | null;       // relay time of the player's previous accepted lap (arrival)
   lastStateAt: number | null;     // relay time of the player's last car state
-  prevLap: number;                // the last accepted lap number this session (0: none)
-  prevCrossing: number | null;    // its crossing
-  startRef: number;               // the earliest relay time this lap can have started (session start, lights out, the previous crossing)
+  prevLap: number;
+  prevCrossing: number | null;
+  startRef: number;
 }
-export type LapVerdict = { ok: true } | { ok: false; reason: string };
+type LapVerdict = { ok: true } | { ok: false; reason: string };
 
 export const RELAY_DEFAULTS: Omit<RelayOptions, 'now'> = {
   maxPlayers: 8, maxRooms: 256, maxConnections: 2048,
@@ -94,7 +82,7 @@ const SLACK = 1, FUTURE = 1, STALE = 10;
 // The lap could have been driven: long enough, sectors adding up, in order, not more laps than time allows (since
 // joining, since the last lap, since it could have started), crossing the line no later than now and not long ago,
 // and the car was on track (sending states) when it finished.
-export function plausibleLap(c: LapClaim, opt: RelayOptions): LapVerdict {
+function plausibleLap(c: LapClaim, opt: RelayOptions): LapVerdict {
   const min = typeof opt.minLapSecs === 'number' ? opt.minLapSecs : opt.minLapSecs[c.circuit] ?? 0;
   if (!(c.time >= min && c.time <= 3600)) return { ok: false, reason: `lap time ${c.time.toFixed(3)} s out of range` };
   if (c.valid) {
@@ -113,9 +101,8 @@ export function plausibleLap(c: LapClaim, opt: RelayOptions): LapVerdict {
   return { ok: true };
 }
 
-// A player name made safe to show: Unicode-normalised, control, format and private-use characters removed,
-// whitespace collapsed, at most two combining marks in a row, NAME_CHARS characters and MAX_NAME_BYTES bytes.
-// Empty if nothing is left.
+// A player name made safe to show: Unicode-normalised, control, format and private-use characters removed, whitespace
+// collapsed, at most two combining marks in a row, NAME_CHARS characters and MAX_NAME_BYTES bytes.
 export function sanitiseName(raw: string): string {
   let s = raw.normalize('NFC').replace(/\s+/gu, ' ');
   s = s.replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/gu, '');
@@ -128,17 +115,17 @@ interface Bucket { tokens: number; at: number }
 interface Conn {
   t: Transport;
   id: number;                     // 0 until joined
-  token: number;                  // to rejoin as this player (welcome)
+  token: number;
   room: Room | null;
   want: string | null;            // the room the connection's address named (its hello must be for it), or null
   name: string; car: string;
   connectedAt: number; joinedAt: number; lastHeard: number;
   lastStateAt: number | null; lastLapAt: number | null;
-  lapNo: number; lastCrossing: number | null; lastPitAt: number | null;   // this session
+  lapNo: number; lastCrossing: number | null; lastPitAt: number | null;
   states: Bucket; reliable: Bucket;
   violations: number; violationsAt: number; rateDrops: number;
   gone: boolean;
-  pending: Uint8Array[];           // car states waiting for flush() (batching)
+  pending: Uint8Array[];
 }
 interface BoardRow extends BoardEntry { key: string }
 interface Departed { token: number; id: number; name: string; car: string; joinedAt: number }
@@ -150,19 +137,19 @@ export interface Room {
   nextId: number;
   emptySince: number | null;
   settings: RoomSettings;
-  host: number;                   // 0: none
+  host: number;
   hostLeftAt: number | null;      // the host left then (the role is held for hostGrace)
   rng: () => number;
   session: SessionInfo;
   weather: RoomWeather;
   entries: Map<number, Entry>;    // the race's cars (race phase)
-  done: Set<number>;              // one-shot: who has had their lap; timed qualifying after the flag: who has finished
+  done: Set<number>;
   results: Standing[] | null;     // the last race's final classification
   departed: Map<number, Departed>;   // by token: players who left, who may come back as themselves
-  deadline: number | null;        // the next relay time something is due (session end, host hand-over, weather)
+  deadline: number | null;
 }
 
-export interface RelayStats {
+interface RelayStats {
   connections: number; messagesIn: number; bytesIn: number; messagesOut: number; bytesOut: number;
   statesRelayed: number; dropped: number; kicked: number;
 }
@@ -174,7 +161,7 @@ export class Relay {
   readonly rooms = new Map<string, Room>();
   readonly stats: RelayStats = { connections: 0, messagesIn: 0, bytesIn: 0, messagesOut: 0, bytesOut: 0, statesRelayed: 0, dropped: 0, kicked: 0 };
   private conns = new Set<Conn>();
-  private told: number | null = null;   // the deadline last given to opt.schedule
+  private told: number | null = null;
 
   constructor(opt: Partial<RelayOptions> & { now: () => number }) {
     this.opt = { ...RELAY_DEFAULTS, ...opt };
@@ -182,15 +169,12 @@ export class Relay {
 
   get connectionCount() { return this.conns.size; }
 
-  // The earliest phase deadline of any room (relay time), or null.
   nextDeadline(): number | null {
     let t: number | null = null;
     for (const r of this.rooms.values()) if (r.deadline != null && (t == null || r.deadline < t)) t = r.deadline;
     return t;
   }
 
-  // A new connection (open, or about to be). `room`: the room its address named (roomFromPath), if any; a hello
-  // for another room is refused (badRoom).
   accept(t: Transport, opt: { room?: string } = {}) {
     const now = this.opt.now();
     const c: Conn = {
@@ -206,7 +190,6 @@ export class Relay {
     t.onClose = () => this.drop(c, LEAVE_REASON.left);
   }
 
-  // Timeouts, phase deadlines and empty rooms. Call every second or so, and when opt.schedule asks.
   update() {
     const now = this.opt.now(), o = this.opt;
     for (const c of this.conns) {
@@ -220,7 +203,6 @@ export class Relay {
     this.reschedule();
   }
 
-  // Sends the queued car states (batching: RelayOptions.batchInterval), one frame per recipient.
   flush() {
     for (const c of this.conns) {
       if (!c.pending.length) continue;
@@ -229,12 +211,10 @@ export class Relay {
     }
   }
 
-  // Tells everyone and closes every connection.
   shutdown(message = 'server shutting down') {
     for (const c of [...this.conns]) this.kick(c, ERROR.shutdown, message, LEAVE_REASON.left);
   }
 
-  // ------------------------------------------------------------------------
   private receive(c: Conn, data: Uint8Array) {
     if (c.gone) return;
     const now = this.opt.now();
@@ -243,9 +223,9 @@ export class Relay {
     if (data.length > MAX_CLIENT_MSG) return this.kick(c, ERROR.tooBig, `message over ${MAX_CLIENT_MSG} bytes`, LEAVE_REASON.kicked);
     if (!c.id) return this.hello(c, data, now);
     const room = c.room!;
-    if (room.deadline != null && now >= room.deadline) { this.advance(room, now); this.reschedule(); }   // a late timer
-    if (data[0] === MSG.state) {   // the hot path: check, stamp, forward
-      if (!take(c.states, now, this.opt.stateHz, this.opt.stateBurst)) {   // dropped; every 10th counts against the client
+    if (room.deadline != null && now >= room.deadline) { this.advance(room, now); this.reschedule(); }
+    if (data[0] === MSG.state) {
+      if (!take(c.states, now, this.opt.stateHz, this.opt.stateBurst)) {
         this.stats.dropped++;
         if (++c.rateDrops % 10 === 0) this.violation(c, now, ERROR.rate, 'too many states');
         return;
@@ -253,7 +233,7 @@ export class Relay {
       if (!stateValid(data)) return this.violation(c, now, ERROR.malformed, 'bad state');
       const wire = new DataView(data.buffer, data.byteOffset, STATE_BYTES).getUint32(4, true);
       const t = unwrapTime(wire, now);
-      if (t < now - 5 || t > now + 2) { this.stats.dropped++; return; }   // a client clock far off: not worth relaying
+      if (t < now - 5 || t > now + 2) { this.stats.dropped++; return; }
       c.lastStateAt = now;
       const out = data.slice(); out[1] = c.id;
       for (const p of room.players.values()) if (p !== c) { this.relayState(p, out); this.stats.statesRelayed++; }
@@ -299,7 +279,6 @@ export class Relay {
       o.log(`room ${room.code} opened (${circuit})`);
     }
     if (room.deadline != null && now >= room.deadline) this.advance(room, now);
-    // rejoining with a token: the same player again (a reload, a new connection); an old connection still open goes
     const live = m.token ? [...room.players.values()].find((p) => p.token === m.token) : undefined;
     if (live) this.kick(live, ERROR.replaced, 'rejoined on another connection', LEAVE_REASON.replaced);
     const back = m.token ? room.departed.get(m.token) : undefined;
@@ -307,7 +286,7 @@ export class Relay {
     let id = back && !room.players.has(back.id) ? back.id : 0;
     if (!id) {
       id = room.nextId;
-      while (room.players.has(id)) id = (id % 255) + 1;   // ids are not reused soon: late packets of a leaver stay theirs
+      while (room.players.has(id)) id = (id % 255) + 1;
       room.nextId = (id % 255) + 1;
     }
     if (back) room.departed.delete(back.token);
@@ -333,7 +312,6 @@ export class Relay {
     this.reschedule();
   }
 
-  // A player back with its token: its board rows and race entry are its own again.
   private returned(room: Room, c: Conn) {
     for (const r of room.board) if (r.player === 0 && r.key.startsWith(`${c.id}:`)) r.player = c.id;
     const e = room.entries.get(c.id);
@@ -375,7 +353,7 @@ export class Relay {
     }
   }
 
-  // ------------------------------------------------------------------------ the host's controls
+  // the host's controls
   private isHost(c: Conn, room: Room) { return room.host === c.id; }
 
   private settings(c: Conn, room: Room, s: RoomSettings) {
@@ -385,7 +363,7 @@ export class Relay {
     if (s.car && !this.opt.cars.includes(s.car)) return this.error(c, ERROR.badCar, `unknown car ${s.car}`);
     const n = normaliseSettings(s), moved = n.circuit !== room.circuit;
     room.settings = n; room.circuit = n.circuit;
-    if (moved) {   // lap times elsewhere mean nothing here
+    if (moved) {
       room.board = []; room.results = null;
       this.broadcast(room, encodeMessage({ type: 'board', board: room.board }));
       this.opt.log(`room ${room.code}: circuit now ${n.circuit}`);
@@ -406,7 +384,6 @@ export class Relay {
     this.setDeadline(room);
   }
 
-  // The host ends the current session (or stage) now.
   private skip(room: Room, at: number) {
     const s = room.session;
     if (s.phase === 'practice') return this.afterPractice(room, s.index, at);
@@ -415,8 +392,8 @@ export class Relay {
     return this.finishRace(room, at);
   }
 
-  // ------------------------------------------------------------------------ phases
-  // Runs every deadline due by `now`, each at its own time, so a late timer changes nothing but when it is seen.
+  // Runs every deadline due by `now`, each at its own time, so a late timer changes nothing but when it is
+  // seen.
   private advance(room: Room, now: number) {
     for (let k = 0; k < 32 && room.deadline != null && now >= room.deadline; k++) {
       const at = room.deadline, s = room.session, o = this.opt;
@@ -466,7 +443,6 @@ export class Relay {
     }
     if (st.qualifying === 'timed') return this.startSession(room, at, { phase: 'qualifying', collisions: true, end: at + st.qualifyingMinutes * this.opt.minute });
     if (st.qualifying === 'oneShot') {
-      // released one at a time, ONE_SHOT_GAP apart (race.ts oneShotRelease): the end allows for the last of them
       const goAt = at + this.opt.oneShotPrep, grid = this.joinOrder(room);
       return this.startSession(room, at, { phase: 'qualifying', collisions: false, oneShot: true, goAt,
         end: goAt + Math.max(0, grid.length - 1) * ONE_SHOT_GAP + this.opt.oneShotLimit, grid });
@@ -517,7 +493,6 @@ export class Relay {
     this.setDeadline(room);
   }
 
-  // The race is over (all finished, the time allowed ran out, the host ended it): the classification is final.
   private finishRace(room: Room, at: number) {
     const s = room.session;
     for (const e of room.entries.values()) if (e.status === 'racing') e.status = 'outOfTime';
@@ -537,8 +512,6 @@ export class Relay {
     if (!racing.length) this.finishRace(room, at);
   }
 
-  // One-shot qualifying ends when everyone taking part has had their lap; timed qualifying after the flag when
-  // everyone still in the room has crossed the line.
   private qualifyingDone(room: Room, at: number) {
     const s = room.session;
     if (s.phase !== 'qualifying') return;
@@ -581,7 +554,6 @@ export class Relay {
   }
   private broadcastSession(room: Room) { this.broadcast(room, encodeMessage({ type: 'session', session: room.session })); }
 
-  // ------------------------------------------------------------------------ laps and pit stops
   private lap(c: Conn, room: Room, m: Extract<NetMessage, { type: 'lap' }>, data: Uint8Array, now: number) {
     const s = room.session, refuse = (reason: string) => {
       this.opt.log(`room ${room.code}: lap by ${c.id} refused: ${reason}`);
@@ -661,10 +633,9 @@ export class Relay {
     if (s.phase === 'race' && entry) { entry.pits++; this.broadcastStandings(room, false); }
   }
 
-  // ------------------------------------------------------------------------
   private relayState(p: Conn, state: Uint8Array) {
     if (!this.opt.batchInterval) return this.sendTo(p, state, 'unreliable');
-    const k = p.pending.findIndex((q) => q[1] === state[1]);   // a newer state from the same car replaces the queued one
+    const k = p.pending.findIndex((q) => q[1] === state[1]);
     if (k >= 0) p.pending[k] = state; else p.pending.push(state);
     if (p.pending.length >= MAX_BUNDLE) { this.sendTo(p, encodeBundle(p.pending), 'unreliable'); p.pending = []; }
   }
@@ -704,7 +675,7 @@ export class Relay {
     this.broadcast(room, encodeMessage({ type: 'left', id: c.id, reason }));
     if (!room.players.size) room.emptySince = now;
     this.opt.log(`room ${room.code}: ${c.id} left, ${room.players.size} in`);
-    if (reason === LEAVE_REASON.replaced) return;   // coming straight back: keeps its host role and race entry
+    if (reason === LEAVE_REASON.replaced) return;
     if (room.host === c.id) {
       room.hostLeftAt = now;
       if (this.opt.hostGrace <= 0) this.assignHost(room);
@@ -744,7 +715,6 @@ function weatherDue(w: RoomWeather): number | null {
   return w.origin + last.t - 600;
 }
 
-// Two players of one name in a room are told apart: "Max", "Max 2".
 function uniqueName(room: Room, name: string, self: Conn | null): string {
   const taken = (n: string) => [...room.players.values()].some((p) => p !== self && p.name === n);
   if (!taken(name)) return name;

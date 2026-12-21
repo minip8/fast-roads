@@ -5,7 +5,6 @@ import { KeyboardSteering, Pedals, RackRateLimiter, type KeyboardSteerProfile } 
 import { AMG_GT3_ELECTRONICS } from './vendor/sim/gt3/AmgGt3Config';
 import type { VehicleInputs, VehiclePhysics } from './vendor/sim/f12026-car/VehiclePhysics';
 
-// ============================================================================
 // The driver of a LibreCorsa-engine car (EngineDriver): the game's DriveInput (+ steer = left) to the engine's
 // VehicleInputs (+ steer = right), by device:
 //   keys (analog false)       pedal ramps; LibreCorsa's keyboard steering assist, then the rack-rate limit
@@ -14,12 +13,11 @@ import type { VehicleInputs, VehiclePhysics } from './vendor/sim/f12026-car/Vehi
 // ABS is always on at the car's semi_pro dial, TC at its semi_pro dial or off, for the autopilot too (LibreCorsa's
 // drives through the same aids). With TC off the throttle's slip help acts on keys and analog pedals alike. Steering
 // and aids run every 2 ms engine step, as LibreCorsa's adapter does: their filters are tuned for 500 Hz.
-// ============================================================================
 
-export interface DriverCar {
+interface DriverCar {
   electronics: CarElectronicsProfile;
   tcMinSpeedMs: number;              // the car profile's own TC floor (CarSimProfile.tcMinSpeedMs)
-  dials: AidDials;                   // with TC on; TC off sets tcLevel 0
+  dials: AidDials;
   assisted: AidDials;                // their "assisted" preset, which the autopilot's dials move to on a wet road
   keyboardSteer: KeyboardSteerProfile;
   padLateralMu: number;              // grip the keyboard assist's yaw-rate guard assumes
@@ -27,13 +25,11 @@ export interface DriverCar {
 }
 
 // Analog steering (mouse, stick) goes to the rack as it is, at any speed, as LibreCorsa's does: full deflection is
-// full lock (25.4 deg on the GT3, 19.3 on the F1). The tyres' cornering peak sits well inside that, and further in the
-// faster the car goes: at 0.65 of the travel at 50 km/h on the GT3, 0.41 at 80, 0.31 at 150 and 0.29 from 220 up; on
-// the F1 at 0.53 at 80 km/h, 0.33 at 150, 0.27 at 220 and 0.225 at 280. Past it the GT3 scrubs its fronts; the F1 spins.
+// full lock (25.4 deg on the GT3, 19.3 on the F1).
 
 // Mercedes-AMG GT3: profile values from AmgGt3Sim.ts at e2430c3: an endurance GT3's electronics (twelve ABS maps,
 // a slip-angle traction dial), its 14.2 : 1 rack.
-export const GT3_DRIVER: DriverCar = {
+const GT3_DRIVER: DriverCar = {
   electronics: { ...AMG_GT3_ELECTRONICS, enduranceAbsMaps: true, tcSlipAngleDial: true },
   tcMinSpeedMs: AMG_GT3_ELECTRONICS.tcMinSpeedKmh / 3.6,
   dials: GT3_DIALS,
@@ -43,8 +39,7 @@ export const GT3_DRIVER: DriverCar = {
   steerRatio: 14.2,
 };
 
-// LC26 2026 F1 car: profile values from Lc26Sim.ts (keyboard curve OPEN_WHEEL_KEYBOARD_STEER in keyboard-steer.ts).
-export const F1_DRIVER: DriverCar = {
+const F1_DRIVER: DriverCar = {
   electronics: F1_ELECTRONICS,
   tcMinSpeedMs: 2,
   dials: F1_DIALS,
@@ -65,7 +60,7 @@ class LcDriver implements EngineDriver {
   private steer = 0;                         // this tick's steering input, + = left
   private angle: number | null = null;       // the autopilot's road-wheel angle (rad, + = left)
   private analog = false;
-  private keysEngaged = false;               // the keyboard assist steered the last step
+  private keysEngaged = false;
 
   constructor(private readonly v: VehiclePhysics, private readonly car: DriverCar) {
     this.aids = new Aids(v, car.electronics, car.tcMinSpeedMs, v.config.chassis.maxRoadWheelDeg * car.steerRatio);
@@ -101,11 +96,11 @@ class LcDriver implements EngineDriver {
     let steer: number;
     if (this.angle !== null) {
       steer = Math.max(-1, Math.min(1, -this.angle / v.maxSteerRad));
-      this.rack.cmd = steer;   // a hand-back is rate-limited from here
+      this.rack.cmd = steer;
     } else if (this.analog) {
       steer = this.rack.step(-this.steer, h);
     } else {
-      if (!this.keysEngaged) this.keys.reset();   // the assist takes over from a clean state, as theirs does
+      if (!this.keysEngaged) this.keys.reset();
       steer = this.rack.step(this.keys.update(-Math.sign(this.steer), this.brake, h), h);
     }
     this.keysEngaged = this.angle === null && !this.analog;
@@ -123,7 +118,7 @@ class LcDriver implements EngineDriver {
 }
 
 // The autopilot's dials (F12026CarSim.ts autopilotDials): the car's own up to a wetness of 0.2, then stepped towards
-// the assisted preset's, reached at 0.8 (each dial rounded; never below the car's own). With TC off it has none.
+// the assisted preset's, reached at 0.8 (each dial rounded; never below the car's own).
 function autopilotDials(car: DriverCar, wetness: number): AidDials {
   const d = car.dials, a = car.assisted, u = Math.min(1, Math.max(0, (wetness - 0.2) / 0.6));
   if (u <= 0) return d;
@@ -132,6 +127,6 @@ function autopilotDials(car: DriverCar, wetness: number): AidDials {
     tcSlipAngleLevel: d.tcSlipAngleLevel !== undefined && a.tcSlipAngleLevel !== undefined ? step(d.tcSlipAngleLevel, a.tcSlipAngleLevel) : d.tcSlipAngleLevel };
 }
 
-export const makeDriver = (car: DriverCar): EngineDriverFactory => (v) => new LcDriver(v, car);
+const makeDriver = (car: DriverCar): EngineDriverFactory => (v) => new LcDriver(v, car);
 export const gt3Driver: EngineDriverFactory = makeDriver(GT3_DRIVER);
 export const f1Driver: EngineDriverFactory = makeDriver(F1_DRIVER);

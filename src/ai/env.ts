@@ -14,19 +14,11 @@ import { CAR_IDS, observationSpec, type ObsEntry } from './observation';
 import { pitOpen } from './pitOpen';
 import { Rng } from './rng';
 
-// ============================================================================
-// The RL environment: reset/step over the game's own Session (sim.ts), the code the game and the tests run. One
-// action is held for 120 / actionHz physics ticks; each tick is stepPhysics, exactly as Session.tick runs it, but
-// without Session.tick's own resets (a stuck autopilot, a car on its roof): here those end the episode instead
-// (terminated), so nothing moves the car behind the learner's back. The action's way to the car, and what the
-// observation reads besides the car, are control.ts's Controller, which a trained policy drives the game's car
-// through too (policyDriver.ts). docs/ai-env.md is the reference.
-// ============================================================================
+// The RL environment: reset/step over the game's own Session (sim.ts), the code the game and the tests run.
 
 export const TRACK_IDS = Object.keys(TRACKS) as TrackId[];   // track_index in info
 export { PHYSICS_HZ };
 
-// Why an episode ended (info end_reason). 1-4 are terminations, 5-6 truncations.
 export const END_REASONS = ['none', 'flipped', 'wrong_way', 'stuck', 'wall', 'time_limit', 'lap_done'] as const;
 export const END = { none: 0, flipped: 1, wrongWay: 2, stuck: 3, wall: 4, timeLimit: 5, lapDone: 6 } as const;
 
@@ -34,25 +26,24 @@ export const END = { none: 0, flipped: 1, wrongWay: 2, stuck: 3, wall: 4, timeLi
 export const INFO_FIELDS = [
   'reward_progress', 'reward_wall', 'reward_off_track', 'reward_smooth', 'reward_terminal',
   'progress_m',          // centreline progress this step (m), on or off the track
-  'episode_progress_m',  // since the episode began
-  'episode_time',        // sim seconds since the episode began
+  'episode_progress_m',
+  'episode_time',
   'lap_s',               // where the car is on the lap (m from the start/finish line)
   'lat',                 // m left of the centreline
   'speed',               // forward speed (m/s)
   'off_track_time',      // s of this step with all four wheels past the track limits
   'wall_hit',            // hardest impact speed into a wall this step (m/s)
-  'wall_contact',        // 1 if the car touched a wall this step
+  'wall_contact',
   'end_reason',          // END_REASONS index (0 while running)
-  'lap_done',            // 1 if the car crossed the line to complete a timed lap this step
+  'lap_done',
   'lap_time',            // that lap's time (s, the game's timing), else NaN
-  'lap_valid',           // 1 valid, 0 invalid (track limits, wrong way), NaN if no lap was completed
+  'lap_valid',
   'sector1', 'sector2', 'sector3',   // that lap's sector times (s), else NaN
-  'laps',                // timed laps completed this episode
+  'laps',
   'lap_valid_now',       // the lap under way is still valid (1/0), NaN before the car first crosses the line
   'autopilot_steer', 'autopilot_pedal',   // the autopilot drove this step: its last tick as an absolute action, else NaN
-  'track_index', 'car_index',          // into TRACK_IDS and CAR_IDS
-  'episode',             // episodes begun by this environment (1 for the first)
-  // (added later, so at the end: the indices above stay as they were)
+  'track_index', 'car_index',
+  'episode',
   'pit_lane_time',       // s of this step in the pit lane (the game's PIT LANE rule: the lap under way is invalid)
   'reward_pit_lane',     // the reward's pit lane term (with the five reward_* above, it sums to the reward)
 ] as const;
@@ -62,12 +53,11 @@ export interface ResetOptions {
   seed?: number;                 // reseed this environment's random numbers first
   track?: TrackId; car?: CarId;  // instead of drawing from the config's lists
   start?: StartMode;
-  eval?: boolean;                // flying start, ends (truncated, lap_done) when the first timed lap is complete
+  eval?: boolean;
   // pose for a random start (each instead of the drawn value)
   s?: number; lat?: number; heading?: number; speed?: number;
 }
 
-// ---- circuits, built once per process
 const tracks = new Map<TrackId, Track>();
 export async function loadTracks(ids: readonly TrackId[]) {
   for (const id of ids) {
@@ -80,12 +70,12 @@ export function getTrack(id: TrackId): Track {
   if (!t) throw new Error(`track ${id} is not loaded (loadTracks)`);
   return t;
 }
-export function speedProfile(tr: Track, car: CarId): Float64Array {
+function speedProfile(tr: Track, car: CarId): Float64Array {
   const profs = tr.speedProfiles || (tr.speedProfiles = {});
   return profs[car] || (profs[car] = buildSpeedProfile(tr, CARS[car]));
 }
 
-export function validateConfig(cfg: EnvConfig) {
+function validateConfig(cfg: EnvConfig) {
   const tpa = PHYSICS_HZ / cfg.actionHz;
   if (!(Number.isInteger(tpa) && tpa >= 1)) throw new Error(`actionHz must divide ${PHYSICS_HZ}`);
   if (!cfg.reset.tracks.length || !cfg.reset.cars.length) throw new Error('reset.tracks and reset.cars must not be empty');
@@ -97,13 +87,13 @@ export function validateConfig(cfg: EnvConfig) {
   if (!(cfg.cacheSessions >= 1)) throw new Error('cacheSessions must be at least 1');
 }
 
-export interface StepResult { reward: number; terminated: boolean; truncated: boolean }
+interface StepResult { reward: number; terminated: boolean; truncated: boolean }
 
 export class RaceEnv {
   readonly cfg: EnvConfig;
   readonly spec: ObsEntry[];
   readonly ticksPerAction: number;
-  obs: Float32Array;                  // the latest observation (may be a view into a batch buffer: VecEnv)
+  obs: Float32Array;
   info: Float64Array;                 // the latest step's info (INFO_FIELDS)
   readonly result: StepResult = { reward: 0, terminated: false, truncated: false };
   private readonly rng: Rng;
@@ -113,7 +103,6 @@ export class RaceEnv {
   session!: Session;
   track!: Track; trackId!: TrackId; carId!: CarId;
   episode = 0;
-  // episode state
   private t = 0; private limit = 0; private evalMode = false;
   private progress = 0; private maxProgress = 0; private stuck = 0; private laps = 0;
   private lastS = 0;
@@ -140,7 +129,7 @@ export class RaceEnv {
   }
 
   get car(): Vehicle { return this.session.car; }
-  get proj(): Readonly<TrackPos> { return this.control.proj; }   // the car on the track after the last tick
+  get proj(): Readonly<TrackPos> { return this.control.proj; }
   get simTime() { return this.t; }
 
   // A new episode: a fresh car (a new engine instance: full battery and fuel, tyres and brakes at their start
@@ -172,7 +161,7 @@ export class RaceEnv {
         old.car.destroy(); old.world.free(); this.sessions.delete(id);
       }
     }
-    this.sessions.set(trackId, sess);   // most recent last
+    this.sessions.set(trackId, sess);
     this.session = sess; this.track = tr; this.trackId = trackId; this.carId = carId;
     sess.car.destroy();
     const car = createVehicle(sess.world, tr, this.scene, spec);
@@ -208,9 +197,7 @@ export class RaceEnv {
     return this.obs;
   }
 
-  // One policy step: steer and pedal in [-1, 1] (+ steer = left, + pedal = throttle, - = brake). In delta mode they
-  // are changes to the command (x deltaScale). NaN in either: the autopilot drives this step instead (its
-  // action-equivalent is reported in info).
+  // One policy step: steer and pedal in [-1, 1] (+ steer = left, + pedal = throttle, - = brake).
   step(steer: number, pedal: number): StepResult {
     if (Number.isNaN(steer) || Number.isNaN(pedal)) return this.drive(autopilot);
     if (this.done) throw new Error('step after the episode ended: reset first');
@@ -221,8 +208,7 @@ export class RaceEnv {
   }
 
   // One step with a driver giving the game's DriveInput every tick (the autopilot, or a test's driver): the input
-  // reaches the car as it would in the game, with none of the environment's action shaping. The commands the
-  // observation reports follow the driver, so a policy can take over smoothly.
+  // reaches the car as it would in the game, with none of the environment's action shaping.
   drive(driver: (car: Vehicle, track: Track) => DriveInput): StepResult {
     if (this.done) throw new Error('step after the episode ended: reset first');
     return this.run(() => this.control.follow(driver(this.car, this.track)), 0, true);
@@ -239,7 +225,7 @@ export class RaceEnv {
       const car = sess.car;
       control.beforeTick(car);
       stepPhysics(sess.world, car, sess.timing, input(), sess.simTime);
-      control.afterTick(car, tr);   // (wall contact, and where the car is now: p)
+      control.afterTick(car, tr);
       sess.simTime += DT;
       this.t += DT;
       // centreline progress this tick, no more than the car can have moved (a projection that jumps to another
@@ -315,7 +301,6 @@ export class RaceEnv {
     if (n !== this.spec.length) throw new Error(`observation wrote ${n} values, spec has ${this.spec.length}`);
   }
 
-  // Frees the physics worlds.
   dispose() {
     for (const s of this.sessions.values()) { s.car.destroy(); s.world.free(); }
     this.sessions.clear();

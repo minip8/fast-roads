@@ -9,56 +9,47 @@ import { locate, pointAt, wheelGround, type SurfaceRes, type Track, type TrackPo
 import { clamp, lerp } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 
-// ============================================================================
-// Car
-// ============================================================================
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 
 export type { DriveInput } from './vehicle';
 
-export interface Wheel {
+interface Wheel {
   name: string; front: boolean;
-  local: THREE.Vector3;              // suspension mount, body space
-  k: number;                         // spring rate
+  local: THREE.Vector3;
+  k: number;
   comp: number; prevComp: number; L: number;   // compression, last tick's compression, current length
   Fz: number; grounded: boolean;
-  muBlend: number; rrBlend: number; decelBlend: number;   // surface properties, eased between surfaces
+  muBlend: number; rrBlend: number; decelBlend: number;
   surf: number; out: boolean;        // surface index; past the track limits
   slip: number;                      // slip against the tyre's grip peak (VehicleWheel.slip)
-  spin: number; omega: number;       // visual rotation and angular speed
-  wear: number;                      // tread worn, 0 new .. 1 finished (DRIFT_TYRE)
+  spin: number; omega: number;
+  wear: number;
   proj: TrackPos; sres: SurfaceRes;
   contact: THREE.Vector3; normal: THREE.Vector3;
 }
 
-export function pacejka(spec: CarSpec, alpha: number, front: boolean) {
+function pacejka(spec: CarSpec, alpha: number, front: boolean) {
   const { B, C, E } = (front && spec.pacFront) || spec.pac, x = B * alpha;
   return Math.sin(C * Math.atan(x - E * (x - Math.atan(x))));
 }
-const SLIP_ON_CIRCLE = 0.9;   // VehicleWheel.slip of a tyre just on its friction circle
+const SLIP_ON_CIRCLE = 0.9;
 // The slip angle (rad) at which an axle's lateral curve peaks: VehicleWheel.slip is 1 there.
-export function pacejkaPeak(spec: CarSpec, front: boolean) {
+function pacejkaPeak(spec: CarSpec, front: boolean) {
   let best = 0, at = 0;
   for (let a = 0.0005; a < 1.5; a += 0.0005) { const f = pacejka(spec, a, front); if (f > best) { best = f; at = a; } }
   return at;
 }
-export function engineTorque(spec: CarSpec, rpm: number) {
+function engineTorque(spec: CarSpec, rpm: number) {
   const T = spec.torque;
   if (rpm <= T[0][0]) return T[0][1];
   for (let k = 1; k < T.length; k++) if (rpm <= T[k][0]) return lerp(T[k - 1][1], T[k][1], (rpm - T[k - 1][0]) / (T[k][0] - T[k - 1][0]));
   return 0;
 }
 
-// The drift car's tyres in a race (conditions.ts), kept deliberately simple: our physics has no tyre temperature,
-// wear or water model, so a race gets one all-weather compound and a grip scale on each tyre,
-//   grip = (1 - WEAR_GRIP x wear) x (1 - WET_GRIP x wetness),
-// with wear growing with the distance rolled, faster as the tyre slips, and no heat, warm-up, graining or
-// aquaplaning. Each number is a choice, set against the LibreCorsa cars at Melbourne (measured with the autopilot:
-// test/tyres-report.test.ts):
-export const DRIFT_TYRE = {
+// The drift car's tyres in a race (conditions.ts), kept deliberately simple.
+const DRIFT_TYRE = {
   compound: { id: 'allweather', name: 'All-weather', letter: 'A', colour: COMPOUND_COLOURS.allweather, rain: false } satisfies Compound,
-  // Metres a tyre rolls without slipping before it is finished, at wear scale 1. The autopilot's lap at Melbourne
-  // takes 1.6 % of the rears (the fronts, which slip less, last longer): about 60 laps, as the F1's medium (64).
+  // Metres a tyre rolls without slipping before it is finished, at wear scale 1.
   lifeM: 500_000,
   // ...wearing (1 + slipWear x slip) times as fast while it slips (VehicleWheel.slip, 1 at the grip peak; counted
   // up to 3): a slide is what wears a tyre, so the drift car's sliding rears wear first
@@ -80,9 +71,8 @@ export class Car implements Vehicle {
   readonly shape: ContactShape;             // the hull's length, the wheels' width (they stand out of it)
   private readonly mountY: number;
   private readonly ray: RAPIER.Ray;
-  // driver-facing state
   gear: number; rpm: number; steer = 0; throttle = 0; brake = 0;
-  tcActive = false; absActive = false;      // TC held the drive back / ABS the brakes on some wheel this tick (instruments)
+  tcActive = false; absActive = false;
   private steerIn = 0;                      // the driver's part of the wheel angle (steer adds the countersteer assist)
   private looseAsk = 0;                     // eased share of the rear looseness in play (see rearLoose)
   private rearSlip = 0; private slipRate = 0;   // rear slide angle (rad) and its smoothed rate, for the assist
@@ -91,15 +81,13 @@ export class Car implements Vehicle {
   assist = false;                           // countersteer assist (only cars whose spec has one); off unless the player turns it on
   pendingShift = 0; shiftDenied = false;    // queued manual shifts; set when a downshift would over-rev
   shiftTimer = 0; private revTimer = 0;
-  forceSurface?: number;                    // testing: pretend every wheel is on this surface
-  tipped = 0;                               // seconds spent on its side or roof at walking pace (see needsReset)
-  // tyres and conditions (DRIFT_TYRE)
+  forceSurface?: number;
+  tipped = 0;
   readonly compounds: readonly Compound[] = [DRIFT_TYRE.compound];
   readonly compound: Compound = DRIFT_TYRE.compound;
   readonly tyreWear = [0, 0, 0, 0];
   private conditions: Readonly<Conditions> = TIME_TRIAL;
   private plan: GripPlan | null = null;
-  // physics state, refreshed by readState()
   proj: TrackPos = { i: -1, lat: 0, s: 0 };
   pos = new THREE.Vector3(); quat = new THREE.Quaternion(); vel = new THREE.Vector3(); angv = new THREE.Vector3();
   up = new THREE.Vector3(); fwd = new THREE.Vector3(); left = new THREE.Vector3();
@@ -152,12 +140,11 @@ export class Car implements Vehicle {
   }
 
   destroy() {
-    this.world.removeRigidBody(this.body);   // also removes its colliders
+    this.world.removeRigidBody(this.body);
     this.scene.remove(this.mesh.root);
     this.mesh.dispose();
   }
 
-  // A fresh set: the all-weather tyre is the only one, and has no heat to set.
   fitTyres(id: CompoundId) {
     if (id !== DRIFT_TYRE.compound.id) throw new Error(`${this.spec.name} has no ${id} tyres (it has ${DRIFT_TYRE.compound.id})`);
     for (const w of this.wheels) w.wear = 0;
@@ -168,7 +155,6 @@ export class Car implements Vehicle {
   setConditions(c: Readonly<Conditions>) { this.conditions = c; this.plan = null; }
   get wearing() { return this.conditions.wearScale > 0; }
 
-  // The tyre grip scale (DRIFT_TYRE) at a wear and wetness: exactly 1 in the time trial.
   private static grip(wear: number, wetness: number) { return (1 - DRIFT_TYRE.wearGrip * wear) * (1 - DRIFT_TYRE.wetGrip * wetness); }
 
   // The autopilot's plan: the same grip scale at the mean wear (in steps of 0.02, as the wetness), with no margin: the
@@ -234,7 +220,6 @@ export class Car implements Vehicle {
     const vyRear = this.vel.dot(this.left) + this.angv.dot(this.up) * this.spec.zRear;
     const slide = vF > 2 ? Math.atan2(vyRear, Math.max(vF, 5)) : 0;
 
-    // --- steering (speed-sensitive for keyboard)
     let target, counter = 1;
     if (inp.steerAngle != null) target = inp.steerAngle;
     else {
@@ -242,9 +227,7 @@ export class Car implements Vehicle {
       target = inp.steer * lock / (1 + Math.max(0, vF) / halfV);
       // Opposite lock follows the slide: steering into a slide turns the wheels counterLock's first number times the
       // slide angle (so the lock always suits how far the tail is out), and the keys wind it on up to its second
-      // number times faster. Below about 0.8 the front tyres balance the sliding rear instead of overpowering it, so
-      // held opposite lock holds the slide and the throttle decides whether it grows or comes back; at 1 or more
-      // the fronts drag the nose round and the slide ends at once.
+      // number times faster.
       const [clPer, clRate] = this.spec.counterLock;
       if (clPer > 0 && !inp.analog && inp.steer * slide > 0) {
         // Blended in between 8 and 16 deg of slide, so ordinary changes of direction keep the normal lock.
@@ -256,13 +239,6 @@ export class Car implements Vehicle {
     target = clamp(target, -this.spec.steerLock, this.spec.steerLock);
     const rate = inp.steerAngle != null ? 6 : inp.analog ? this.spec.steerRateAnalog : (Math.abs(target) < Math.abs(this.steerIn) ? 3.2 : 2.2) * counter * this.spec.steerRateKeys / (1 + Math.max(0, vF) / 30);
     this.steerIn += clamp(target - this.steerIn, -rate * dt, rate * dt);
-    // Countersteer assist (like caster): once the rear slides past fromSlip, the front wheels turn toward where the
-    // car is going, so letting go of the steering catches the slide. Three parts:
-    // - assist: countersteer in proportion to the slide (gain);
-    // - unwind: countersteer early as the tail steps out and back off as it returns (damp x how fast the slide is
-    //   changing), which stops a held countersteer whipping the car the other way;
-    // - the driver's steering into the slide fades out over `span` more radians of slide, so holding the steering
-    //   key settles into a slide instead of a spin.
     const [csGain, csFrom, csDamp, csSpan] = this.spec.counterSteer;
     let own = this.steerIn, assist = 0, unwind = 0;
     if (this.assist && csGain > 0 && inp.steerAngle == null && vF > 2) {
@@ -278,9 +254,6 @@ export class Car implements Vehicle {
     const both = own * assist > 0 ? Math.sign(assist) * Math.max(Math.abs(own), Math.abs(assist)) : own + assist;
     this.steer = clamp(both + unwind, -this.spec.steerLock, this.spec.steerLock);
 
-    // --- gearbox
-    // The automatic box backs up on the brake: held at a standstill it selects reverse, and the throttle near a
-    // standstill selects first again. The manual box goes in and out of reverse only by the shifts.
     let throttle = inp.throttle, brake = inp.brake;
     const autoBox = !this.manual || inp.autoGears;
     if (!autoBox) this.revTimer = 0;
@@ -290,14 +263,13 @@ export class Car implements Vehicle {
       this.revTimer += dt;
       if (this.revTimer > 0.35) { this.gear = -1; this.revTimer = 0; }
     } else this.revTimer = 0;
-    if (autoBox && this.gear === 0) this.gear = this.lowestGear(vF);   // the automatic box has no neutral
+    if (autoBox && this.gear === 0) this.gear = this.lowestGear(vF);
     if (autoBox && this.gear > 0) {
       const g = this.gear;
       const rpmHere = (this.spec.redline * Math.max(vF, 0)) / this.spec.gearTop[g];
       if (rpmHere > this.spec.shiftPoint && g < this.spec.gearTop.length - 1 && this.shiftTimer <= 0) { this.gear++; this.shiftTimer = 0.06; }
       else if (g > 1 && vF < this.spec.gearTop[g - 1] * 0.82) { this.gear--; this.shiftTimer = 0.04; }
     }
-    // manual: one queued shift per tick (E/Q or paddles)
     if (!autoBox && this.pendingShift !== 0) {
       const dir = Math.sign(this.pendingShift), g = this.gear;
       this.pendingShift -= dir;
@@ -309,15 +281,14 @@ export class Car implements Vehicle {
         // block downshifts that would over-rev the engine
         if (!this.overRevs(g - 1, vF)) { this.gear--; this.shiftTimer = 0.04; }
         else this.shiftDenied = true;
-      } else if (g === 1) this.gear = 0;                         // neutral, at any speed
-      else if (g === 0 && Math.abs(vF) < 1) this.gear = -1;      // reverse, only at a standstill
+      } else if (g === 1) this.gear = 0;
+      else if (g === 0 && Math.abs(vF) < 1) this.gear = -1;
     }
     if (autoBox) this.pendingShift = 0;
     this.shiftTimer -= dt;
 
     let drive = 0;
     if (this.gear === 0) {
-      // neutral: the engine revs free of the wheels
       this.rpm = lerp(this.rpm, this.spec.idle + throttle * (this.spec.redline - this.spec.idle), throttle > 0.02 ? 0.12 : 0.04);
     } else if (this.gear === -1) {
       // reverse: the throttle drives backwards (fading out by reverseTop) and the brake brakes, except in the
@@ -325,21 +296,20 @@ export class Car implements Vehicle {
       // (until first is selected, just above)
       if (autoBox) { const back = brake; brake = throttle; throttle = back; }
       if (throttle > 0.02) drive = -throttle * this.spec.reverseForce * clamp(1 + vF / this.spec.reverseTop, 0, 1);
-      else if (vF < -2) drive = this.spec.engineBrake * (this.rpm / this.spec.redline);    // engine braking
+      else if (vF < -2) drive = this.spec.engineBrake * (this.rpm / this.spec.redline);
       this.rpm = lerp(this.rpm, this.spec.idle + 3000 * throttle, 0.1);
     } else {
       const top = this.spec.gearTop[this.gear];
       let rpm = (this.spec.redline * Math.max(vF, 0)) / top;
-      const launch = clamp(1 - vF / 10, 0, 1);       // pseudo clutch slip at low speed
+      const launch = clamp(1 - vF / 10, 0, 1);
       rpm = Math.max(rpm, this.spec.idle + throttle * this.spec.launchRpm * launch, this.spec.idle);
       this.rpm = rpm;
       if (this.shiftTimer > 0) drive = 0;
       else if (throttle > 0.02) drive = throttle * engineTorque(this.spec, rpm) * (this.spec.redline * 2 * Math.PI / 60) / top;
-      else if (vF > 2) drive = -this.spec.engineBrake * (rpm / this.spec.redline);    // engine braking
+      else if (vF > 2) drive = -this.spec.engineBrake * (rpm / this.spec.redline);
     }
     this.throttle = throttle; this.brake = brake;
 
-    // --- suspension: raycasts
     const up = this.up, ray = this.ray;
     for (const w of this.wheels) {
       const m = _v1.copy(w.local).applyQuaternion(this.quat).add(this.pos);
@@ -370,7 +340,6 @@ export class Car implements Vehicle {
       if (w.comp > this.spec.suspLen - 0.03) F += 400000 * (w.comp - (this.spec.suspLen - 0.03));
       w.Fz = w.grounded ? Math.max(0, F) : 0;
     }
-    // anti-roll bars
     const arb = (a: Wheel, c: Wheel, k: number) => {
       if (!a.grounded || !c.grounded) return;
       const f = k * (a.comp - c.comp);
@@ -379,22 +348,12 @@ export class Car implements Vehicle {
     arb(this.wheels[0], this.wheels[1], this.spec.arbFront);
     arb(this.wheels[2], this.wheels[3], this.spec.arbRear);
 
-    // --- tyres
     const mc = this.spec.mass / 4;
-    // Braking while steering costs the rear some grip (brakeKick = share lost at full brake + ~9 deg of steer),
-    // so the tail steps out. Going straight it does nothing, so straight-line braking stays stable.
-    // The rear is also loose at cornering speeds (firm at top speed) whenever the driver asks the car to rotate: on
-    // the throttle, or steering into the turn (wheels turned the way the rear is not sliding). Coasting with the
-    // steering straight or on opposite lock leaves only the offThrottle share of that, so lifting off and steering
-    // into a slide gives the rear its grip back.
-    // Past rearCatch's first angle of slide the looseness fades, gone by its second: the tail goes a long way out
-    // but then digs in rather than coming all the way round.
+    // Braking while steering costs the rear some grip (brakeKick = share lost at full brake + ~9 deg of steer), so
+    // the tail steps out.
     const [loose, looseV, looseOff, looseEase, looseSteer] = this.spec.rearLoose, [catchFrom, catchBy, catchExtra] = this.spec.rearCatch;
     const dug = clamp((Math.abs(slide) - catchFrom) / (catchBy - catchFrom), 0, 1);
     const into = clamp(Math.abs(this.steerIn) / 0.15, 0, 1) * clamp(-Math.sign(this.steerIn) * vyRear / 0.5, 0, 1);
-    // The looseness is sideways only: traction in a straight line is not reduced (driveGrip is divided by it below).
-    // How much of the looseness is asked for eases in and out over looseEase seconds, so the rear lets go and
-    // grips up progressively instead of in a step when the throttle or the steering changes.
     const ask = looseOff + (1 - looseOff) * Math.max(clamp(throttle, 0, 1), into * looseSteer);
     this.looseAsk = looseEase > 0 ? this.looseAsk + (ask - this.looseAsk) * (1 - Math.exp(-dt / looseEase)) : ask;
     const looseK = 1 - loose * (1 - dug) * clamp(1 - Math.abs(vF) / looseV, 0, 1) * this.looseAsk;
@@ -404,7 +363,6 @@ export class Car implements Vehicle {
     for (const w of this.wheels) {
       if (!w.grounded) { w.slip = 0; w.omega *= 0.99; continue; }
       const n = w.normal;
-      // suspension force
       b.applyImpulseAtPoint({ x: up.x * w.Fz * dt, y: up.y * w.Fz * dt, z: up.z * w.Fz * dt }, w.contact, true);
 
       const delta = w.front ? this.steer : 0;
@@ -424,9 +382,8 @@ export class Car implements Vehicle {
       const Fmax = w.muBlend * loadSens * w.Fz * (w.front ? this.spec.gripFront : this.spec.gripRear * rearGrip) * Car.grip(w.wear, wetness);
       let Fy = -Fmax * pacejka(this.spec, alpha, w.front);
 
-      // longitudinal: drive (rear), brakes, rolling + surface drag
       let Fdrive = w.front ? 0 : drive / 2;
-      const dg = w.front ? this.spec.driveGrip : this.spec.driveGrip / looseK;   // like brakeGrip, for putting power down
+      const dg = w.front ? this.spec.driveGrip : this.spec.driveGrip / looseK;
       if (this.tc && Fdrive > 0) {
         const cap = dg * Math.max(Math.sqrt(Math.max(0, Fmax * Fmax - Fy * Fy)) * 0.97 + this.spec.tcSlack * Fmax, this.spec.spinDrive * Fmax);
         if (Fdrive > cap) { Fdrive = cap; tcOn = true; }
@@ -443,14 +400,12 @@ export class Car implements Vehicle {
       let Fx = Fdrive + Fres;
       const FxAsked = Fx;
 
-      // friction circle
-      const gx = Fx * vx < 0 ? bg : dg;                       // the friction circle, stretched along the wheel
+      const gx = Fx * vx < 0 ? bg : dg;
       const tot = Math.hypot(Fx / gx, Fy);
       let slide = 0;
       if (tot > Fmax && tot > 0) {
         slide = tot / Fmax - 1;
         const k = Fmax / tot; Fx *= k; Fy *= k;
-        // A spinning driven tyre still holds some of its cornering force (spinLat), so power slides build gradually.
         const keep = this.spec.spinLat * Math.min(1, Fmax / Math.max(Math.abs(Fy / k), 1));
         if (Fdrive > 0 && k < keep) { Fy *= keep / k; Fx = Math.sign(Fx) * gx * Math.sqrt(Math.max(0, Fmax * Fmax - Fy * Fy)); }
         // ...and still drives the car forward (spinDrive share of its traction, whatever it is doing sideways), so
@@ -465,10 +420,7 @@ export class Car implements Vehicle {
       const lift = this.spec.forceHeight;
       b.applyImpulseAtPoint({ x: ax, y: ay, z: az }, { x: w.contact.x + up.x * lift, y: w.contact.y + up.y * lift, z: w.contact.z + up.z * lift }, true);
 
-      // 1 at the lateral curve's peak slip angle. On the friction circle (slide > 0) the tyre is at its limit, where
-      // a real ABS holds it, a little under the peak (LibreCorsa's GT3: 0.9 of it); what is asked beyond that (slide:
-      // the share over) is a slide past it, unless the ABS is holding this wheel (then the excess is engine braking,
-      // which a real ABS would release with the brake).
+      // 1 at the lateral curve's peak slip angle.
       w.slip = Math.max(Math.abs(alpha) / this.slipPeak[w.front ? 0 : 1], slide > 0 ? SLIP_ON_CIRCLE + (brakeF < brakeAsked ? 0 : slide) : 0);
       w.omega = vx / this.spec.wheelRadius * (1 + (!w.front && Fdrive > 0 ? slide * 0.8 : 0)) * (brake > 0.9 && slide > 0.3 ? 0.2 : 1);
       if (wearScale > 0) w.wear = Math.min(1, w.wear + wearScale * Math.abs(vx) * dt * (1 + DRIFT_TYRE.slipWear * Math.min(3, w.slip)) / DRIFT_TYRE.lifeM);
@@ -493,7 +445,6 @@ export class Car implements Vehicle {
       }
     }
 
-    // --- aero
     const vf = Math.max(0, vF);
     const DF = 0.5 * this.spec.rho * this.spec.ClA * vf * vf;
     const frontPt = _v1.copy(this.pos).addScaledVector(this.fwd, this.spec.zFront);
@@ -507,7 +458,6 @@ export class Car implements Vehicle {
     }
   }
 
-  // Interpolated visual update
   render(alpha: number, dt: number) {
     const m = this.mesh;
     m.root.position.lerpVectors(this.prevPos, this.pos, alpha);

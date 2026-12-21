@@ -1,6 +1,4 @@
-// ============================================================================
 // Startup failures: what the loading screen says when the game can't start
-// ============================================================================
 type StartupProblem = 'unsupported' | 'download' | 'physics';
 
 export class StartupError extends Error {
@@ -17,11 +15,10 @@ export function unsupportedReason(): string | null {
   if (typeof WebAssembly !== 'object') return 'This browser doesn’t support WebAssembly, which the physics engine needs.';
   const gl = document.createElement('canvas').getContext('webgl2');
   if (!gl) return 'WebGL 2 isn’t available. Turn on hardware acceleration, or try another browser.';
-  gl.getExtension('WEBGL_lose_context')?.loseContext();   // only a probe; free it
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
   return null;
 }
 
-// Replace the loading text with what went wrong, plus a retry button when retrying can help.
 export function showStartupError(err: unknown) {
   console.error(err);
   const problem = err instanceof StartupError ? err.problem : null;

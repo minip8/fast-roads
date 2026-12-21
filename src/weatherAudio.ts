@@ -1,18 +1,10 @@
 import { clamp } from './util';
 
-// ============================================================================
-// Weather sound (part of the sound graph, audioGraph.ts, built the first time it rains or the track is wet):
-//   rain:    noise -> highpass -> lowpass (the steady hiss of rain all round), and a loop of single drops
-//            (short decaying ticks and a few heavier plops) -> bandpass: the patter on the car and the road
-//   tyres:   noise -> bandpass rising with speed (the hiss of tyres through a water film), and noise -> lowpass with a
-//            slow wobble (the swish through standing water)
-// Levels from weatherSound(), which tests check; all into the graph's bus (silent while paused, compressed).
-// ============================================================================
-export interface WeatherSoundLevels { rain: number; patter: number; hiss: number; swish: number; hissHz: number }
+interface WeatherSoundLevels { rain: number; patter: number; hiss: number; swish: number; hissHz: number }
 
 // What the weather sounds like: rain 0..1, wetness 0..1 (the road), speed m/s, onRoad: share of the wheels on the
 // asphalt or kerbs (on grass and gravel the surface has its own sound).
-export function weatherSound(rain: number, wetness: number, speed: number, onRoad: number,
+function weatherSound(rain: number, wetness: number, speed: number, onRoad: number,
   out: WeatherSoundLevels = { rain: 0, patter: 0, hiss: 0, swish: 0, hissHz: 0 }) {
   rain = clamp(rain, 0, 1); wetness = clamp(wetness, 0, 1);
   const sp = clamp(Math.abs(speed) / 70, 0, 1.3), film = clamp(wetness / 0.5, 0, 1);
@@ -24,8 +16,7 @@ export function weatherSound(rain: number, wetness: number, speed: number, onRoa
   return out;
 }
 
-// Layer levels at full effect (filtered white noise is quiet, hence the big numbers).
-export const WEATHER_MIX = { rain: 0.14, patter: 0.3, hiss: 0.2, swish: 0.22 };
+const WEATHER_MIX = { rain: 0.14, patter: 0.3, hiss: 0.2, swish: 0.22 };
 
 export class WeatherSound {
   private readonly rain: GainNode; private readonly patter: GainNode;

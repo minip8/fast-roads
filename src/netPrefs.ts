@@ -1,16 +1,8 @@
-// ============================================================================
-// Multiplayer preferences and the room link, without the networking code (main.ts and menu.ts import this; src/net
-// and the rest of multiplayer load only when a room is joined: netGame.ts).
-// - The relay address: the menu's, else the build's VITE_RELAY_URL, else the page's host on the relay's default
-//   port (8787, `npm run server`), ws:// (wss:// on an https page).
-// - The room link: ?room=CODE (and &server=ws://... when not the default) joins that room on load.
-// - Room codes the game makes (newRoomCode), and what the Join field takes (parseInvite: a code or a whole link).
-// - The seat: the room, relay and rejoin token of this tab (sessionStorage), so a reload or a circuit change comes
-//   back as the same player, host role and race entry included.
-// ============================================================================
+// Multiplayer preferences, the ?room= link and the tab's seat, without the networking code (src/net loads only when a
+// room is joined: netGame.ts). The relay address is the menu's, else VITE_RELAY_URL, else the page's host on port 8787.
 export interface NetPrefs { server: string; room: string; name: string }
 const KEY = 'fastroads.net';
-export const RELAY_PORT = 8787;
+const RELAY_PORT = 8787;
 
 export function defaultServer(): string {
   const env = import.meta.env.VITE_RELAY_URL as string | undefined;
@@ -33,23 +25,20 @@ export function loadNetPrefs(): NetPrefs {
 }
 export function saveNetPrefs(p: NetPrefs) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ } }
 
-export const cleanRoom = (room: string) => room.trim().toUpperCase();
-export const validRoom = (room: string) => /^[A-Z0-9]{1,8}$/.test(room);
+const cleanRoom = (room: string) => room.trim().toUpperCase();
+const validRoom = (room: string) => /^[A-Z0-9]{1,8}$/.test(room);
 export const validServer = (url: string) => /^wss?:\/\/[^\s/]+/i.test(url.trim());
 
-// ---------------------------------------------------------------------------- room codes
-// The letters and digits a made code uses: none that read as another (0 O Q, 1 I L, 2 Z, 5 S, 8 B, U V), so a code
-// read out or copied by hand comes out right. 4 of these 21: 194,481 codes.
-export const CODE_ALPHABET = 'ACDEFGHJKMNPRTWXY3467';
-export const CODE_LENGTH = 4;
+// The letters and digits a made code uses: none that read as another (0 O Q, 1 I L, 2 Z, 5 S, 8 B, U V),
+// so a code read out or copied by hand comes out right. 4 of these 21: 194,481 codes.
+const CODE_ALPHABET = 'ACDEFGHJKMNPRTWXY3467';
+const CODE_LENGTH = 4;
 export function newRoomCode(random: () => number = Math.random): string {
   let s = '';
   for (let k = 0; k < CODE_LENGTH; k++) s += CODE_ALPHABET[Math.min(CODE_ALPHABET.length - 1, Math.floor(random() * CODE_ALPHABET.length))];
   return s;
 }
 
-// What the Join field was given: a room code (spaces and dashes ignored, any case) or an invite link (?room=CODE,
-// and &server= if it names a relay). null: neither.
 export function parseInvite(text: string): { room: string; server: string } | null {
   const t = text.trim();
   if (!t) return null;
@@ -82,7 +71,6 @@ export function roomUrl(room: string | null, server = ''): string {
   return u.toString();
 }
 
-// The link to send others: this page with only the room (and the relay, if not the default) in it.
 export function inviteUrl(room: string, server = '', page: string = location.href): string {
   const u = new URL(page);
   u.search = ''; u.hash = '';
@@ -91,13 +79,11 @@ export function inviteUrl(room: string, server = '', page: string = location.hre
   return u.toString();
 }
 
-// ---------------------------------------------------------------------------- the seat (rejoin token)
 export interface Seat { room: string; server: string; token: number }
 type SeatStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const SEAT_KEY = 'fastroads.seat';
 const tabStore = (): SeatStore | null => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { return null; } };
 
-// The token for this room on this relay, if this tab has one.
 export function loadSeat(room: string, server: string, store = tabStore()): number | null {
   try {
     const v: unknown = JSON.parse(store?.getItem(SEAT_KEY) ?? 'null');
@@ -113,5 +99,4 @@ export function saveSeat(seat: Seat, store = tabStore()) {
 }
 export function clearSeat(store = tabStore()) { try { store?.removeItem(SEAT_KEY); } catch { /* storage unavailable */ } }
 
-// A name for a player who has not chosen one.
 export const randomName = () => `Driver ${100 + Math.floor(Math.random() * 900)}`;

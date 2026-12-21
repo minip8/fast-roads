@@ -5,12 +5,10 @@ import { inPitLane, pointAt, type Track } from './track';
 import { clamp, smoothClosed } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 
-// ============================================================================
-// Autopilot (demo / testing): pure pursuit on the centerline + precomputed speed profile
-// ============================================================================
-// The speed plan for the dry, fresh-tyre grip the spec's numbers are about, or with `grip` (a share of that grip at
-// a speed, Vehicle.gripPlan) for worn tyres or a wet track: each point's cornering speed is then the highest at which
-// the grip there still holds the curve, and the braking uses the grip at each speed.
+// Autopilot (demo / testing): pure pursuit on the centerline + precomputed speed profile The speed plan for the dry,
+// fresh-tyre grip the spec's numbers are about, or with `grip` (a share of that grip at a speed, Vehicle.gripPlan)
+// for worn tyres or a wet track: each point's cornering speed is then the highest at which the grip there still holds
+// the curve, and the braking uses the grip at each speed.
 export function buildSpeedProfile(tr: Track, spec: CarInfo, grip?: (speedMs: number) => number): Float64Array {
   if (grip) return gripProfile(tr, spec, grip);
   const N = tr.N, k = smoothClosed(tr.K, 3, 1);
@@ -56,7 +54,6 @@ function gripProfile(tr: Track, spec: CarInfo, grip: (speedMs: number) => number
   return v;
 }
 
-// The speed plan for dry, fresh tyres, cached per car.
 export function dryPlan(spec: CarInfo, tr: Track): Float64Array {
   const profs = tr.speedProfiles || (tr.speedProfiles = {});
   return profs[spec.id] || (profs[spec.id] = buildSpeedProfile(tr, spec));
@@ -69,7 +66,7 @@ export function speedPlan(car: Vehicle, tr: Track, plan: GripPlan | null = car.g
   if (!plan) return dryPlan(car.spec, tr);
   const cache = tr.gripProfiles || (tr.gripProfiles = new Map()), key = car.spec.id + '|' + plan.key;
   let prof = cache.get(key);
-  if (prof) { cache.delete(key); cache.set(key, prof); return prof; }   // most recently used last
+  if (prof) { cache.delete(key); cache.set(key, prof); return prof; }
   prof = buildSpeedProfile(tr, car.spec, (x) => plan.at(x));
   cache.set(key, prof);
   if (cache.size > PLAN_CACHE) cache.delete(cache.keys().next().value!);
@@ -85,9 +82,8 @@ const PLAN_LIFT = 6, PLAN_COUNTER = 0.6;
 export interface PitPlan { stop: boolean }
 
 // A racing driver's part (racer.ts): `pace` scales the speed plan (a driver's skill: under 1 slower everywhere,
-// braking earlier), `cap` (m/s) holds the car under another's speed when following it. With either, a corner taken
-// off the centreline is planned for its own radius (slower on the inside). Without one (every pinned lap) nothing
-// changes.
+// braking earlier), `cap` (m/s) holds the car under another's speed when following it. Without one (every pinned lap)
+// nothing changes.
 export interface RaceDrive { pace: number; cap: number }
 
 const at = { d: 0 }, lp: LanePos = { d: 0, off: 0, k: 0 };
@@ -111,8 +107,7 @@ export function autopilot(car: Vehicle, tr: Track, lat = 0, pit: PitPlan | null 
   // (a corner's radius at lat is 1 / K - lat: v goes as its square root)
   if (race) vt = Math.min(vt * race.pace * Math.sqrt(clamp(1 - tr.KS[ip] * lat, 0.5, 1.1)), race.cap);
   // Running out of road on the outside of a bend (the drift car sliding wide under power in a long fast curve, as in
-  // Monza's Curva Grande): lift, more the further out, so the tyres bring it back. Off (x1) until the car is within
-  // 1.5 m of the edge, which no pinned lap at Melbourne or Silverstone comes to (they keep 1.53 m or more).
+  // Monza's Curva Grande): lift, more the further out, so the tyres bring it back.
   const { i, lat: off } = car.proj;
   const wide = Math.abs(off) - ((off > 0 ? tr.WL[i] : tr.WR[i]) - 1.5);
   const lift = wide > 0 && Math.sign(off) !== Math.sign(tr.KS[i]) ? clamp(1 - wide, 0, 1) : 1;
@@ -126,24 +121,17 @@ function follow(car: Vehicle, x: number, z: number, Ld: number, vt: number, lift
   const xl = rx * car.left.x + rz * car.left.z, zf = rx * car.fwd.x + rz * car.fwd.z;
   const a = Math.atan2(xl, zf);
   const wb = car.spec.zFront - car.spec.zRear;
-  // counter-steer: point the wheels toward where the car is actually going when the tail is out
   const beta = Math.atan2(car.vel.dot(car.left), Math.max(Math.abs(car.speedF), 3));
-  const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.07);   // ignore the normal few degrees of slip
-  // Pure pursuit asks for a path curvature (2 sin a / Ld). A neutral car gets it from the geometric wheel angle; one
-  // that understeers needs more the harder it corners.
-  // With less grip than the plan's dry, fresh tyres (worn, wet), the throttle also lifts as the tail steps out, as
-  // the drift car's always does: TC holds the wheelspin, not the slide, and full power out of a wet corner spun the F1.
+  const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.07);
   const liftK = plan ? Math.max(car.spec.autoLift, PLAN_LIFT) : car.spec.autoLift;
   const counter = plan ? Math.max(car.spec.autoCounter, PLAN_COUNTER) : car.spec.autoCounter;
   const steerAngle = Math.atan((2 * wb * Math.sin(a)) / Ld) + counter * slide + car.spec.autoUndersteer * v * v * (2 * Math.sin(a)) / Ld;
   return { throttle: clamp((vt - v) * 0.5, 0, 1) * clamp(1 - liftK * Math.abs(slide), 0, 1) * lift, brake: clamp((v - vt) * 0.4, 0, 1), steer: 0, analog: true, steerAngle, autoGears: true };
 }
 
-// ---------------------------------------------------------------------------- the pit lane
-// In the lane the autopilot follows the lane's path (the fast lane's middle), at its own speed plan: the lane's bends,
-// just under the limit between the limit lines (the limiter cuts the throttle there, and nothing else), braking for
-// the first limit line as a driver must, and on to the track's plan where the lane rejoins. Stopping, it pulls over
-// into the working lane and brakes to a stop at the box's middle (at BOX_DECEL); the box serves it, then it drives out.
+// the pit lane In the lane the autopilot follows the lane's path (the fast lane's middle), at its own speed plan: the
+// lane's bends, just under the limit between the limit lines (the limiter cuts the throttle there, and nothing else),
+// braking for the first limit line as a driver must, and on to the track's plan where the lane rejoins.
 const BOX_DECEL = 4;          // m/s²: the stop in the box
 const LIMIT_DECEL = 0.6;      // share of the car's low-speed braking (CarInfo.autoLong) for the limit line
 

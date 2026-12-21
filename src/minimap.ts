@@ -3,13 +3,6 @@ import type { Timing } from './timing';
 import type { Track } from './track';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// Minimap: the circuit, its pit lane and the timing lines drawn once, the car arrow on top each frame. The pit lane
-// is its real shape (a thin grey line), pushed out to at least PIT_OFFSET px from the track's line where it runs
-// closer than that (a real lane a few metres off the track is under a pixel), less so towards its ends, which meet the
-// track. In a room (setPitLane) it is blue with the box as a yellow square; brighter, the box ringed, while the pit
-// request is on.
-// ============================================================================
 const PIT_OFFSET = 12;                // px between the track's line and the pit lane's
 export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number }
 export interface MapDot { x: number; z: number; color: string; ghost: boolean }   // another player's car
@@ -21,7 +14,7 @@ export class Minimap {
   private readonly offX: number;
   private readonly offZ: number;
   private pit: { pts: [number, number][]; box: [number, number] } | null = null;
-  private lanePts: [number, number][] = [];   // the lane as drawn (every mode)
+  private lanePts: [number, number][] = [];
 
   constructor(private readonly canvas: HTMLCanvasElement, track: Track, private readonly bounds: Bounds, timing: Timing) {
     this.ctx = canvas.getContext('2d')!;
@@ -44,7 +37,6 @@ export class Minimap {
     return [this.x(p.x + track.NX[i] * o), this.y(p.z + track.NZ[i] * o)];
   }
 
-  // The pit lane in a room (null: not in one): blue, with the box.
   setPitLane(track: Track, lane: PitLane | null, timing: Timing) {
     this.pit = lane ? { pts: this.lanePts, box: this.lanePx(track, lane, lane.box, lane.boxOff) } : null;
     this.drawBase(track, timing);
@@ -82,8 +74,6 @@ export class Minimap {
   private x(x: number) { return this.offX + (x - this.bounds.minX) * this.scale; }
   private y(z: number) { return this.offZ + (z - this.bounds.minZ) * this.scale; }
 
-  // ghost: where the ghost car is (null: not shown); others: other players' cars
-  // pitRequest: the pit request is on (the lane and the box stand out)
   draw(car: Vehicle, ghost: { x: number; z: number } | null = null, others: readonly MapDot[] = [], pitRequest = false) {
     const c = this.ctx;
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);

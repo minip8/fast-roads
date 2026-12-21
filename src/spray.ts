@@ -4,16 +4,9 @@ import { S_GRASS, S_GRAVEL } from './config';
 import { clamp, lerp } from './util';
 import type { VehicleWheel } from './vehicle';
 
-// ============================================================================
-// Spray thrown up by cars on a wet track (built by weather.ts only while the track is wet): soft camera-facing
-// puffs from each tyre, more from the rears, and a plume off the back of the car, by speed and how much water is
-// on the road. Thrown back off the tyres, the mist loses its speed quickly and hangs in the air behind the car, so a
-// car following through it sees less (most of the cost: overlapping translucent puffs, so the counts are capped and
-// the Weather effects setting lowers them). Any car can throw it: the player's and the session's extra cars (their
-// wheels' contact points, none off the asphalt and kerbs) and other players' cars (from the body's pose).
-// One instanced quad per puff; the puffs fade out towards the road (no hard line where a quad meets it), close to
-// the camera (none fills the screen) and with the fog.
-// ============================================================================
+// Spray thrown up by cars on a wet track (built by weather.ts only while the track is wet): soft camera-facing puffs
+// from each tyre, more from the rears, and a plume off the back of the car, by speed and how much water is on the
+// road.
 const rnd = () => Math.random() - 0.5;
 const _fwd = new THREE.Vector3(), _left = new THREE.Vector3(), _p = new THREE.Vector3();
 
@@ -27,13 +20,13 @@ export interface SprayCar {
 
 export class Spray {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-  private readonly pos: Float32Array<ArrayBuffer>;    // x, y, z, ground height
-  private readonly look: Float32Array<ArrayBuffer>;   // size, alpha
+  private readonly pos: Float32Array<ArrayBuffer>;
+  private readonly look: Float32Array<ArrayBuffer>;
   private readonly vel: Float32Array<ArrayBuffer>;
   private readonly age: Float32Array<ArrayBuffer>; private readonly life: Float32Array<ArrayBuffer>;
   private readonly s0: Float32Array<ArrayBuffer>; private readonly s1: Float32Array<ArrayBuffer>; private readonly a0: Float32Array<ArrayBuffer>;
   private next = 0;
-  private readonly carry = new WeakMap<object, number[]>();   // fractional puffs owed, per car and source
+  private readonly carry = new WeakMap<object, number[]>();
   private live = false;
 
   constructor(readonly max: number) {
@@ -89,7 +82,7 @@ export class Spray {
   // the Weather effects setting's share of puffs; alpha: a factor on their opacity.
   emit(car: SprayCar, dt: number, amount: number, scale: number, alpha = 1) {
     const v = car.vel, speed = Math.hypot(v.x, v.z);
-    const k = amount * clamp((speed - 6) / 55, 0, 1.5) ** 1.3;   // grows with speed, none at a crawl
+    const k = amount * clamp((speed - 6) / 55, 0, 1.5) ** 1.3;
     let owed = this.carry.get(car.root);
     if (!owed) this.carry.set(car.root, owed = [0, 0, 0, 0, 0]);
     if (k <= 0 || dt <= 0) { owed.fill(0); return; }
@@ -98,7 +91,6 @@ export class Spray {
     const groundY = root.y - sp.comHeight;
     const strength = clamp(speed / 60, 0.2, 1.4);
     for (let w = 0; w < 5; w++) {
-      // sources 0-3: the tyres (FL, FR, RL, RR); 4: the plume off the back of the car
       const rear = w >= 2;
       let x: number, y: number, z: number;
       if (w < 4) {
@@ -109,7 +101,6 @@ export class Spray {
           _p.copy(root).addScaledVector(left, w % 2 === 0 ? sp.trackHalf : -sp.trackHalf).addScaledVector(fwd, rear ? sp.zRear : sp.zFront);
           x = _p.x; y = groundY; z = _p.z;
         }
-        // from the back of the tyre
         x -= fwd.x * sp.wheelRadius * 0.8; z -= fwd.z * sp.wheelRadius * 0.8;
       } else {
         _p.copy(root).addScaledVector(fwd, sp.zRear - sp.wheelRadius * 1.6);
@@ -137,7 +128,6 @@ export class Spray {
     }
   }
 
-  // Every frame, after emit: move the puffs and upload. dt 0: paused.
   update(dt: number, camera: THREE.Camera, color: THREE.Color, fogDensity: number) {
     const u = this.mesh.material.uniforms;
     camera.matrixWorld.extractBasis(u.uRight.value, u.uUp.value, _p);

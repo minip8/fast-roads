@@ -1,19 +1,4 @@
-// ============================================================================
-// Multiplayer wire protocol (docs/net.md is the reference: keep the two in step). Pure byte handling, no I/O, no
-// DOM, no Node: the browser client (client.ts) and the Node relay (server/) share it.
-//
-// Every message is one transport frame that starts with a u8 type. Little-endian throughout. Strings are a u8 byte
-// count then that many UTF-8 bytes. Messages a client sends that the relay passes on (state, contact, lap,
-// restart) keep a player byte at offset 1: the client writes 0 and the relay overwrites it with the sender's id, so
-// it can forward the client's own bytes without re-encoding them and never trusts a claimed id.
-//
-// Decoding never throws: decodeMessage returns { ok: false, error } for anything malformed, truncated, with
-// trailing bytes, out of range or of an unknown type, which the relay is exposed to from the internet.
-//
-// Versioning: PROTOCOL_VERSION is in hello and welcome, at the same place (u16 at offset 1) in every version, so a
-// relay can refuse a client of another version (helloVersion) even when the rest of its hello no longer parses.
-// Version 2 added explicit room creation, rejoining, race weekends (0x20-0x27) and the car state's status byte.
-// ============================================================================
+// Multiplayer wire protocol. Any change to a layout needs a new PROTOCOL_VERSION.
 import {
   GRID_ORDERS, PHASES, QUALIFYING, type RoomSettings, type SessionInfo, type Standing, STAGES, STANDING_STATUS,
 } from './race';
@@ -23,45 +8,40 @@ export const PROTOCOL_VERSION = 2;
 
 export const MSG = {
   state: 0x01,       // unreliable, both ways: a car's state (STATE_BYTES)
-  states: 0x02,      // unreliable, relay -> client: several car states in one frame (batching)
-  hello: 0x10,       // client -> relay: join a room
-  welcome: 0x11,     // relay -> client: joined (you, room, circuit, clock, roster, lap board)
-  joined: 0x12,      // relay -> clients: a player joined
+  states: 0x02,
+  hello: 0x10,
+  welcome: 0x11,
+  joined: 0x12,
   left: 0x13,        // relay -> clients: a player left
   player: 0x14,      // client -> relay: change my name/car; relay -> clients: a player's name/car now
-  ping: 0x15,        // client -> relay: clock ping
-  pong: 0x16,        // relay -> client: clock pong
+  ping: 0x15,
+  pong: 0x16,
   contact: 0x17,     // client -> relay -> the other car's client: a car-to-car hit
-  lap: 0x18,         // client -> relay -> clients: a lap completed (relayed only if accepted)
+  lap: 0x18,
   board: 0x19,       // relay -> clients: the session's lap board
-  restart: 0x1a,     // client -> relay -> clients: the car was put back at the start spot
-  settings: 0x20,    // host -> relay: new room settings; relay -> clients: the settings now
-  host: 0x21,        // relay -> clients: who the host is now
-  control: 0x22,     // host -> relay: start the weekend, skip (end) the session, abort to the lobby
-  session: 0x23,     // relay -> clients: the session (phase) now
+  restart: 0x1a,
+  settings: 0x20,
+  host: 0x21,
+  control: 0x22,
+  session: 0x23,
   weather: 0x24,     // relay -> clients: the session's weather keyframes
-  standings: 0x25,   // relay -> clients: the race classification
-  pit: 0x26,         // client -> relay -> clients: a pit stop
-  error: 0x1f,       // relay -> client: an error; fatal ones are followed by the relay closing the connection
+  standings: 0x25,
+  pit: 0x26,
+  error: 0x1f,
 } as const;
-export type MsgType = (typeof MSG)[keyof typeof MSG];
 
-// ---------------------------------------------------------------------------- limits of the format
-export const MAX_ROOM_BYTES = 8;         // room code: 1-8 of A-Z 0-9
-export const MAX_NAME_BYTES = 48;        // player name, UTF-8 (the relay also caps it at NAME_CHARS characters)
+const MAX_ROOM_BYTES = 8;
+export const MAX_NAME_BYTES = 48;
 export const NAME_CHARS = 16;
-export const MAX_ID_BYTES = 16;          // car / circuit id: 1-16 of a-z 0-9
-export const MAX_ERROR_BYTES = 200;
-export const MAX_BOARD = 32;             // lap board entries
-export const MAX_ROSTER = 32;            // players in a welcome
+const MAX_ID_BYTES = 16;
+const MAX_ERROR_BYTES = 200;
+export const MAX_BOARD = 32;
+const MAX_ROSTER = 32;
 export const MAX_CLIENT_MSG = 256;       // the largest message a client may send (a hello is at most 100 bytes)
-export const MAX_GRID = 32;              // race grid / one-shot entrants
-export const NO_TIME = 0xffffffff;       // a lap's sector that was not timed
+export const MAX_GRID = 32;
+const NO_TIME = 0xffffffff;       // a lap's sector that was not timed
 const ROOM_RE = /^[A-Z0-9]{1,8}$/, ID_RE = /^[a-z0-9]{1,16}$/;
 
-// ---------------------------------------------------------------------------- car state
-// What a client says about its own car, 30-60 times a second. Units: m, m/s, rad/s, rad, world axes (y up);
-// angular velocity in world axes; quaternion (x, y, z, w) the body's rotation.
 export interface CarState {
   x: number; y: number; z: number;
   qx: number; qy: number; qz: number; qw: number;
@@ -70,16 +50,16 @@ export interface CarState {
   steer: number;                 // front wheel angle (rad), + = left
   throttle: number; brake: number;   // pedals as applied, 0..1
   gear: number;                  // -1 reverse, 0 neutral, 1..15
-  rpm: number;                   // 0..30000
-  flags: number;                 // STATE_FLAG bits
+  rpm: number;
+  flags: number;
   epoch: number;                 // 0..15, +1 (mod 16) at every restart or teleport: receivers do not blend across it
-  compound: number;              // 0..7: the tyres fitted (race.ts COMPOUND)
+  compound: number;
   reason: number;                // 0..7: why the car is shown as it is, e.g. why it does not collide (race.ts CAR_REASON)
 }
 export const STATE_FLAG = {
-  noCollide: 1,                  // do not collide with this car (just restarted, in the pits, a ghost)
-  paused: 2,                     // the driver is in the menu (the car is held still)
-  flapsOpen: 4,                  // movable wings open (drawn by the proxy)
+  noCollide: 1,
+  paused: 2,
+  flapsOpen: 4,
 } as const;
 const FLAGS_KNOWN = 7;
 
@@ -88,7 +68,6 @@ export function emptyCarState(): CarState {
     steer: 0, throttle: 0, brake: 0, gear: 0, rpm: 0, flags: 0, epoch: 0, compound: 0, reason: 0 };
 }
 
-// A state on the wire: the car state plus who (set by the relay), sequence and time.
 export interface StateMsg extends CarState {
   type: 'state';
   player: number;                // 0 from a client; the sender's id from the relay
@@ -105,7 +84,7 @@ export interface StateMsg extends CarState {
 //   35 i8 steer (0.01 rad) | 36 u8 throttle | 37 u8 brake (/255) | 38 i8 gear | 39 u16 rpm | 41 u8 flags (bits 0-3)
 //      and epoch (bits 4-7) | 42 u8 compound (bits 0-2) and reason (bits 3-5); bits 6-7 reserved (0)
 export const STATE_BYTES = 43;
-export const TIME_UNITS_PER_S = 10000;
+const TIME_UNITS_PER_S = 10000;
 const POS_Q = 1000, VEL_Q = 100, ANG_Q = 1000, STEER_Q = 100, PEDAL_Q = 255;
 const Q_MAX = 16383, Q_RANGE = Math.SQRT1_2;
 const I24 = 0x7fffff;
@@ -201,50 +180,49 @@ export function seqNewer(a: number, b: number): boolean {
   return d !== 0 && d < 0x8000;
 }
 
-// ---------------------------------------------------------------------------- reliable messages
 export interface PlayerInfo { id: number; name: string; car: string }
 export interface BoardEntry {
   player: number;                // 0 once the player has left (the entry stays, by name)
   name: string; car: string;
   best: number;                  // best valid lap (s, to the microsecond)
   sectors: (number | null)[];    // that lap's three sectors (s)
-  laps: number;                  // valid laps this player has done in this car
+  laps: number;
 }
 export const LEAVE_REASON = { left: 0, timeout: 1, kicked: 2, replaced: 3 } as const;
 export const ERROR = {
-  version: 1,        // the client speaks another protocol version (fatal): the game needs updating (a reload)
-  roomFull: 2,       // fatal
-  badName: 3,        // fatal on hello; on a player update the old name stays
-  badCar: 4,         // fatal on hello; not fatal on a player or settings change (also: a car the room does not allow)
-  badCircuit: 5,     // fatal on hello; not fatal on a settings change
+  version: 1,
+  roomFull: 2,
+  badName: 3,
+  badCar: 4,
+  badCircuit: 5,
   badRoom: 6,        // fatal: a hello for another room than the connection's address names
-  malformed: 7,      // a message did not decode (fatal after repeats)
-  rate: 8,           // too many messages (fatal after repeats)
-  tooBig: 9,         // fatal
-  idle: 10,          // nothing heard for too long (fatal)
+  malformed: 7,
+  rate: 8,
+  tooBig: 9,
+  idle: 10,
   notJoined: 11,     // a message before hello / a second hello (fatal)
   lapRejected: 12,   // the lap claim failed the relay's checks (not fatal)
-  badContact: 13,    // not fatal
-  serverFull: 14,    // fatal
-  shutdown: 15,      // fatal
-  noRoom: 16,        // fatal: a join for a room that does not exist
-  roomTaken: 17,     // fatal: a create for a room code in use (pick another code and try again)
-  notHost: 18,       // not fatal: settings or a session control from a player who is not the host
-  badPhase: 19,      // not fatal: not now (settings outside the lobby, start outside it, skip or abort in it)
+  badContact: 13,
+  serverFull: 14,
+  shutdown: 15,
+  noRoom: 16,
+  roomTaken: 17,
+  notHost: 18,
+  badPhase: 19,
   pitRejected: 20,   // not fatal: the pit stop report failed the relay's checks
-  replaced: 21,      // fatal: the same player rejoined (its token) on another connection
+  replaced: 21,
 } as const;
 
 // How a hello asks for its room: join an existing one, create a new one, or either (join it, or create it if there
 // is none: version 1's only behaviour, which the game uses until it chooses).
-export const HELLO_MODES = ['join', 'create', 'either'] as const;
+const HELLO_MODES = ['join', 'create', 'either'] as const;
 export type HelloMode = (typeof HELLO_MODES)[number];
-export const CONTROL_ACTIONS = ['start', 'skip', 'abort'] as const;
+const CONTROL_ACTIONS = ['start', 'skip', 'abort'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
 // A session's weather: keyframes from `origin` (relay time of session time 0) and the kind they were made as.
 export interface WeatherInfo { origin: number; kind: ResolvedWeather; keys: WeatherKey[] }
-export const RESOLVED_WEATHER = ['dry', 'damp', 'wet', 'changeable'] as const;
+const RESOLVED_WEATHER = ['dry', 'damp', 'wet', 'changeable'] as const;
 
 export type NetMessage =
   | StateMsg
@@ -281,33 +259,32 @@ export interface WelcomeMsg {
 
 // A car-to-car hit as the sender's simulation resolved it, so the other car's client can apply its half if its own
 // simulation missed it. impulse: what the sender's car received (N s, world); the other car takes the opposite.
-export interface ContactMsg {
+interface ContactMsg {
   type: 'contact';
   from: number;                  // 0 from a client; the relay sets the sender's id
   to: number;                    // the other car's player id
-  timeWire: number;              // relay clock of the hit (as StateMsg.timeWire)
+  timeWire: number;
   ix: number; iy: number; iz: number;
   px: number; py: number; pz: number;   // contact point (world, m)
   closing: number;               // closing speed along the contact normal (m/s, >= 0)
 }
-export interface LapMsg {
+interface LapMsg {
   type: 'lap';
   player: number;                // 0 from a client; the relay sets the sender's id
   lap: number;                   // u16, 1..: the sender's count of laps it reported this session
-  crossingWire: number;          // relay clock of the line crossing that ended the lap (as StateMsg.timeWire)
+  crossingWire: number;
   time: number;                  // lap time (s, microseconds on the wire)
   sectors: (number | null)[];    // three
   valid: boolean;
 }
-export interface PitMsg {
+interface PitMsg {
   type: 'pit';
   player: number;                // 0 from a client; the relay sets the sender's id
-  timeWire: number;              // relay clock of the stop (as StateMsg.timeWire)
-  compound: number;              // 0-7: the tyres fitted (race.ts COMPOUND)
+  timeWire: number;
+  compound: number;
 }
-export const MAX_IMPULSE = 1e6, MAX_CLOSING = 200, MAX_LAP_S = 3600;
+const MAX_IMPULSE = 1e6, MAX_CLOSING = 200, MAX_LAP_S = 3600;
 
-// ---------------------------------------------------------------------------- encoders
 export function encodeMessage(m: NetMessage): Uint8Array {
   if (m.type === 'states') return encodeBundle(m.states.map((x) => encodeMessage(x)));
   if (m.type === 'state') {
@@ -398,8 +375,7 @@ function writeStandings(w: Writer, final: boolean, st: Standing[]) {
 }
 const usOf = (t: number | null | undefined) => (t == null || !Number.isFinite(t) || t < 0 ? NO_TIME : Math.min(NO_TIME - 1, Math.round(t * 1e6)));
 
-// ---------------------------------------------------------------------------- decoder
-export type Decoded = { ok: true; msg: NetMessage } | { ok: false; error: string };
+type Decoded = { ok: true; msg: NetMessage } | { ok: false; error: string };
 
 export function decodeMessage(data: Uint8Array): Decoded {
   try {
@@ -546,7 +522,7 @@ function readStandings(r: Reader): { final: boolean; standings: Standing[] } {
   return { final: f === 1, standings };
 }
 
-// ---------------------------------------------------------------------------- byte helpers
+// byte helpers
 class DecodeError extends Error {}
 const utf8 = new TextEncoder(), utf8Strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
 
@@ -565,7 +541,7 @@ class Reader {
     const n = this.u8();
     if (n > max) this.fail('string too long');
     const a = this.need(n);
-    return utf8Strict.decode(this.d.subarray(a, a + n));   // throws (caught) on invalid UTF-8
+    return utf8Strict.decode(this.d.subarray(a, a + n));
   }
   room() { const s = this.str(MAX_ROOM_BYTES); if (!ROOM_RE.test(s)) this.fail('bad room code'); return s; }
   id(empty = false) { const s = this.str(MAX_ID_BYTES); if (!(ID_RE.test(s) || (empty && s === ''))) this.fail('bad id'); return s; }
@@ -606,7 +582,6 @@ export function truncUtf8(s: string, max: number): string {
   }
   return out;
 }
-export const utf8Bytes = (s: string) => utf8.encode(s).length;
 export const isRoomCode = (s: string) => ROOM_RE.test(s);
 export const isId = (s: string) => ID_RE.test(s);
 

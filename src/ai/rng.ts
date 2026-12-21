@@ -1,14 +1,12 @@
-// ============================================================================
-// Seeded random numbers for the RL environment (no Math.random anywhere in it): sfc32, seeded through splitmix32,
-// so a seed gives the same stream in every process and browser. 32-bit integer maths only (Math.imul, >>> 0).
-// ============================================================================
+// Seeded random numbers for the RL environment (no Math.random anywhere in it): sfc32, seeded through splitmix32, so
+// a seed gives the same stream in every process and browser. 32-bit integer maths only (Math.imul, >>> 0).
 export class Rng {
   private a = 0; private b = 0; private c = 0; private d = 0;
   constructor(seed: number) { this.seed(seed); }
 
   seed(seed: number) {
     let s = seed >>> 0;
-    const next = () => {   // splitmix32
+    const next = () => {
       s = (s + 0x9e3779b9) >>> 0;
       let z = s;
       z = Math.imul(z ^ (z >>> 16), 0x85ebca6b);
@@ -28,7 +26,6 @@ export class Rng {
     this.c = (this.c + t) >>> 0;
     return t;
   }
-  // [0, 1)
   next(): number { return this.u32() / 4294967296; }
   range(lo: number, hi: number): number { return lo + (hi - lo) * this.next(); }
   pick<T>(items: readonly T[]): T { return items[Math.floor(this.next() * items.length)]; }

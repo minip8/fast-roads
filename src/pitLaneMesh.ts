@@ -5,17 +5,7 @@ import { canvasTex, noiseFill } from './textures';
 import type { Glow } from './timeOfDay';
 import { pointAt, type Track } from './track';
 
-// ============================================================================
-// The pit lane drawn (pitLane.ts has its shape), part of the circuit in every mode: its road (where it is off the
-// track's), the white line along the fast lane's track side and at its far edge, a dashed line between the fast lane
-// and the working lane along the garages, the limit lines across it and the timing line where the start/finish line
-// crosses it, the box (yellow, BOX painted in it, under a gantry with a lit BOX sign facing the cars coming), the pit
-// wall (concrete with a debris fence on top; where it is also the track's barrier, trackMeshes.ts draws its concrete)
-// and the far wall. The way in: countdown boards on the pit side before the lane leaves the track (PIT 300, 200,
-// 100), white chevrons on a blue band along the track's edge for the last ENTRY_PAINT m, blue hatching over the gore
-// between the track and the lane to the pit wall's nose, the PIT IN board; the limit boards at the limit lines; PIT
-// OUT and the hatching over the exit's gore. One group; dispose() frees it.
-// ============================================================================
+// The pit lane drawn (pitLane.ts has its shape), part of the circuit in every mode.
 const Y = { lane: 0.003, paint: 0.007 };
 const ENTRY_PAINT = 120;              // m of chevrons along the track's edge before the lane leaves it
 const COUNTDOWN = [300, 200, 100];    // m before the lane leaves the track: the entry's countdown boards
@@ -59,7 +49,6 @@ export class PitLaneMesh {
       const d = this.dOf(gate.seg.ax, gate.seg.az);
       this.strip(d, d + 0.6, (x) => -this.wIn(x), (x) => this.wOut(x), Y.paint, chkMat, 1, undefined, true);
     }
-    // the box: an outline in the working lane, filled faintly, BOX painted in it
     const b0 = L.box - PIT.boxLen / 2, b1 = L.box + PIT.boxLen / 2, bi = L.boxOff - PIT.boxWidth / 2 + 0.3, bo = L.boxOff + PIT.boxWidth / 2 - 0.3;
     this.strip(b0, b1, () => bi, () => bi + 0.25, Y.paint, yellow);
     this.strip(b0, b1, () => bo - 0.25, () => bo, Y.paint, yellow);
@@ -91,7 +80,6 @@ export class PitLaneMesh {
     const gore = (d: number) => this.wIn(d) > half + 0.3;
     this.strip(0, L.nose, (d) => -this.wIn(d) + 0.1, () => -half - 0.05, Y.paint, hatchMat, 1 / 4, gore);
     this.strip(L.tail, L.len, (d) => -this.wIn(d) + 0.1, () => -half - 0.05, Y.paint, hatchMat, 1 / 4, gore);
-    // the walls: the pit wall (concrete, a debris fence on top), the far wall, the joins to the barrier
     this.walls();
     // boards: the countdown on the pit side of the track, PIT IN and the limits beyond the lane's far edge, PIT OUT
     const kmh = Math.round(L.limitMs * 3.6);
@@ -107,7 +95,7 @@ export class PitLaneMesh {
     for (const o of this.owned) o.dispose();
   }
 
-  // ------------------------------------------------------------------------ the lane's numbers at d m along
+  // the lane's numbers at d m along
   private at(d: number, a: Float64Array) { return laneValue(this.lane, a, d); }
   private wIn(d: number) { return this.at(d, this.lane.wIn); }
   private wOut(d: number) { return this.at(d, this.lane.wOut); }
@@ -210,8 +198,6 @@ export class PitLaneMesh {
       g.fillStyle = '#4a5058'; g.fillRect(0, 0, 4, h);
     }, { repeat: true });
     const fence = this.mat(new THREE.MeshStandardMaterial({ map: fenceTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }));
-    // The pit wall: from its lane face, as thick as its two faces are apart, towards the track. Where the track's
-    // barrier is its track face, trackMeshes.ts draws that wall already: only the fence then.
     const lf = L.walls.lane, tf = L.walls.track, m = lf.length / 2, bar = side > 0 ? tr.barL : tr.barR, valid = side > 0 ? tr.barLValid : tr.barRValid;
     const covered = new Uint8Array(m);
     for (let j = 0; j < m; j++) {
@@ -303,7 +289,7 @@ export class PitLaneMesh {
     const post = this.mat(new THREE.MeshStandardMaterial({ color: 0x2a2e35, roughness: 0.6, metalness: 0.5 }));
     const p = lanePoint(L, d, this.wOut(d) + LANE.outerWall + 0.6), g = new THREE.Group();
     g.position.set(p.x, 0, p.z);
-    g.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI;   // the face (+z of the plane) towards the cars
+    g.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI;
     const pg = new THREE.BoxGeometry(0.08, 1.6 * scale, 0.08), fg2 = new THREE.PlaneGeometry(1.6 * scale, 0.8 * scale);
     this.owned.push(pg, fg2);
     for (const x of [-0.6 * scale, 0.6 * scale]) { const m = new THREE.Mesh(pg, post); m.position.set(x, 0.8 * scale, 0); g.add(m); }

@@ -4,9 +4,7 @@ import type { Stage } from './stage';
 import { clamp } from './util';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
 // Camera rig: onboard or the driver's eyes (fixed to the car), or a smoothed chase camera
-// ============================================================================
 export const CAM_MODES = ['onboard', 'driver', 'chase', 'far'] as const;   // C cycles in this order
 export type CamMode = (typeof CAM_MODES)[number];
 
@@ -31,10 +29,10 @@ export class CameraRig {
   mode: CamMode = 'onboard';
   hands = false;                                  // show the driver's arms and gloves in the driver camera
   fovOffset = 0;                                  // degrees added to every mode's field of view (setting)
-  speedFov = true;                                // widen the view with speed (setting)
-  shake = true;                                   // surface rumble shake (setting)
-  lookBack = false;                               // held: look behind the car (set every frame from the input)
-  private readonly off = new THREE.Vector3();    // chase: smoothed camera offset from the car (world axes)
+  speedFov = true;
+  shake = true;
+  lookBack = false;
+  private readonly off = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
   private readonly fwd = new THREE.Vector3(0, 0, 1);
   private y = 0;                                  // chase: smoothed car height, so kerb hops don't jolt the view
@@ -44,11 +42,10 @@ export class CameraRig {
   private readonly lastP = new THREE.Vector3();
   private init = false;
   private readonly box = new THREE.Box3();        // the car body's bounds (for looking back over it)
-  private boxOf: object | null = null;            // the cockpit it was measured with: a car model swap replaces it
+  private boxOf: object | null = null;
 
   constructor(private readonly stage: Stage) {}
 
-  // Snap the chase camera behind the car next frame (after a reset or teleport).
   reset() { this.init = false; }
 
   update(dt: number, car: Vehicle) {
@@ -58,7 +55,6 @@ export class CameraRig {
     const speed = Math.abs(car.speedF);
     this.t += Math.min(p.distanceTo(this.lastP), 5) / 30; this.lastP.copy(p);
 
-    // Surface rumble: a light shake on kerbs, grass and gravel, growing with speed.
     let rough = 0;
     for (const w of car.wheels) if (w.grounded && w.surf !== S_ASPHALT) rough += w.surf === S_GRAVEL ? 1 : 0.6;
     this.rumble += (clamp(rough / 4, 0, 1) * clamp(speed / 30, 0, 1) - this.rumble) * (1 - Math.exp(-dt * 10));
@@ -66,12 +62,11 @@ export class CameraRig {
     _shake.set(Math.sin(t * 71) + Math.sin(t * 113) * 0.5, Math.sin(t * 89 + 1) + Math.sin(t * 131 + 2) * 0.5, 0).multiplyScalar(amp);
 
     let fov: number;
-    const sp = this.speedFov ? clamp(speed, 0, 90) : 0;   // the speed that widens the view
+    const sp = this.speedFov ? clamp(speed, 0, 90) : 0;
     const c = car.mesh.cockpit, back = this.lookBack, inside = this.mode === 'driver' && !back;
-    c.head.visible = !inside;   // the camera is inside the helmet
+    c.head.visible = !inside;
     for (const arm of c.arms) arm.mesh.visible = arm.glove.visible = !inside || this.hands;
     if (back && (this.mode === 'driver' || this.mode === 'onboard')) {
-      // From the cockpit: over the back of the car, looking back past the tail (which shows at the bottom).
       if (this.boxOf !== c) { bodyBox(car.mesh.root, this.box); this.boxOf = c; }
       const b = this.box, upv = _v2.set(0, 1, 0).applyQuaternion(root.quaternion);
       camera.position.set(0, b.max.y + 0.6, b.min.z + 0.5 * (b.max.z - b.min.z)).applyQuaternion(root.quaternion).add(p);
@@ -93,9 +88,7 @@ export class CameraRig {
       fov = 76 + sp * 0.05;
     } else {
       // Heading is smoothed (the car visibly yaws and slides in front of the camera), but the camera is attached to
-      // the car's position rather than chasing it, so it stays the same distance behind at any speed. Moving
-      // forwards, the camera aims between the car's heading and its direction of travel, so a slide shows the car
-      // angled across the view instead of swinging the camera round with it.
+      // the car's position rather than chasing it, so it stays the same distance behind at any speed.
       const flat = _v2.set(fwd.x, 0, fwd.z).normalize();
       const v = car.vel, vh = Math.hypot(v.x, v.z), wv = car.speedF > 2 ? clamp((vh - 3) / 12, 0, 1) : 0;
       if (wv > 0) flat.set(flat.x + (v.x / vh) * wv, 0, flat.z + (v.z / vh) * wv).normalize();
@@ -108,7 +101,6 @@ export class CameraRig {
       if (!this.off.lengthSq()) this.off.copy(target);
       this.off.lerp(target, 1 - Math.exp(-dt * 10));
       if (back) {
-        // the same distance in front, looking back at the car and past it
         camera.position.set(p.x - this.off.x, this.y + this.off.y, p.z - this.off.z).add(_shake);
         this.look.copy(p).addScaledVector(this.fwd, -4); this.look.y = this.y + 0.6;
       } else {
@@ -119,7 +111,6 @@ export class CameraRig {
       fov = 64 + sp * 0.1;
     }
     fov += this.fovOffset;
-    // ease FOV changes (mode switches, sudden stops)
     this.fov += (fov - this.fov) * (1 - Math.exp(-dt * 6));
     if (Math.abs(camera.fov - this.fov) > 1e-3) { camera.fov = this.fov; camera.updateProjectionMatrix(); }
     sky.position.copy(camera.position);

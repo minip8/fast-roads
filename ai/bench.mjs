@@ -17,7 +17,6 @@ async function start(n, cars, seed) {
   await w.reset({ start: 'flying' });
   return w;
 }
-// steps all workers in lockstep-free loops for `secs`, returns env steps per second summed over them
 async function run(workers, seconds) {
   const t0 = performance.now();
   const counts = await Promise.all(workers.map(async (w) => {
@@ -56,7 +55,7 @@ for (const car of CARS) {
   const tracks = ['melbourne', 'monaco', 'monza', 'spa', 'suzuka'], w = new EnvWorker();
   await w.hello();
   await w.init(1, 3, { reset: { tracks, cars: CARS } });
-  for (const track of tracks) await w.reset({ track });   // circuits built once per process: not what is timed
+  for (const track of tracks) await w.reset({ track });
   const times = [];
   for (let k = 0; k < 20; k++) { const t = performance.now(); await w.reset({ track: tracks[k % 5], seed: k }); times.push(performance.now() - t); }
   times.sort((a, b) => a - b);

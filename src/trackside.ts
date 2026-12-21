@@ -9,14 +9,9 @@ import { pointAt, type Track } from './track';
 import type { TrackDef } from './tracks';
 import { wrapI } from './util';
 
-// ============================================================================
 // What stands round a circuit beyond its walls, from the track and a few fields of its TrackDef (scene, flora, hills,
 // buildings): woods and trees of the place's kind, city blocks along a street circuit's walls and a skyline, hills on
 // the horizon, catch fences, a bridge or two over the straights, the grid's painted slots, floodlight masts.
-// Everything is placed from the track and a seeded generator (the same for every client and reload), and every solid
-// thing goes through scenery.ts's clearOf: never on the road or run-off, inside a wall, over another stretch of the
-// lap or where the pit lane will be. Looks only: no colliders. Built in the browser only (canvas textures).
-// ============================================================================
 export type SceneKind = 'forest' | 'park' | 'country' | 'dry' | 'city' | 'desert' | 'dunes';
 export type Flora = 'broadleaf' | 'conifer' | 'mixed' | 'palm' | 'scrub';
 // Buildings along a street circuit's walls (city kind) and in the skyline: heights (m), the share of towers (up to
@@ -25,9 +20,9 @@ export interface Buildings { h: [min: number, max: number]; towers: number; towe
 
 const KIND_BUILDINGS: Buildings = { h: [14, 40], towers: 0.1, tower: 90, colors: [0xd8d2c4, 0xb9c0c6, 0xe2d6bc, 0x9aa6b2, 0xcfc8bd] };
 
-export interface Trackside {
+interface Trackside {
   setDetail(level: 'high' | 'low'): void;
-  setLamps(on: boolean): void;   // floodlight masts shown (night and dusk; night-raced circuits keep them by day)
+  setLamps(on: boolean): void;
   dispose(): void;
 }
 
@@ -60,7 +55,6 @@ export function buildTrackside(tr: Track, def: TrackDef, scene: THREE.Scene, glo
 type Own = <T extends { dispose(): void }>(x: T) => T;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 
-// ---------------------------------------------------------------------------- seeded value noise
 function noise2(seed: number) {
   const h = (i: number, j: number) => { let t = (i * 374761393 + j * 668265263 + seed * 2147483647) | 0; t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   const f = (t: number) => t * t * (3 - 2 * t);
@@ -74,13 +68,8 @@ function noise2(seed: number) {
 // ground under them (scenery.ts darkens the terrain there) read the same field.
 export const WOODS = 0.42;
 export function woodsOf(def: Pick<TrackDef, 'id'>) { const n = noise2(seedOf(def.id)); return (x: number, z: number) => n(x / 160, z / 160); }
-export const seedOf = (id: string) => { let h = 2166136261; for (let k = 0; k < id.length; k++) h = Math.imul(h ^ id.charCodeAt(k), 16777619); return h >>> 0; };
+const seedOf = (id: string) => { let h = 2166136261; for (let k = 0; k < id.length; k++) h = Math.imul(h ^ id.charCodeAt(k), 16777619); return h >>> 0; };
 
-// ---------------------------------------------------------------------------- trees
-// Each kind of tree is two instanced meshes (trunk and crown) sharing the instances' transforms. Woods: a noise field
-// thins them into stands and clearings; trees keep 10 m beyond the walls on the outside of bends and on straights,
-// and 55 m from the track on the inside of a bend (so none hides the next corner). The instances are shuffled, so a
-// lower Scenery detail can draw a random share of them (InstancedMesh.count).
 interface TreeType { trunk: THREE.BufferGeometry; crown: THREE.BufferGeometry; trunkColor: number; crowns: number[]; double?: boolean }
 function treeTypes(): Record<Exclude<Flora, 'mixed'>, TreeType> {
   const lobes = new THREE.IcosahedronGeometry(2.4, 0).scale(1, 1.15, 1).translate(0, 5.0, 0);
@@ -91,7 +80,6 @@ function treeTypes(): Record<Exclude<Flora, 'mixed'>, TreeType> {
   const conifer = mergeSimple([cone1, cone2]);
   const fronds: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 8; k++) {
-    // two planes per frond: rising from the crown, then drooping
     const a = (k / 8) * Math.PI * 2 + (k % 2) * 0.2;
     for (const [len, tilt, r0] of [[1.8, 0.35, 0], [2.0, -0.55, 1.75]] as const) {
       const g = new THREE.PlaneGeometry(len, 0.75 - r0 * 0.12).translate(len / 2, 0, 0).rotateX(Math.PI / 2);
@@ -117,8 +105,8 @@ function mergeSimple(list: THREE.BufferGeometry[]) {
   return mesh.geometry;
 }
 
-export type TreeKind = Exclude<Flora, 'mixed'>;
-export interface TreeSpot { kind: TreeKind; x: number; z: number; size: number; yaw: number; tilt: number; near: boolean }   // near: close enough to the track to cast a shadow the cars drive through
+type TreeKind = Exclude<Flora, 'mixed'>;
+interface TreeSpot { kind: TreeKind; x: number; z: number; size: number; yaw: number; tilt: number; near: boolean }
 export const TREE_RADIUS = 4;   // m: what a tree's crown may reach from its trunk, for clearOf
 const TREE_SIZES: Record<TreeKind, [number, number]> = { broadleaf: [0.75, 1.5], conifer: [0.8, 1.7], palm: [0.8, 1.2], scrub: [0.6, 1.4] };
 // Where the trees stand (in a random order: a lower Scenery detail draws the first share of each kind).
@@ -141,7 +129,7 @@ export function treeSpots(tr: Track, def: TrackDef): TreeSpot[] {
       x = tr.X[i] + tr.NX[i] * o; z = tr.Z[i] + tr.NZ[i] * o;
     } else { x = minX - 600 + rng() * (maxX - minX + 1200); z = minZ - 600 + rng() * (maxZ - minZ + 1200); }
     const n = woods(x, z), keep = rng();
-    if (clustered && n < (def.scene === 'forest' ? WOODS : 0.5)) continue;          // a clearing
+    if (clustered && n < (def.scene === 'forest' ? WOODS : 0.5)) continue;
     if (!clustered && keep < 0.35 && n < 0.45) continue;
     const near = nearestSample(tr, x, z);
     const side = near.lat > 0 ? 1 : -1, bar = side > 0 ? tr.barL[near.i] : tr.barR[near.i];
@@ -187,9 +175,8 @@ function buildTrees(tr: Track, def: TrackDef, own: Own): THREE.InstancedMesh[] {
   return meshes;
 }
 
-// ---------------------------------------------------------------------------- buildings
-// Façades: one window texture (24 m x 24 m a tile: eight storeys of twelve windows) for every building, tinted by vertex
-// colour, with its lit windows as the emissive map (on at dusk and night: Glow).
+// Façades: one window texture (24 m x 24 m a tile: eight storeys of twelve windows) for every building,
+// tinted by vertex colour, with its lit windows as the emissive map (on at dusk and night: Glow).
 interface Facade { wall: THREE.MeshLambertMaterial; sign: THREE.MeshBasicMaterial }
 function facadeMaterials(own: Own, glow: Glow): Facade {
   const rng = mulberry32(99);
@@ -269,9 +256,7 @@ class Boxes {
 
 // City blocks along a street circuit's walls: a row of blocks beyond each wall, set back further on the inside of
 // bends, and a second, taller row behind; each footprint must pass clearOf.
-// A block: centre on the ground, `yaw` turning local x across the track and z along it, size w x d (along) x h; a lit
-// sign of height `sign` hangs on its face towards the track (0: none). `pts`: its footprint, as clearOf tested it.
-export interface Block { x: number; z: number; yaw: number; w: number; d: number; h: number; color: number; sign: number; signColor: number; side: number; nx: number; nz: number; pts: [number, number][] }
+interface Block { x: number; z: number; yaw: number; w: number; d: number; h: number; color: number; sign: number; signColor: number; side: number; nx: number; nz: number; pts: [number, number][] }
 export function blockSpots(tr: Track, def: TrackDef): Block[] {
   const B = def.buildings ?? KIND_BUILDINGS, rng = mulberry32(seedOf(def.id) ^ 0xc17), ds = tr.L / tr.N, out: Block[] = [];
   for (const side of [1, -1]) {
@@ -299,8 +284,8 @@ export function blockSpots(tr: Track, def: TrackDef): Block[] {
   return out;
 }
 // The points of a box footprint for clearOf, at most 2.5 m apart all over it (not just its edges and middle: a road
-// from another stretch must not pass between them through a 30 m block). (ax, az): along; (nx, nz): across.
-export function footprint(cx: number, cz: number, ax: number, az: number, halfLen: number, nx: number, nz: number, halfDepth: number) {
+// from another stretch must not pass between them through a 30 m block).
+function footprint(cx: number, cz: number, ax: number, az: number, halfLen: number, nx: number, nz: number, halfDepth: number) {
   const pts: [number, number][] = [], nu = Math.ceil((2 * halfLen) / 2.5), nd = Math.ceil((2 * halfDepth) / 2.5);
   for (let a = 0; a <= nu; a++) for (let b = 0; b <= nd; b++) {
     const u = -halfLen + (2 * halfLen * a) / nu, d = -halfDepth + (2 * halfDepth * b) / nd;
@@ -315,7 +300,6 @@ function buildCity(tr: Track, def: TrackDef, f: Facade, own: Own): THREE.Object3
   for (const b of blockSpots(tr, def)) {
     boxes.add(b.x, b.z, b.yaw, b.w, b.d, b.h, b.color);
     if (b.sign) {
-      // a lit sign on the face towards the track, near the top
       const sx = b.x - b.side * b.nx * (b.w / 2 + 0.3), sz = b.z - b.side * b.nz * (b.w / 2 + 0.3);
       signs.add(sx, sz, b.yaw, 0.4, Math.min(b.d * 0.7, b.sign * 4), b.sign, b.signColor, Math.min(b.h - b.sign - 1, 7 + (b.x * 13.7 % 5 + 5) % 5), false, true);
     }
@@ -343,9 +327,8 @@ function buildSkyline(tr: Track, def: TrackDef, f: Facade, own: Own): THREE.Obje
   return [ownMesh(m, own)];
 }
 
-// ---------------------------------------------------------------------------- hills
-// A ring of hills on the horizon, beyond the circuit (TrackDef.hills: their greatest height, m), coloured for the
-// place: wooded, dry, or dunes. The fog melts it into the sky.
+// A ring of hills on the horizon, beyond the circuit (TrackDef.hills: their greatest height, m), coloured for
+// the place: wooded, dry, or dunes. The fog melts it into the sky.
 function buildHills(tr: Track, def: TrackDef, own: Own): THREE.Object3D {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < tr.N; i++) { minX = Math.min(minX, tr.X[i]); maxX = Math.max(maxX, tr.X[i]); minZ = Math.min(minZ, tr.Z[i]); maxZ = Math.max(maxZ, tr.Z[i]); }
@@ -383,9 +366,8 @@ function buildHills(tr: Track, def: TrackDef, own: Own): THREE.Object3D {
   return m;
 }
 
-// ---------------------------------------------------------------------------- fences
-// Catch fences on the walls: all round a street circuit; elsewhere along the walls behind gravel traps and the start
-// straight; not where the wall is the pit lane's. A see-through mesh 3 m high above the wall's cap, posts every 3 m (alpha-tested).
+// Catch fences on the walls: all round a street circuit; elsewhere along the walls behind gravel traps and the
+// start straight; not where the wall is the pit lane's.
 function buildFences(tr: Track, def: TrackDef, own: Own): THREE.Object3D[] {
   const tex = own(canvasTex(128, 128, (g) => {
     g.clearRect(0, 0, 128, 128);
@@ -394,8 +376,8 @@ function buildFences(tr: Track, def: TrackDef, own: Own): THREE.Object3D[] {
       g.beginPath(); g.moveTo(0, k); g.lineTo(128, k + 128); g.stroke();
       g.beginPath(); g.moveTo(0, k); g.lineTo(128, k - 128); g.stroke();
     }
-    g.fillStyle = '#5b6068'; g.fillRect(0, 0, 128, 6);     // the post (along the canvas' y: the track)
-    g.fillRect(122, 0, 6, 128);                             // the top rail (u = 1)
+    g.fillStyle = '#5b6068'; g.fillRect(0, 0, 128, 6);
+    g.fillRect(122, 0, 6, 128);
   }));
   const mat = own(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }));
   const ds = tr.L / tr.N, nearLine = Math.round(400 / ds), out: THREE.Object3D[] = [];
@@ -427,11 +409,10 @@ function buildFences(tr: Track, def: TrackDef, own: Own): THREE.Object3D[] {
   return out;
 }
 
-// ---------------------------------------------------------------------------- bridges
-// An advertising bridge over the middle of the longest straights (at most two, not on the start straight): a deck 7.5 m
-// clear of the road on two legs beyond the walls. It must not stand over another stretch of the lap.
-export interface Bridge { i: number; wl: number; wr: number; legs: [number, number][]; deck: [number, number][] }
-export const BRIDGE_CLEAR = 7.5;   // m from the road to the deck's underside
+// An advertising bridge over the middle of the longest straights (at most two, not on the start straight): a
+// deck 7.5 m clear of the road on two legs beyond the walls.
+interface Bridge { i: number; wl: number; wr: number; legs: [number, number][]; deck: [number, number][] }
+const BRIDGE_CLEAR = 7.5;   // m from the road to the deck's underside
 export function bridgeSpots(tr: Track, def: TrackDef): Bridge[] {
   const ds = tr.L / tr.N, runs: { a: number; b: number }[] = [], out: Bridge[] = [];
   let a = -1;
@@ -444,12 +425,11 @@ export function bridgeSpots(tr: Track, def: TrackDef): Bridge[] {
   for (const r of runs) {
     if (out.length === 2) break;
     const i = wrapI(Math.round((r.a + r.b) / 2), tr.N);
-    if (Math.min(i, tr.N - i) * ds < 500) continue;                    // not by the start gantry
+    if (Math.min(i, tr.N - i) * ds < 500) continue;
     const wl = tr.barL[i] + 1.4, wr = tr.barR[i] + 1.4;
     const deck: [number, number][] = [];
     for (let o = -wr; o <= wl; o += 2) for (const along of [-1.5, 1.5]) deck.push([tr.X[i] + tr.NX[i] * o + tr.TX[i] * along, tr.Z[i] + tr.NZ[i] * o + tr.TZ[i] * along]);
     const legs = [wl, -wr].map((o) => [tr.X[i] + tr.NX[i] * o, tr.Z[i] + tr.NZ[i] * o] as [number, number]);
-    // the legs stand clear of every wall; the deck may pass over only this stretch
     if (!clearOf(tr, def, legs, { margin: 0.6, reserve: true, buildings: true }) || !clearOf(tr, def, deck, { skip: [i - 60, i + 60], margin: 1 })) continue;
     out.push({ i, wl, wr, legs, deck });
   }
@@ -479,9 +459,8 @@ function buildBridges(tr: Track, def: TrackDef, own: Own): THREE.Object3D[] {
   return batch.build(new THREE.Group()).map((m) => { own(m.geometry); return m; });
 }
 
-// ---------------------------------------------------------------------------- grid
-// The starting grid's slots painted on the start straight (raceGeometry.ts gridSlots, as the race weekends use them):
-// a bar across in front of each slot with short arms back, in the lines' paint.
+// The starting grid's slots painted on the start straight (raceGeometry.ts gridSlots, as the race weekends use
+// them): a bar across in front of each slot with short arms back, in the lines' paint.
 function buildGridMarks(tr: Track, lineMat: THREE.Material, own: Own): THREE.Object3D {
   const pos: number[] = [], idx: number[] = [];
   const quad = (s0: number, s1: number, l0: number, l1: number) => {
@@ -505,10 +484,9 @@ function buildGridMarks(tr: Track, lineMat: THREE.Material, own: Own): THREE.Obj
   return m;
 }
 
-// ---------------------------------------------------------------------------- floodlight masts
-// Lighting towers along the lap, each side in turn about every 80 m, 22 m tall beyond the walls with a bank of lamps
-// turned towards the track (lit at dusk and night, with a halo), placed through clearOf.
-export interface Mast { x: number; z: number; yaw: number; tx: number; tz: number }   // (tx, tz): unit vector towards the track
+// Lighting towers along the lap, each side in turn about every 80 m, 22 m tall beyond the walls with
+// a bank of lamps turned towards the track (lit at dusk and night, with a halo), placed through clearOf.
+interface Mast { x: number; z: number; yaw: number; tx: number; tz: number }
 export const MAST_RADIUS = 1.5;   // m: the pole's base and the lamps' overhang, for clearOf
 export function mastSpots(tr: Track, def: TrackDef): Mast[] {
   const ds = tr.L / tr.N, step = Math.round(80 / ds), rng = mulberry32(seedOf(def.id) ^ 0x1a), out: Mast[] = [];
@@ -531,7 +509,6 @@ function buildMasts(tr: Track, def: TrackDef, own: Own, glow: Glow): THREE.Objec
   const batch = new Batch(), M = new THREE.Matrix4(), L = new THREE.Matrix4(), halos: number[] = [];
   const pole = new THREE.CylinderGeometry(0.22, 0.32, 22, 6), head = new THREE.BoxGeometry(3.6, 1.7, 0.35);
   for (const { x, z, yaw, tx, tz } of mastSpots(tr, def)) {
-    // local +z towards the track
     M.compose(_p.set(x, 0, z), _q.setFromEuler(_e.set(0, yaw, 0)), _s.set(1, 1, 1));
     batch.add(pole, L.multiplyMatrices(M, L.makeTranslation(0, 11, 0)), steel);
     L.multiplyMatrices(M, L.compose(_p.set(0, 22.2, 0.6), _q.setFromEuler(_e.set(0.5, 0, 0)), _s.set(1, 1, 1)));

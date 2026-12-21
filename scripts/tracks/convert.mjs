@@ -64,7 +64,6 @@ function fromGeo(id, c) {
   const geo = JSON.parse(fs.readFileSync(path.join(geoDir, 'circuits', `${c.geo}.geojson`), 'utf8'));
   let ll = geo.features[0].geometry.coordinates.map(([lon, lat]) => [lon, lat]);
   if (ll.length > 1 && ll[0][0] === ll.at(-1)[0] && ll[0][1] === ll.at(-1)[1]) ll.pop();
-  // local tangent plane at the centre of the bounding box
   const lons = ll.map((p) => p[0]), lats = ll.map((p) => p[1]);
   const lon0 = (Math.min(...lons) + Math.max(...lons)) / 2, lat0 = (Math.min(...lats) + Math.max(...lats)) / 2;
   const a = 6378137, e2 = 6.69437999014e-3, sl = Math.sin((lat0 * Math.PI) / 180), w = 1 - e2 * sl * sl;
@@ -73,7 +72,6 @@ function fromGeo(id, c) {
   let P = ll.map(proj);
   if (c.reverse) P.reverse();
 
-  // centripetal Catmull-Rom through the source points, densely sampled
   const n = P.length, dense = [];
   for (let i = 0; i < n; i++) {
     const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
@@ -88,7 +86,6 @@ function fromGeo(id, c) {
       dense.push(L(B1, B2, t1, t2));
     }
   }
-  // start: nearest dense point to the given spot
   let i0 = 0;
   if (c.start) {
     const s = proj([c.start[1], c.start[0]]);
@@ -134,9 +131,8 @@ function fromGeo(id, c) {
 }
 
 // Where two parts of the lap run side by side (a dual carriageway used in both directions, the legs of a hairpin),
-// the hand-drawn source often puts their centrelines closer than the roads really are, which would leave no room
-// for the wall between them. Push each such stretch sideways, away from the other part, until the centrelines are
-// `minSep` m apart, spreading the move smoothly along the lap.
+// the hand-drawn source often puts their centrelines closer than the roads really are, which would leave no room for
+// the wall between them.
 function separate(X, Y, minSep) {
   const N = X.length;
   X = Float64Array.from(X); Y = Float64Array.from(Y);

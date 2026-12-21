@@ -1,10 +1,8 @@
 import { LIGHTS, type LeadIn } from './leadIn';
 
-// ============================================================================
 // The time trial's start lights (#leadLights, the race's lights' look: raceHud.ts): five lamps at the top of the
 // screen that come on through the lead-in (leadIn.ts) and all go out as the player takes over, shown out for a
-// moment. Written only when something changes.
-// ============================================================================
+// moment.
 const OUT_SECS = 1.2;   // s the lights stay shown, all out, after the handover (sim time: a pause holds them)
 
 export class StartLights {

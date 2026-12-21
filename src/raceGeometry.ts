@@ -2,17 +2,13 @@ import { LANE, lanePoint, laneLapS, type PitLane } from './pitLane';
 import { pointAt, type Track } from './track';
 import { wrapI } from './util';
 
-// ============================================================================
 // Race weekend geometry, from the track alone (so every client works out the same): the starting grid, and the pit
-// lane's rules (the lane is the circuit's: pitLane.ts). Pure maths, no rendering (pitLaneMesh.ts draws the lane).
-// ============================================================================
+// lane's rules (the lane is the circuit's: pitLane.ts).
 
-// ---------------------------------------------------------------------------- the grid
-// Two columns, staggered: slot k is GRID_FRONT + k x GRID_GAP m behind the line, pole on the inside of the first
-// corner, the columns GRID_COL m either side of the middle of the road (less where the road is narrow, so a car's
-// side stays GRID_EDGE m inside the edge). 8 m between consecutive slots is 16 m nose to nose in a column: the F1,
-// the longest car (5.6 m), has 10 m in front of it. The 32 slots a full room needs reach 256 m back, which every
-// circuit's start straight (or the bend before it) has room for (test/raceGeometry.test.ts).
+// Two columns, staggered: slot k is GRID_FRONT + k x GRID_GAP m behind the line, pole on the inside of the
+// first corner, the columns GRID_COL m either side of the middle of the road (less where the road is narrow, so a
+// car's side stays GRID_EDGE m inside the edge). 8 m between consecutive slots is 16 m nose to nose in a column: the
+// F1, the longest car (5.6 m), has 10 m in front of it.
 export const GRID = { front: 8, gap: 8, col: 3, edge: 1.6, halfWidth: 1.1 } as const;
 export interface GridSlot { s: number; lat: number }
 
@@ -28,18 +24,12 @@ export function gridSlots(tr: Track, n: number): GridSlot[] {
 }
 
 // +1 (left) or -1: the side of the road on the inside of the first real corner after the line.
-export function poleSide(tr: Track): 1 | -1 {
+function poleSide(tr: Track): 1 | -1 {
   for (let k = 0; k < tr.N; k++) if (Math.abs(tr.KS[k]) > 1 / 200) return tr.KS[k] > 0 ? 1 : -1;
   return 1;
 }
 
-// ---------------------------------------------------------------------------- the pit lane's rules
-// The lane itself is the circuit's (pitLane.ts, in every mode); in a room weekend.ts applies these rules to it: the
-// limit (LANE.limitKmh) from the first limit line to the second, where the limiter cuts the throttle above it and does
-// nothing else (the game never brakes for the driver); over it by more than speedTolKmh is speeding. The box is boxLen
-// long: a car at rest with its centre in it (and in the working lane) is serviced. The guidance's BRAKE cue is timed
-// for braking at cueShare of the car's low-speed braking (CarInfo.autoLong) after cueSecs of reaction: firm, with
-// some in hand.
+// the pit lane's rules The lane itself is the circuit's (pitLane.ts, in every mode).
 export const PIT = {
   limitKmh: LANE.limitKmh, speedTolKmh: 5, boxLen: 10, boxWidth: LANE.work, cueShare: 0.7, cueSecs: 0.3,
 } as const;
@@ -52,9 +42,7 @@ export function brakeCue(v: number, dist: number, target: number, decel: number)
 }
 
 // Where to put a car d m along the lane, `off` m from its path (+ towards the far side), facing down the lane, as
-// Session.placeCar and Vehicle.placeAt take it: the lap position s whose normal passes through the point (found from
-// the lane's own lap position there), the offset lat along it (pointAt(tr, s, lat) is the point), and the heading off
-// the track's direction there.
+// Session.placeCar and Vehicle.placeAt take it.
 export function lanePlacement(tr: Track, l: PitLane, d: number, off: number): { s: number; lat: number; heading: number } {
   const p = lanePoint(l, d, off);
   // pointAt(tr, s, lat) is C(s) + n(s) lat with n interpolated between samples: find s where p - C(s) lies along n(s)

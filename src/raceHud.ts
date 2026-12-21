@@ -3,16 +3,12 @@ import type { Multiplayer } from './multiplayer';
 import { STRIKES_PER_PENALTY } from './net';
 import { COMPOUND_LETTER, sessionName } from './weekend';
 
-// ============================================================================
 // The race weekend's HUD (weekend.ts has the state): the start lights over the top of the screen, a strip under them
 // (the race: position, lap and the gaps to the cars ahead and behind; practice and qualifying: the session and its
 // clock, our place on the board), and a pit panel over the dash (pit lane and limiter, the service under way, the
 // tyres the next stop fits, stops made of those required, a recovery's hold, the track limits strikes and penalty),
-// and the pit guidance (#pitGuide, under the race strip: the pit request's steps from the entry to the box and out, a suggested stop, the one-line explanation of
-// pit stops the first time). In a race #hud gets the class `race`,
-// which hides what a race does not need (the delta to a best lap, the optimal lap, the list of laps). Written only
-// when a text changes.
-// ============================================================================
+// and the pit guidance (#pitGuide, under the race strip: the pit request's steps from the entry to the box and out, a
+// suggested stop, the one-line explanation of pit stops the first time).
 const COMPOUND_IDS: Record<number, CompoundId> = { 1: 'soft', 2: 'medium', 3: 'hard', 4: 'intermediate', 5: 'wet' };
 export const compoundChip = (code: number) => {
   const id = COMPOUND_IDS[code];
@@ -23,7 +19,7 @@ const gapText = (g: number | null) => (g == null ? '' : `${g.toFixed(1)}`);
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 export class RaceHud {
-  tyreKey = '';                       // the key that changes the next compound (from the bindings)
+  tyreKey = '';
   pitKey = '';                        // the pit request's key
   private readonly top: HTMLElement;
   private readonly lights: HTMLElement;
@@ -51,7 +47,6 @@ export class RaceHud {
   update(mp: Multiplayer, now: number, dt: number) {
     const w = mp.weekend, net = mp.net, s = net.session, race = s.phase === 'race';
     this.hud.classList.toggle('race', race);
-    // the lights: lit one a second, then all out (shown out for a moment)
     const lit = race ? net.lightsLit(now) : 0, stage = w.raceStage;
     if (this.wasLit === 5 && lit === 0 && stage === 'racing') this.outFor = 1.5;
     this.wasLit = lit;
@@ -67,7 +62,6 @@ export class RaceHud {
 
   dispose() { this.top.remove(); this.pit.remove(); this.hud.classList.remove('race'); }
 
-  // ------------------------------------------------------------------------
   private set(k: 'info' | 'pit' | 'guide', html: string) {
     if (html === this.html[k]) return;
     this.html[k] = html;
@@ -126,7 +120,6 @@ export class RaceHud {
     const net = mp.net, w = mp.weekend, p = w.pit, car = mp.session.car, race = w.inRace && !w.spectator && !w.finished;
     const rows: string[] = [];
     if (w.recovering > 0) rows.push(`<div class="prow warn"><span>RECOVERY</span><b class="num">${Math.ceil(w.recovering)} s</b></div>`);
-    // the track limits rule: the penalty limiter (earned, then serving), and the strikes towards the next
     const k = w.strikes;
     if (k.serving) rows.push(`<div class="prow warn${k.limiting ? ' on' : ''}"><span>LIMITER PENALTY · ${Math.round(k.limitMs * 3.6)} KM/H</span><b class="num">${k.left.toFixed(1)} s</b></div>`);
     else if (k.pending) rows.push(`<div class="prow warn"><span>LIMITER PENALTY</span><b>REJOIN THE TRACK</b></div>`);

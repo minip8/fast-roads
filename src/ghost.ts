@@ -2,35 +2,26 @@ import * as THREE from 'three';
 import { DT } from './config';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// Ghost laps: the car's pose recorded through a lap (Timing runs a GhostRecorder), packed small for localStorage,
-// and read back with interpolation for playback (ghostCar.ts draws it). No DOM, no rendering: Node tests use it.
-//
-// A recording is regular samples every GHOST_TICKS physics ticks, starting with the pose just before the line (the
-// tick the lap started in begins there, at elapsed time t0 <= 0), and one last sample at the end of the tick the lap
-// ended in (elapsed tEnd >= lapTime), so every time from 0 to the lap time lies between two samples.
-//
-// Packed format (little-endian), version 1:
+// Ghost laps: the car's pose recorded through a lap (Timing runs a GhostRecorder), packed small for localStorage, and
+// read back with interpolation for playback (ghostCar.ts draws it).
+
+// Packed format, little-endian, version 1 (public/ghosts/ and localStorage hold it: a change needs a new version):
 //   u8 version, f64 lapTime, f64 t0, f64 h (sample spacing, s), f64 tEnd, u32 n, i32 x, y, z of sample 0 (cm),
 //   then n samples of 11 bytes: i16 dx, dy, dz (cm, from the sample before; 0 for sample 0), i16 yaw (2^15 per pi),
 //   i8 pitch, i8 roll (0.25 deg), i8 steer (0.01 rad).
-// Quantisation: position 5 mm, yaw 0.003 deg, pitch and roll 0.125 deg, steer 0.005 rad (half a step each).
-// Stored as base64 under the best-times key + GHOST_SUFFIX; it is only used if its lap time is the stored best lap.
-// ============================================================================
 export const GHOST_TICKS = 12;                   // physics ticks per sample (10 Hz)
 export const GHOST_SUFFIX = '.ghost';
 const VERSION = 1, HEADER = 49, SAMPLE = 11;
-const MAX_SAMPLES = Math.round((30 * 60) / (GHOST_TICKS * DT));   // 30 minutes: a longer lap is not kept
+const MAX_SAMPLES = Math.round((30 * 60) / (GHOST_TICKS * DT));
 const POS_Q = 100, YAW_Q = 32768 / Math.PI, TILT_Q = 180 / Math.PI / 0.25, STEER_Q = 100;
-const STRIDE = 7;                                // recorder: x, y, z, yaw, pitch, roll, steer
+const STRIDE = 7;
 
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
-// Records one lap at a time: begin() at the line, tick() every physics tick after it, finish() at the line again.
 export class GhostRecorder {
-  private buf = new Float64Array(1200 * STRIDE);   // grows (doubling) for laps over 2 minutes
+  private buf = new Float64Array(1200 * STRIDE);
   n = 0;
-  private j = 0;                                   // ticks since the first sample (the start of the tick the lap began in)
+  private j = 0;
   private t0 = 0; private tEnd = 0; private lapTime = 0;
   private active = false; private overflow = false;
 
@@ -45,7 +36,6 @@ export class GhostRecorder {
     if (!this.active) return;
     if (++this.j % GHOST_TICKS === 0) this.push(car.pos, car.quat, car.steer);
   }
-  // The lap ended in the tick just run: its last sample is the pose now, tEnd seconds into the lap.
   finish(car: Vehicle, tEnd: number, lapTime: number) {
     if (!this.active) return;
     this.active = false;
@@ -81,7 +71,7 @@ export class GhostRecorder {
 
   private push(p: THREE.Vector3, q: THREE.Quaternion, steer: number) {
     if (this.n >= MAX_SAMPLES) { this.overflow = true; return; }
-    if ((this.n + 1) * STRIDE > this.buf.length) {   // once per 2 minutes of lap beyond the first
+    if ((this.n + 1) * STRIDE > this.buf.length) {
       const grown = new Float64Array(this.buf.length * 2); grown.set(this.buf); this.buf = grown;
     }
     _e.setFromQuaternion(q, 'YXZ');
@@ -91,17 +81,14 @@ export class GhostRecorder {
 }
 const clampI8 = (v: number) => Math.max(-127, Math.min(127, Math.round(Number.isFinite(v) ? v : 0)));
 
-// A recorded lap, ready to play back. Angles are in radians, yaw unwrapped (continuous); dist is the distance
-// travelled from sample 0 (wheel spin).
 export interface GhostLap {
   readonly lapTime: number; readonly t0: number; readonly h: number; readonly tEnd: number; readonly n: number;
   readonly x: Float64Array; readonly y: Float64Array; readonly z: Float64Array;
   readonly yaw: Float64Array; readonly pitch: Float64Array; readonly roll: Float64Array; readonly steer: Float64Array;
   readonly dist: Float64Array;
-  readonly bytes: number;                        // packed size
+  readonly bytes: number;
 }
 
-// A packed lap read back, or null if it is not one (wrong version, truncated, inconsistent, non-finite).
 export function unpackGhost(data: Uint8Array): GhostLap | null {
   if (data.length < HEADER) return null;
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -142,29 +129,24 @@ export function ghostPose(g: GhostLap, t: number, out: GhostPose): GhostPose {
 }
 const sampleTime = (g: GhostLap, k: number) => (k >= g.n - 1 ? g.tEnd : g.t0 + k * g.h);
 const lin = (p: Float64Array, i: number, u: number) => p[i] + (p[i + 1] - p[i]) * u;
-// Between samples i and i + 1 (times ta, tb) with the tangents through their neighbours i0 and i3.
 function hermite(p: Float64Array, i0: number, i: number, i3: number, t0: number, ta: number, tb: number, t3: number, u: number) {
   const span = tb - ta, m1 = (p[i + 1] - p[i0]) / (tb - t0), m2 = (p[i3] - p[i]) / (t3 - ta);
   const u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * p[i] + (u3 - 2 * u2 + u) * span * m1 + (-2 * u3 + 3 * u2) * p[i + 1] + (u3 - u2) * span * m2;
 }
 
-// ---------------- The autopilot's lap ----------------
-// The Ghost car setting's Autopilot choice: the lap the game's own driver sets in `car` at `track` from the flying
-// start (the trained policy's first lap where the car has one for the circuit, else the built-in autopilot's with TC
-// on), a packed lap as above in public/ghosts/. The lap tests write and check the files (test/autoGhost.ts).
+// The Ghost car setting's Autopilot choice: the lap the game's own driver sets in `car` at
+// `track` from the flying start (the trained policy's first lap where the car has one for the circuit, else the
+// built-in autopilot's with TC on), a packed lap as above in public/ghosts/.
 export const autoGhostFile = (car: string, track: string) => `ghosts/${car}-${track}.bin`;
 // Fetched from `base` (the page's base URL); null if it is not there or is not a lap (the ghost is then not drawn).
 export async function loadAutoGhost(base: string, car: string, track: string, get: typeof fetch = fetch): Promise<GhostLap | null> {
   try {
-    // (no-cache: the files are replaced in place when the physics or a policy changes; the service worker leaves
-    // them to the network)
     const r = await get(base + autoGhostFile(car, track), { cache: 'no-cache' });
     return r.ok ? unpackGhost(new Uint8Array(await r.arrayBuffer())) : null;
   } catch { return null; }
 }
 
-// ---------------- Storage ----------------
 function toBase64(b: Uint8Array) {
   let s = '';
   for (let i = 0; i < b.length; i += 0x4000) s += String.fromCharCode(...b.subarray(i, i + 0x4000));
@@ -178,7 +160,6 @@ function fromBase64(s: string): Uint8Array | null {
   } catch { return null; }
 }
 
-// The saved ghost for a best-times key, if it is readable and is the recording of `bestLap`.
 export function loadGhost(storeKey: string, bestLap: number | null): GhostLap | null {
   if (bestLap == null) return null;
   try {
@@ -192,7 +173,7 @@ export function loadGhost(storeKey: string, bestLap: number | null): GhostLap | 
 export function saveGhost(storeKey: string, data: Uint8Array | null): boolean {
   const key = storeKey + GHOST_SUFFIX;
   try {
-    localStorage.removeItem(key);   // the old one is stale anyway, and its room may be what the new one needs
+    localStorage.removeItem(key);
     if (data) localStorage.setItem(key, toBase64(data));
     return true;
   } catch {

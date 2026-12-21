@@ -1,61 +1,55 @@
 import type { CarId } from '../cars';
 import type { TrackId } from '../tracks';
 
-// ============================================================================
-// RL environment configuration: every number the environment uses, with its default. docs/ai-env.md documents each
-// field; the worker sends the defaults in its handshake. A partial config is merged over the defaults (mergeConfig).
-// ============================================================================
-
 export interface ObsConfig {
-  lookahead: number;           // track samples ahead of the car
-  lookMinM: number;            // the samples reach lookMinM + lookSecs x forward speed ahead...
+  lookahead: number;
+  lookMinM: number;
   lookSecs: number;
-  lookPow: number;             // ...sample k of n (1..n) at reach x (k/n)^lookPow: denser near the car
+  lookPow: number;
 }
 
-export interface RewardConfig {
-  progress: number;            // per metre of centreline progress (only while the car is on the track, out of the pit lane)
+interface RewardConfig {
+  progress: number;
   wallHit: number;             // per m/s of the hardest impact speed into a wall during the step
-  wallContact: number;         // per step with any wall contact
+  wallContact: number;
   offTrack: number;            // per second with all four wheels past the track limits (the game's definition)
   pitLane: number;             // per second in the pit lane (the game's definition: Timing's PIT LANE rule)
-  steerSmooth: number;         // x (steer action - previous steer action)^2
-  pedalSmooth: number;         // x (pedal action - previous pedal action)^2
-  terminal: number;            // once, on a termination (not on a truncation)
+  steerSmooth: number;
+  pedalSmooth: number;
+  terminal: number;
 }
 
-export interface TerminationConfig {
-  wrongWayM: number;           // terminated once this many metres behind the furthest point reached (0: off)
-  stuckSecs: number;           // terminated after this long below stuckSpeed (0: off)
+interface TerminationConfig {
+  wrongWayM: number;
+  stuckSecs: number;
   stuckSpeed: number;          // m/s
   wallImpactMs: number;        // terminated on a wall hit at least this fast (m/s; 0: off)
 }
 
 export type StartMode = 'random' | 'flying';
 
-// How an episode starts. Track and car: one id, or a list to draw from uniformly.
-export interface ResetConfig {
+interface ResetConfig {
   tracks: TrackId[];
   cars: CarId[];
   flyingProb: number;          // chance of the game's flying start instead of a random one ('random' start mode)
-  start: StartMode;            // 'flying' always uses the flying start
+  start: StartMode;
   speedFrac: [number, number]; // random start: speed drawn from this range, x the autopilot's planned speed there
-  latFrac: number;             // random start: lateral offset drawn from +-latFrac x (half-width - latMarginM)
+  latFrac: number;
   latMarginM: number;
   headingMax: number;          // random start: heading error drawn from +-headingMax (rad)
-  eval: boolean;               // evaluation: flying start, the episode ends (truncated) when the first timed lap is done
+  eval: boolean;
 }
 
 export interface EnvConfig {
   actionHz: number;            // policy rate: 120 / actionHz physics ticks per action (must divide 120)
   actionMode: 'absolute' | 'delta';
-  deltaScale: [steer: number, pedal: number];   // delta mode: change per step at action 1
-  steerRate: number;           // the steering command slews at most this many full locks per second
-  pedalRate: number;           // pedal axis slew limit, units per second (0: none)
-  tc: boolean;                 // traction control (ABS is always on: neither engine can turn it off)
-  episodeSecs: number;         // truncated after this much sim time (eval episodes: evalSecs)
+  deltaScale: [steer: number, pedal: number];
+  steerRate: number;
+  pedalRate: number;
+  tc: boolean;
+  episodeSecs: number;
   evalSecs: number;
-  cacheSessions: number;       // physics worlds kept per environment (one per circuit, about 10 MB each); performance only
+  cacheSessions: number;
   obs: ObsConfig;
   reward: RewardConfig;
   termination: TerminationConfig;

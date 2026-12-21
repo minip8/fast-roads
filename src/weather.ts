@@ -7,72 +7,42 @@ import { applyBase, disposeEnvLamps, envLamps, fogForDisplay, LOOKS, type LightB
 import { clamp, lerp } from './util';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// Weather as the player sees and hears it, from two numbers that the game sets every frame (`set`):
-//   rain      0..1  0 a dry sky, 1 a downpour: cloud, light, fog, falling rain, drops on the lens, the rain's sound
-//   wetness   0..1  the track: 0 dry, about 0.3 damp, 1 standing water: the road's look, spray, wet tyre sound
-// They are independent (the track stays wet for minutes after the rain stops). Visuals and sound only: the grip is
-// the physics' business. `weatherLook` maps them to everything drawn (tested on its own).
-//
-// Nothing is built while both are 0, and the scene is then exactly the dry one: the first non-zero value builds what
-// is needed (rain, spray, the wet road's material, overcast reflections), and when both are back at 0 every change
-// is undone and everything built is freed. The shown values ease towards the set ones over a few seconds (the first
-// `set` is taken at once), so a sudden change does not pop.
-//
-//   sky:    the sky shader's WEATHER define (scenery.ts buildSky) while overcast: grey cloud deck, horizon in the fog
-//   light:  sun and its shadows fade behind the cloud, the hemisphere light turns grey; fog thickens and greys
-//   road:   the road mesh (and the pit lane's) swaps to a wet copy of its material (darker, glossy, reflecting the sky; patchy when damp;
-//           puddles with standing water); kerbs and lines glossier, grass, gravel and walls darker
-//   reflections: the cars' and the wet road's environment map is the sky's again, made overcast (a few cached
-//           levels, made as the weather crosses them)
-//   rain.ts:  streaks round the camera, drops on the lens/visor (Onboard, Driver);  spray.ts: spray behind every car
-//   weatherAudio.ts: rain and wet tyres, through the sound graph (EngineAudio.weather)
-// The Weather effects setting (`quality`) scales the particles; the sky, light and road cost nothing extra.
-//
-// The weather works on the time of day (timeOfDay.ts): the stage's `light` is the dry base for the look shown (its
-// fog, key light and sky light, the greys its cloud and rain turn to, whether cloud hides the key light: the sun, yes;
-// the floodlights at night, no), read every frame; when it is dry again the base is put back as it is then.
-// ============================================================================
-export interface WeatherState { rain: number; wetness: number }
+interface WeatherState { rain: number; wetness: number }
 export type WeatherQuality = 'full' | 'reduced' | 'off';
 
 // Particle budgets per Weather effects setting: rain streaks, spray puffs (and the share of them thrown), lens drops.
-export const WEATHER_BUDGET: Record<WeatherQuality, { streaks: number; spray: number; sprayShare: number; lens: boolean }> = {
+const WEATHER_BUDGET: Record<WeatherQuality, { streaks: number; spray: number; sprayShare: number; lens: boolean }> = {
   full: { streaks: 9000, spray: 1800, sprayShare: 1, lens: true },
   reduced: { streaks: 3500, spray: 700, sprayShare: 0.5, lens: false },
   off: { streaks: 0, spray: 0, sprayShare: 0, lens: false },
 };
 
-export const FOG_DENSITY = 0.00042;   // the dry fog of the plain day (timeOfDay.ts LOOKS.clear)
+const FOG_DENSITY = 0.00042;
 const EASE = 4;                       // s: time constant of the shown values following the set ones
 const SPRAY_FAR = 400;                // m: cars further from the camera throw no spray (the fog has them)
-const ENV_LEVELS = 5;                 // overcast reflection maps, made as the weather reaches each
+const ENV_LEVELS = 5;
 const ENV_SIZE = 128;
 const OWN_SPRAY = 0.5;                // the player's own spray is fainter: the chase cameras sit in it, and the car must show
 
-export interface WeatherLook {
+interface WeatherLook {
   overcast: number;      // cloud cover 0..1 (sky, reflections)
   sun: number;           // share of the sun's light (and so of its shadows' depth)
   hemi: number;          // the sky light's intensity, a factor on the dry one
-  fogDensity: number;    // FogExp2
-  fog: [number, number, number];   // fog and horizon colour, display space
+  fogDensity: number;
+  fog: [number, number, number];
   mist: [number, number, number];  // the colour rain and spray are lit to, display space (the fog's, lighter under floodlights)
   wet: number;           // the road's wet look 0..1: darker, glossy
   puddles: number;       // standing water 0..1
   spray: number;         // water thrown up 0..1
   rain: number;          // falling rain 0..1
 }
-export const newLook = (): WeatherLook => ({ overcast: 0, sun: 1, hemi: 1, fogDensity: FOG_DENSITY, fog: [...LOOKS.clear.horizon], mist: [...LOOKS.clear.horizon], wet: 0, puddles: 0, spray: 0, rain: 0 });
+const newLook = (): WeatherLook => ({ overcast: 0, sun: 1, hemi: 1, fogDensity: FOG_DENSITY, fog: [...LOOKS.clear.horizon], mist: [...LOOKS.clear.horizon], wet: 0, puddles: 0, spray: 0, rain: 0 });
 // What weatherLook needs of the time of day (a LightBase; the plain day's by default).
-export type WeatherBase = Pick<LightBase, 'fogDisplay' | 'fogDensity' | 'overcastFog' | 'rainFog' | 'mistLift'>;
+type WeatherBase = Pick<LightBase, 'fogDisplay' | 'fogDensity' | 'overcastFog' | 'rainFog' | 'mistLift'>;
 const DAY: WeatherBase = { fogDisplay: LOOKS.clear.horizon, fogDensity: FOG_DENSITY, overcastFog: LOOKS.clear.overcastFog, rainFog: LOOKS.clear.rainFog, mistLift: 0 };
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-// What rain and wetness look like. Light rain (0.3) already has a grey sky and no sun; heavier rain darkens and
-// thickens the fog (a downpour leaves a few hundred metres). The road looks wet from damp on (patchily: weather.ts),
-// spray comes in once there is a film of water, and puddles with standing water. The fog's colours are the time of
-// day's (`base`): its dry horizon, and the greys of its cloud and rain.
-export function weatherLook(rain: number, wetness: number, out: WeatherLook = newLook(), base: WeatherBase = DAY): WeatherLook {
+function weatherLook(rain: number, wetness: number, out: WeatherLook = newLook(), base: WeatherBase = DAY): WeatherLook {
   rain = clamp(rain, 0, 1); wetness = clamp(wetness, 0, 1);
   const o = 1 - (1 - clamp(rain / 0.4, 0, 1)) ** 2;
   out.overcast = o;
@@ -102,13 +72,13 @@ export function weatherFromUrl(params: URLSearchParams): WeatherState | null {
 }
 
 // What the weather changes on the stage (stage.ts's Stage has it all; tests pass their own, without a renderer).
-export interface WeatherStage {
+interface WeatherStage {
   renderer: THREE.WebGLRenderer | null;
-  light: LightBase;             // the time of day: the dry values the weather starts from and puts back
+  light: LightBase;
   scene: THREE.Scene; camera: THREE.PerspectiveCamera;
   sky: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight;
-  env: THREE.Texture | null;    // the dry environment map (cars)
+  env: THREE.Texture | null;
   surfaces: {
     road: THREE.Mesh; roadMat: THREE.MeshStandardMaterial; lineMat: THREE.MeshStandardMaterial; kerbMat: THREE.MeshStandardMaterial;
     laneRoads?: readonly THREE.Mesh[];   // the pit lane's road (pitLaneMesh.ts), in the road's material: wet with it
@@ -116,15 +86,14 @@ export interface WeatherStage {
   };
 }
 // What update reads each frame: the camera mode (lens drops), the session's cars and other players' cars (spray).
-export interface WeatherCamera { readonly mode: string; readonly lookBack: boolean }
-export interface WeatherCars { readonly car: Vehicle; readonly others: readonly { readonly car: Vehicle }[] }
-export interface WeatherRemote { readonly drawn: readonly SprayCar[] }
+interface WeatherCamera { readonly mode: string; readonly lookBack: boolean }
+interface WeatherCars { readonly car: Vehicle; readonly others: readonly { readonly car: Vehicle }[] }
+interface WeatherRemote { readonly drawn: readonly SprayCar[] }
 
-// Everything built while the weather is not dry, and the dry values it changed.
 interface Built {
   base: { colors: Map<THREE.MeshStandardMaterial, THREE.Color>; rough: Map<THREE.MeshStandardMaterial, number> };
   wetRoad: THREE.MeshStandardMaterial; roadU: { uWet: { value: number }; uPuddle: { value: number }; uPuddleMap: { value: THREE.Texture } };
-  wetOn: boolean;     // the road wears the wet material, kerbs and lines reflect
+  wetOn: boolean;
   streaks: RainStreaks | null; lens: LensDrops | null; spray: Spray | null; budget: WeatherQuality | null;
   env: { level: number; maps: (THREE.Texture | null)[]; scene: THREE.Scene | null; current: THREE.Texture | null; recheck: number };
   car: { cockpit: object | null; box: THREE.Box3 };
@@ -143,14 +112,11 @@ export class Weather {
 
   constructor(private readonly stage: WeatherStage, private readonly sound?: { readonly weather: WeatherState }) {}
 
-  // The weather now (every frame, or whenever it changes). The first call is shown at once, later ones are eased to.
   set(s: Readonly<WeatherState>) {
     this.target.rain = clamp(s.rain || 0, 0, 1); this.target.wetness = clamp(s.wetness || 0, 0, 1);
     if (!this.started) { this.started = true; this.shown.rain = this.target.rain; this.shown.wetness = this.target.wetness; }
   }
-  // The values shown now (eased).
   get state(): Readonly<WeatherState> { return this.shown; }
-  // What is built (tests, measurements): nothing while dry.
   get parts() {
     const b = this.built;
     return b ? { streaks: !!b.streaks, lens: !!b.lens, spray: !!b.spray, wetRoad: b.wetOn, envMaps: b.env.maps.filter(Boolean).length } : null;
@@ -175,10 +141,8 @@ export class Weather {
     this.particles(b, look, dt, cam, cars, remote);
   }
 
-  // Undo everything and free it (also what update does once both values are back at 0).
   dispose() { if (this.built) this.teardown(); }
 
-  // ------------------------------------------------------------------------
   private build(): Built {
     const st = this.stage, sf = st.surfaces;
     const colors = new Map<THREE.MeshStandardMaterial, THREE.Color>(), rough = new Map<THREE.MeshStandardMaterial, number>();
@@ -242,8 +206,6 @@ export class Weather {
     sf.lineMat.roughness = lerp(base.rough.get(sf.lineMat)!, 0.3, w); sf.lineMat.envMapIntensity = 0.8 * w;
   }
 
-  // The road onto its wet material and back; kerbs and lines get the reflections (each a shader change, so only
-  // when the road gets wet or dries).
   private wetSurfaces(b: Built, on: boolean) {
     const sf = this.stage.surfaces, env = b.env.current;
     b.wetOn = on;
@@ -261,7 +223,7 @@ export class Weather {
     const level = Math.round((0.6 * look.overcast + 0.4 * look.rain) * ENV_LEVELS);
     e.recheck -= dt;
     if (level === e.level && e.recheck > 0) return;
-    e.recheck = 1;   // again each second: catches cars built since (a car switch, another player) with an old map
+    e.recheck = 1;
     e.level = level;
     let map = level === 0 ? this.stage.env : e.maps[level];
     if (!map) {
@@ -271,7 +233,7 @@ export class Weather {
         const ground = new THREE.Mesh(new THREE.CircleGeometry(45, 32), new THREE.MeshBasicMaterial({ color: this.stage.light.envGround.clone().multiplyScalar(0.7) }));
         ground.name = 'envGround'; ground.rotation.x = -Math.PI / 2; ground.position.y = -2;
         e.scene.add(ground);
-        if (this.stage.light.lamps > 0) e.scene.add(envLamps(this.stage.light.lamps));   // the floodlights in the wet road
+        if (this.stage.light.lamps > 0) e.scene.add(envLamps(this.stage.light.lamps));
       }
       const pmrem = new THREE.PMREMGenerator(renderer);
       map = e.maps[level] = pmrem.fromScene(e.scene, 0.02, 0.1, 100, { size: ENV_SIZE }).texture;
@@ -280,7 +242,6 @@ export class Weather {
     this.useEnv(b, map);
   }
 
-  // Every material reflecting one of our maps (cars, the wet road, kerbs, lines) onto `map`; new cars get it too.
   private useEnv(b: Built, map: THREE.Texture | null) {
     const ours = new Set<THREE.Texture | null>([this.stage.env, ...b.env.maps]);
     this.stage.scene.traverse((o) => {
@@ -303,7 +264,6 @@ export class Weather {
   private particles(b: Built, look: WeatherLook, dt: number, cam: WeatherCamera, cars: WeatherCars, remote?: WeatherRemote | null) {
     const st = this.stage, q = WEATHER_BUDGET[this.quality];
     if (b.budget !== this.quality) { this.dropParticles(b); b.budget = this.quality; }
-    // rain round the camera
     if (q.streaks && look.rain > 0) {
       if (!b.streaks) st.scene.add((b.streaks = new RainStreaks(q.streaks)).mesh);
       const car = cars.car, mc = b.car;
@@ -312,13 +272,11 @@ export class Weather {
       b.streaks.update(dt, look.rain, st.camera, height, car.vel, display(_c, look.mist, 1.3),
         { root: car.mesh.root, box: mc.box });
     } else if (b.streaks) { b.streaks.dispose(); b.streaks = null; }
-    // drops on the lens or visor
     if (q.lens && (look.rain > 0 || b.lens)) {
       if (!b.lens) { st.scene.add((b.lens = new LensDrops()).mesh); st.camera.layers.enable(LENS_LAYER); }
       const lensCam = (cam.mode === 'onboard' || cam.mode === 'driver') && !cam.lookBack;
       b.lens.update(dt, look.rain, lensCam, Math.abs(cars.car.speedF), st.camera.aspect, display(_c, look.mist, 1.15), _c3.setRGB(0.16, 0.17, 0.18));
     }
-    // spray behind the cars
     if (q.spray && look.spray > 0) {
       if (!b.spray) st.scene.add((b.spray = new Spray(q.spray)).mesh);
       const p = st.camera.position, far2 = SPRAY_FAR * SPRAY_FAR, sp = b.spray;
@@ -340,7 +298,6 @@ export { fogForDisplay, toneMap } from './timeOfDay';
 // The particles' shaders write display-space colours (as the sky's and the dust's do): the fog's colour, brighter.
 const display = (c: THREE.Color, fog: Readonly<RGB>, k: number) => c.setRGB(Math.min(1, fog[0] * k), Math.min(1, fog[1] * k), Math.min(1, fog[2] * k));
 
-// A Vehicle as a spray source (one object per vehicle, reused).
 const sprayOf = new WeakMap<Vehicle, SprayCar>();
 function asSpray(v: Vehicle): SprayCar {
   let s = sprayOf.get(v);
@@ -348,13 +305,11 @@ function asSpray(v: Vehicle): SprayCar {
   return s;
 }
 
-// ============================================================================
 // The wet road: a copy of the road's material whose shader darkens it and makes it glossy by uWet (patchily while
 // only damp: the water lies unevenly), and adds puddles by uPuddle: a tiling noise map in world metres, sampled at
 // two scales so the tiling does not show, thresholded lower the more water there is; a puddle is darker and nearly a
-// mirror for the sky. Only the road mesh wears it, and only while the track is wet.
-// ============================================================================
-export function wetRoadMaterial(base: THREE.MeshStandardMaterial) {
+// mirror for the sky.
+function wetRoadMaterial(base: THREE.MeshStandardMaterial) {
   const material = base.clone();
   const uniforms = { uWet: { value: 0 }, uPuddle: { value: 0 }, uPuddleMap: { value: puddleMap() as THREE.Texture } };
   material.onBeforeCompile = (sh) => {
@@ -378,7 +333,7 @@ export function wetRoadMaterial(base: THREE.MeshStandardMaterial) {
 }
 
 // 128 x 128 tiling value noise (three octaves), 0..255 in the red channel.
-export function puddleMap() {
+function puddleMap() {
   const n = 128, data = new Uint8Array(n * n * 4);
   const octaves = [[8, 0.55], [16, 0.3], [32, 0.15]] as const;
   const grids = octaves.map(([g]) => Float32Array.from({ length: g * g }, () => Math.random()));

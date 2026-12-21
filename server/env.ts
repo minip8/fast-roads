@@ -1,12 +1,7 @@
 import { RELAY_DEFAULTS, type RelayOptions } from './relay';
 
-// ============================================================================
-// The relay settings both servers read from their environment (process.env for `npm run server`, the Worker's
-// `vars` on Cloudflare), checked the same way: MAX_PLAYERS (1-32, default 8), BATCH_MS (0-100, default 0: relay
-// car states at once; RelayOptions.batchInterval), MIN_LAP_SECS (1-600, default 40: the shortest lap the board
-// takes), WEEKEND_SCALE (0.001-1, default 1: every race-weekend duration, from a settings minute to the host's
-// grace, multiplied by it; for tests, which cannot wait for real sessions). Throws on a bad value.
-// ============================================================================
+// The relay settings both servers read from their environment (process.env for `npm run server`, the Worker's `vars`
+// on Cloudflare), checked the same way.
 export function relayEnv(env: Record<string, unknown>): Partial<Omit<RelayOptions, 'now'>> {
   const num = (k: string, lo: number, hi: number, int: boolean): number | undefined => {
     const raw = env[k];
@@ -25,7 +20,6 @@ export function relayEnv(env: Record<string, unknown>): Partial<Omit<RelayOption
   return out;
 }
 
-// The race-weekend durations of RELAY_DEFAULTS times `k` (the start lights stay a second apart: that is the protocol).
 export function scaledWeekend(k: number): Partial<RelayOptions> {
   const d = RELAY_DEFAULTS;
   return {

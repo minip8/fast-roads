@@ -9,32 +9,29 @@ import { fmtTime } from './util';
 
 export { normaliseSettings } from './net';
 
-// ============================================================================
 // What the menu shows of a multiplayer room, without the DOM: the weekend settings as menu controls (built from
 // src/net/race.ts's lists and ranges, so they cannot drift from what the relay takes), presets (types of weekend that
 // set every option, the tyre wear from the race length and the circuit), tyre life in laps, the weekend and the
-// session under way in plain words, the results tables, the players' states, and RoomLog (what the menu keeps of
-// the room between events: the last qualifying's times). Loaded with netGame.ts (only in a room, so a
-// single-player page never downloads src/net); menu.ts reads it through MenuHost.net.room().
-// ============================================================================
-export type RoomKey = Exclude<keyof RoomSettings, 'circuit'>;
+// session under way in plain words, the results tables, the players' states, and RoomLog (what the menu keeps of the
+// room between events: the last qualifying's times).
+type RoomKey = Exclude<keyof RoomSettings, 'circuit'>;
 export type RoomValue = RoomSettings[RoomKey];
 // The host's options: the `main` ones always shown under the formats, the others behind "More options", by group.
-export type FieldGroup = 'main' | 'sessions' | 'tyres' | 'rules';
+type FieldGroup = 'main' | 'sessions' | 'tyres' | 'rules';
 export const FIELD_GROUPS: [FieldGroup, string][] = [['main', 'The race'], ['sessions', 'Practice and qualifying'], ['tyres', 'Tyres and pit stops'], ['rules', 'Rules']];
 
 export interface RoomField {
   key: RoomKey;
   label: string;
-  hint: string;                                        // one line of plain words
+  hint: string;
   group: FieldGroup;
-  kind: 'choice' | 'step';                             // buttons, or − value + through `options`
+  kind: 'choice' | 'step';
   options: readonly (readonly [RoomValue, string])[];
-  applies?: (s: RoomSettings) => boolean;              // false: it has no effect as the other settings are (dimmed)
+  applies?: (s: RoomSettings) => boolean;
   allowed?: (v: RoomValue, s: RoomSettings) => boolean;   // an option that cannot be chosen as the others are
-  format?: (v: number) => string;                      // steppers: a value as text (also one between the options)
-  shown?: (s: RoomSettings) => string;                 // steppers: the value as shown, when it depends on the others
-  detail?: (s: RoomSettings) => string;                // a line under the hint that depends on the settings
+  format?: (v: number) => string;
+  shown?: (s: RoomSettings) => string;
+  detail?: (s: RoomSettings) => string;
 }
 const stepper = (vals: number[], range: readonly [number, number], format: (v: number) => string) =>
   ({ kind: 'step' as const, format, options: within(vals, range).map((v) => [v, format(v)] as const) });
@@ -45,37 +42,32 @@ const MINUTES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 45, 50, 60, 75
 const LAPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 99];
 const FINISH_SECS = [30, 45, 60, 90, 120, 180, 240, 300, 420, 600];
 const n = (v: number, one: string, many = one + 's') => `${v} ${v === 1 ? one : many}`;
-export const fmtSecs = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 6) / 10} min`);
+const fmtSecs = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 6) / 10} min`);
 const QUALIFYING_TEXT: Record<RoomSettings['qualifying'], string> = { none: 'None', timed: 'Timed', oneShot: 'One shot' };
 const GRID_TEXT: Record<RoomSettings['grid'], string> = { qualifying: 'Qualifying', random: 'Random', reversed: 'Reversed', joinOrder: 'Join order' };
 const WEATHER_TEXT: Record<RoomSettings['weather'], string> = { dry: 'Dry', damp: 'Damp', wet: 'Wet', changeable: 'Changeable', random: 'Random' };
 const carName = (id: string) => (id in CARS ? CARS[id as CarId].name : id);
 
-// ---------------------------------------------------------------------------- tyre life
-// About how many laps a fresh set lasts: the F1's at Melbourne (5.278 km) at wear rate 1, per km (README, Race
-// conditions; weekend.ts tyreLife uses the same numbers). Every car's wear is scaled to about the F1's
-// (CarInfo.race.wearScale), so a rate means about the same laps in each; the drift car has one all-weather tyre.
+// About how many laps a fresh set lasts: the F1's at Melbourne (5.278 km) at wear rate 1, per km.
 const MELBOURNE_KM = 5.278;
-export type LifeTyre = 'soft' | 'medium' | 'hard' | 'wet' | 'allweather';
+type LifeTyre = 'soft' | 'medium' | 'hard' | 'wet' | 'allweather';
 const TYRE_LAPS: Record<LifeTyre, number> = { soft: 43, medium: 64, hard: 90, wet: 64, allweather: 60 };
 const circuitKm = (circuit: string) => (circuit in TRACKS ? TRACKS[circuit as TrackId].lengthKm : MELBOURNE_KM);
 export function tyreLaps(tyre: LifeTyre, wear: number, circuit: string): number {
   return (TYRE_LAPS[tyre] * MELBOURNE_KM) / (circuitKm(circuit) * wear);
 }
-export const fmtLaps = (v: number) => (v >= 20 ? `${Math.round(v / 5) * 5}` : v >= 3 ? `${Math.round(v)}` : v.toFixed(1));
+const fmtLaps = (v: number) => (v >= 20 ? `${Math.round(v / 5) * 5}` : v >= 3 ? `${Math.round(v)}` : v.toFixed(1));
 // The tyres a room's settings are about: the drift car's one tyre, wets in the wet, else the slicks.
 const oneTyre = (s: RoomSettings) => !!s.car && s.car in CARS && CARS[s.car as CarId].physics === 'rapier';
 function mainTyre(s: RoomSettings): [LifeTyre, string] {
   if (oneTyre(s)) return ['allweather', 'Tyres'];
   return s.weather === 'wet' ? ['wet', 'Wets'] : ['soft', 'Softs'];
 }
-// "Softs ~7 laps": what the race is run on, at the settings' wear and circuit.
 export function tyreLifeShort(s: RoomSettings, wear = s.tyreWear): string {
   const [t, name] = mainTyre(s);
   return `${name} ~${fmtLaps(tyreLaps(t, wear, s.circuit))} laps`;
 }
-// Every slick (or the one tyre) here, in a line.
-export function tyreLifeLong(s: RoomSettings, wear = s.tyreWear): string {
+function tyreLifeLong(s: RoomSettings, wear = s.tyreWear): string {
   const at = circuit(s.circuit);
   if (oneTyre(s)) return `A set lasts about ${fmtLaps(tyreLaps('allweather', wear, s.circuit))} laps of ${at}.`;
   const l = (t: LifeTyre) => fmtLaps(tyreLaps(t, wear, s.circuit));
@@ -106,7 +98,6 @@ export const ROOM_FIELDS: readonly RoomField[] = [
     hint: 'Who starts where. Qualifying and reversed need a qualifying session.',
     options: GRID_ORDERS.map((v) => [v, GRID_TEXT[v]] as const),
     allowed: (v, s) => s.qualifying !== 'none' || (v !== 'qualifying' && v !== 'reversed') },
-  // (most life first, so + means longer-lasting tyres)
   { key: 'tyreWear', label: 'Tyre life', group: 'tyres', kind: 'step', hint: 'Shorter-lived tyres make pit stops and tyre choice matter.',
     format: (v) => `×${v} wear`, options: [...TYRE_WEAR].reverse().map((v) => [v, `×${v} wear`] as const),
     shown: (s) => tyreLifeShort(s), detail: (s) => `${tyreLifeLong(s)} Wear ×${s.tyreWear} (×1 is real).` },
@@ -123,7 +114,6 @@ export const ROOM_FIELDS: readonly RoomField[] = [
     ...stepper(FINISH_SECS, SETTING_RANGES.finishSecs, fmtSecs) },
 ];
 
-// The option shown for a value (a value between the options, which the relay can hold, shows as itself).
 export function optionLabel(f: RoomField, v: RoomValue): string {
   return f.options.find(([o]) => o === v)?.[1] ?? (f.format && typeof v === 'number' ? f.format(v) : String(v));
 }
@@ -133,7 +123,7 @@ export function stepOption(f: RoomField, v: RoomValue, dir: number, s: RoomSetti
   const ok = f.options.filter(([o]) => !f.allowed || f.allowed(o, s)).map(([o]) => o);
   const k = ok.indexOf(v);
   if (k >= 0) return ok[wrap ? (((k + dir) % ok.length) + ok.length) % ok.length : Math.max(0, Math.min(ok.length - 1, k + dir))];
-  if (typeof v === 'number') {   // between options: the nearest one that way
+  if (typeof v === 'number') {
     const nums = ok as number[], up = nums[0] < nums[nums.length - 1];
     const after = (o: number) => (up ? o > v : o < v);
     const next = dir > 0 ? nums.find(after) : [...nums].reverse().find((o) => !after(o));
@@ -142,12 +132,7 @@ export function stepOption(f: RoomField, v: RoomValue, dir: number, s: RoomSetti
   return ok[0] ?? v;
 }
 
-// ---------------------------------------------------------------------------- presets
-// A type of weekend: every option but the circuit and the allowed car. The tyre wear is not fixed but follows from
-// `life`: the race tyre (softs, or wets for a wet race) lasting that share of the race at this circuit, as the
-// strategy wants it (a crude stint model of README's wear and lap-time numbers, a stop costing ~22 s): about 1.4
-// races with no stop to make (the softs just last), 0.65 for one stop, 0.45 for two.
-export interface Preset {
+interface Preset {
   id: string; name: string; blurb: string;
   settings: Omit<RoomSettings, 'circuit' | 'car' | 'tyreWear'>;
   tyre: 'soft' | 'wet';
@@ -168,21 +153,19 @@ export const PRESETS: readonly Preset[] = [
     settings: { ...BASE, practice: 1, qualifying: 'timed', raceLaps: 10, weather: 'wet', finishSecs: 180 } },
 ];
 // A new room's format (the game sets it, with the host's car, when it creates a room).
-export const DEFAULT_PRESET = PRESETS[1];
+const DEFAULT_PRESET = PRESETS[1];
 
 // The preset's wear at a circuit: the allowed step nearest what makes its tyre last `life` races.
-export function presetWear(p: Preset, circuitId: string): number {
+function presetWear(p: Preset, circuitId: string): number {
   const want = (TYRE_LAPS[p.tyre] * MELBOURNE_KM) / (circuitKm(circuitId) * p.life * p.settings.raceLaps);
   return TYRE_WEAR.reduce((a, b) => (Math.abs(Math.log(b / want)) < Math.abs(Math.log(a / want)) ? b : a));
 }
 export const withPreset = (s: RoomSettings, p: Preset): RoomSettings => normaliseSettings({ ...s, ...p.settings, tyreWear: presetWear(p, s.circuit) });
 const PRESET_KEYS = Object.keys(PRESETS[0].settings) as (keyof Preset['settings'])[];
 const matches = (p: Preset, s: RoomSettings) => PRESET_KEYS.filter((k) => p.settings[k] === s[k]).length + (s.tyreWear === presetWear(p, s.circuit) ? 1 : 0);
-// The preset the settings are (circuit and car aside), or null: custom.
 export function presetOf(s: RoomSettings): Preset | null {
   return PRESETS.find((p) => matches(p, s) === PRESET_KEYS.length + 1) ?? null;
 }
-// The preset custom settings are nearest (the one they were most likely made from).
 export function closestPreset(s: RoomSettings): Preset {
   return PRESETS.reduce((a, b) => (matches(b, s) > matches(a, s) ? b : a));
 }
@@ -194,12 +177,10 @@ export function withCircuit(s: RoomSettings, circuitId: string): RoomSettings {
 // A new room's settings: the default format, everyone in the host's car.
 export const newRoomSettings = (s: RoomSettings, car: string): RoomSettings => withPreset({ ...s, car }, DEFAULT_PRESET);
 
-// ---------------------------------------------------------------------------- the weekend, in words
 const QUALI_SHORT: Record<RoomSettings['qualifying'], string> = { none: '', timed: 'qualifying', oneShot: 'one-shot qualifying' };
 const GRID_SHORT: Record<RoomSettings['grid'], string> = { qualifying: 'grid by qualifying', random: 'random grid', reversed: 'reversed grid', joinOrder: 'grid in join order' };
 const stopsText = (k: number) => (k ? n(k, 'stop') : 'no stops');
-// One compact line: what the weekend is ("10 min practice · 10 min qualifying · 15 laps · 1 stop · softs ~10 laps · dry").
-export function weekendSummary(s: RoomSettings, extras = true): string {
+function weekendSummary(s: RoomSettings, extras = true): string {
   const parts: string[] = [];
   if (s.practice) parts.push(`${s.practice > 1 ? `${s.practice} × ` : ''}${s.practiceMinutes} min practice`);
   if (s.qualifying === 'timed') parts.push(`${s.qualifyingMinutes} min ${QUALI_SHORT.timed}`);
@@ -240,8 +221,7 @@ export function weekendFacts(s: RoomSettings): [string, string][] {
   ];
 }
 
-// ---------------------------------------------------------------------------- the session, in words
-export const fmtClock = (secs: number) => {
+const fmtClock = (secs: number) => {
   const t = Math.max(0, Math.ceil(secs)), m = Math.floor(t / 60);
   return `${m}:${String(t - m * 60).padStart(2, '0')}`;
 };
@@ -294,7 +274,6 @@ export function skipLabel(se: SessionInfo): string {
   }
 }
 
-// ---------------------------------------------------------------------------- results tables
 export interface ResultRow { pos: string; player: number; name: string; car: string; laps: string; time: string; best: string; pits: string; penalty: string; out: boolean }
 
 // The race classification as table rows: the winner's total time, the others' gap to it (or laps behind).
@@ -314,15 +293,13 @@ export function raceRows(standings: readonly Standing[]): ResultRow[] {
   });
 }
 
-// A board (best laps: lobby, practice, qualifying) as table rows: best lap, and the gap to the fastest.
 export function boardRows(board: readonly BoardEntry[]): ResultRow[] {
   const top = board[0]?.best;
   return board.map((b, k) => ({ pos: String(k + 1), player: b.player, name: b.name, car: carName(b.car), laps: String(b.laps),
     time: k === 0 ? fmtTime(b.best) : `+${(b.best - top).toFixed(3)}`, best: fmtTime(b.best), pits: '', penalty: '', out: b.player === 0 }));
 }
 
-// ---------------------------------------------------------------------------- players
-export type PlayerState = 'you' | 'waiting' | 'driving' | 'menu' | 'pits' | 'spectating' | 'finished' | 'retired' | 'noSignal';
+type PlayerState = 'you' | 'waiting' | 'driving' | 'menu' | 'pits' | 'spectating' | 'finished' | 'retired' | 'noSignal';
 export const PLAYER_STATE_TEXT: Record<PlayerState, string> = {
   you: 'You', waiting: 'Joining', driving: 'On track', menu: 'In the menu', pits: 'In the pits', spectating: 'Spectating',
   finished: 'Finished', retired: 'Retired', noSignal: 'No signal',
@@ -341,9 +318,8 @@ export function playerState(net: NetClient, id: number, now: number): PlayerStat
   return 'driving';
 }
 
-// ---------------------------------------------------------------------------- RoomLog
 // What the menu keeps from the room's events: the last qualifying's times (the board is reset when the race
-// starts), kept until the next weekend starts. Fed every event, in order (main.ts).
+// starts), kept until the next weekend starts.
 export class RoomLog {
   qualifying: BoardEntry[] | null = null;
   qualifyingOneShot = false;
@@ -354,7 +330,7 @@ export class RoomLog {
     if (e.type === 'board') this.board = e.board;
     else if (e.type === 'session') {
       const was = e.before.phase, now = e.session.phase;
-      if (was === 'lobby' && now !== 'lobby') this.qualifying = null;            // a new weekend
+      if (was === 'lobby' && now !== 'lobby') this.qualifying = null;
       if (was === 'qualifying' && now !== 'qualifying') { this.qualifying = this.board.slice(); this.qualifyingOneShot = e.before.oneShot; }
       this.phase = now;
     }
@@ -362,9 +338,6 @@ export class RoomLog {
   get inPhase() { return this.phase; }
 }
 
-// ---------------------------------------------------------------------------- why a room could not be entered
-// What to tell the player when the relay refused the hello (code: ERROR), or nothing came of it. offer: the one
-// thing to do about it, if there is one.
 export type JoinOffer = 'reload' | 'create' | 'retry';
 export function joinErrorText(code: number | null, room: string, server: string, relayMessage = ''): { text: string; offer?: JoinOffer } {
   switch (code) {

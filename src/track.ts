@@ -5,26 +5,24 @@ import type { CarId } from './cars';
 import { laneAt, laneLapS, type LanePos, type PitLane } from './pitLane';
 import { dilate, lerp, removeShortRuns, smoothClosed, wrapI } from './util';
 
-// ============================================================================
 // Track: CSV -> smoothed closed spline sampled every ~2 m, with kerbs/gravel/barriers
-// ============================================================================
-export interface RawPoint { x: number; z: number; wl: number; wr: number }
+interface RawPoint { x: number; z: number; wl: number; wr: number }
 
 // Per-sample arrays (index 0..N-1); S has N+1 entries (S[N] = L, the lap length).
 export interface Track {
   N: number; L: number;
-  X: Float64Array; Z: Float64Array;          // centreline
-  S: Float64Array;                           // arc length at each sample
-  TX: Float64Array; TZ: Float64Array;        // unit tangent
+  X: Float64Array; Z: Float64Array;
+  S: Float64Array;
+  TX: Float64Array; TZ: Float64Array;
   NX: Float64Array; NZ: Float64Array;        // unit normal, pointing left
   WL: Float64Array; WR: Float64Array;        // half-widths to the left/right track edge
   K: Float64Array; KS: Float64Array;         // signed curvature (positive = left), and smoothed
   kerbL: Uint8Array; kerbR: Uint8Array; gravelL: Uint8Array; gravelR: Uint8Array;
-  barL: Float64Array; barR: Float64Array;    // barrier offset from the centreline
+  barL: Float64Array; barR: Float64Array;
   barLValid: Uint8Array; barRValid: Uint8Array;
   nearestDist: (x: number, z: number) => number;
-  speedProfiles?: Partial<Record<CarId, Float64Array>>;   // autopilot cache
-  gripProfiles?: Map<string, Float64Array>;   // ...for worn tyres or a wet track (speedPlan)
+  speedProfiles?: Partial<Record<CarId, Float64Array>>;
+  gripProfiles?: Map<string, Float64Array>;
   pit?: PitLane;                             // the circuit's pit lane (circuit.ts; pitLane.ts), in every mode
 }
 
@@ -39,13 +37,12 @@ export function parseCSV(text: string): RawPoint[] {
     if (!t || t[0] === '#' || t[0] === '/') continue;
     const [x, y, wr, wl] = t.split(',').map(Number);
     if ([x, y, wr, wl].some((v) => !isFinite(v))) continue;
-    pts.push({ x, z: -y, wl, wr });          // data y (north) -> world -z
+    pts.push({ x, z: -y, wl, wr });
   }
   return pts;
 }
 
-// street: a street circuit, walled in close (STREET_RUNOFF beyond the edge) with no gravel traps.
-export interface TrackOptions { street?: boolean }
+interface TrackOptions { street?: boolean }
 const STREET_RUNOFF = 3.5;   // m from the track edge to the wall (the kerb and about 2 m of pavement)
 
 export function buildTrack(raw: RawPoint[], { street = false }: TrackOptions = {}): Track {
@@ -104,7 +101,6 @@ export function buildTrack(raw: RawPoint[], { street = false }: TrackOptions = {
   const gravelL = street ? new Uint8Array(N) : removeShortRuns(dilate(mk((i) => KS[i] < -1 / 130), 8, 25), 10);
   const gravelR = street ? new Uint8Array(N) : removeShortRuns(dilate(mk((i) => -KS[i] < -1 / 130), 8, 25), 10);
 
-  // --- barriers: lateral offset from centerline per side, plus validity mask
   const nearestDist = (x: number, z: number) => {
     let bd = Infinity;
     for (let j = 0; j < N; j++) { const dx = x - X[j], dz = z - Z[j]; const d = dx * dx + dz * dz; if (d < bd) bd = d; }
@@ -174,9 +170,9 @@ export function pointAt(tr: Track, s: number, lat = 0): { x: number; z: number; 
 }
 
 // Surface classification. Returns surface index; writes kerb height into res.h.
-export function kerbHeight(e: number, s: number) {
+function kerbHeight(e: number, s: number) {
   const base = e < 0.35 ? 0.006 + 0.039 * (e / 0.35) : lerp(0.045, 0.03, (e - 0.35) / (KERB_W - 0.35));
-  return base + 0.006 * (Math.sin(s * 4.19) > 0 ? 1 : 0);    // rumble strips
+  return base + 0.006 * (Math.sin(s * 4.19) > 0 ? 1 : 0);
 }
 export function surfaceAt(tr: Track, i: number, lat: number, s: number, res: SurfaceRes): number {
   const wl = tr.WL[i], wr = tr.WR[i];
@@ -188,12 +184,11 @@ export function surfaceAt(tr: Track, i: number, lat: number, s: number, res: Sur
   if ((left ? tr.gravelL[i] : tr.gravelR[i]) && e <= KERB_W + GRAVEL_W && lat * (left ? 1 : -1) < bar) return (res.surf = S_GRAVEL);
   return (res.surf = S_GRASS);
 }
-export function trackLimitOut(tr: Track, i: number, lat: number): boolean {
+function trackLimitOut(tr: Track, i: number, lat: number): boolean {
   if (lat > 0) return lat > tr.WL[i] + (tr.kerbL[i] ? KERB_W : LIMIT_TOL_NO_KERB);
   return -lat > tr.WR[i] + (tr.kerbR[i] ? KERB_W : LIMIT_TOL_NO_KERB);
 }
 
-// ---------------------------------------------------------------------------- the pit lane (pitLane.ts)
 const lp: LanePos = { d: 0, off: 0, k: 0 };
 // (x, z) on the pit lane's road between the pit wall's ends (walled off from the track: no projection needed), its lane
 // position in lp.
@@ -228,8 +223,7 @@ export function inPitLane(tr: Track, x: number, z: number, hint = -1, at?: { d: 
 const pos: TrackPos = { i: -1, s: 0, lat: 0 };
 
 // The ground under a wheel at (x, z): its track position (projected near `hint`) in p and its surface in res, and
-// whether it is beyond the track limits. The pit lane's road is asphalt and inside them (the track's own road and kerbs
-// stay as they are where the lane's first and last metres run on them); between the pit wall's ends p is not updated.
+// whether it is beyond the track limits.
 export function wheelGround(tr: Track, x: number, z: number, hint: number, p: TrackPos, res: SurfaceRes): boolean {
   if (inWalledLane(tr, x, z)) { res.surf = S_ASPHALT; res.h = 0; return false; }
   projectOnTrack(tr, x, z, hint, p);
@@ -271,7 +265,6 @@ export function laneWalls(l: PitLane): [Float64Array, 1 | -1 | 0][] {
   const s = l.side;
   return [[l.walls.lane, (-s) as 1 | -1], [l.walls.track, s], [l.walls.outer, s], ...l.walls.joins.map((j) => [j, 0] as [Float64Array, 0])];
 }
-// A wall along a polyline: a cuboid per segment, THICK deep on the solid side (or centred: both).
 const THICK = 0.25;
 function polylineColliders(world: RAPIER.World, pl: Float64Array, side: 1 | -1 | 0): number {
   let count = 0;

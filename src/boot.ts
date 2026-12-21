@@ -1,9 +1,4 @@
-// ============================================================================
-// Entry point. The page (with its "Loading physics…" text) is already painted; this small module checks the browser
-// can run the game, then loads the game itself (three.js, Rapier) with a dynamic import, so a missing feature or a
-// failed download ends in a message with a retry button instead of a page stuck on "Loading". The production build
-// preloads those chunks from index.html, so the extra step costs no round trip (see vite.config.ts).
-// ============================================================================
+// Entry point.
 import { showStartupError, StartupError, unsupportedReason } from './startup';
 
 // Offline support (see src/sw.js), registered once the page has loaded so it doesn't compete with the game download.

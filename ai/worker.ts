@@ -1,9 +1,5 @@
-// ============================================================================
 // RL environment worker: N environments (src/ai/vec.ts) driven over stdin/stdout by a trainer, in the protocol of
-// src/ai/protocol.ts (docs/ai-env.md). Built by `npm run build:env` into build/env/worker.mjs, a single file with
-// the circuits, three.js and Rapier inside; run it with `node build/env/worker.mjs`. stdout carries protocol frames
-// only: everything else (console output from any module included) goes to stderr.
-// ============================================================================
+// src/ai/protocol.ts (docs/ai-env.md).
 import { DEFAULT_CONFIG, mergeConfig, type DeepPartial, type EnvConfig } from '../src/ai/config';
 import { helloJson, jsonFrame, MSG, parseJsonBody, readyJson, resetOkFrame, splitFrames, stepOkFrame } from '../src/ai/protocol';
 import type { ResetOptions } from '../src/ai/env';
@@ -13,7 +9,6 @@ declare const __GAME_COMMIT__: string, __GAME_DIRTY__: boolean, __GAME_BUILT__: 
 
 // stdout is the protocol's: send any stray logging to stderr
 console.log = console.info = console.debug = console.error;
-// The lap timing keeps best times in localStorage: a worker keeps none (every episode starts with empty best times)
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {}, key: () => null, length: 0 },
@@ -55,7 +50,6 @@ async function handle(payload: Uint8Array) {
     case MSG.close:
       vec?.dispose();
       process.exit(0);
-    // falls through (exit does not return)
     default:
       throw new Error(`unknown message type ${type}`);
   }
@@ -77,7 +71,7 @@ async function main() {
       }
     }
   }
-  vec?.dispose();   // stdin closed: the trainer has gone
+  vec?.dispose();
   process.exit(0);
 }
 

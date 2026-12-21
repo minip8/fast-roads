@@ -1,21 +1,5 @@
-// ============================================================================
-// Engine loops: a piston engine's exhaust sound, synthesised into seamless loop buffers that SoundGraph plays the
-// way sample-based racing sims play recordings (one loop per rpm point and load, crossfaded, playbackRate
-// following rpm). Plain JS, no Web Audio, so it runs (and is tested) in Node.
-//
-// Per firing: an exhaust blowdown pulse (fast rise, decay over part of the firing interval) with combustion noise
-// riding on it, into its bank's pipe (a waveguide: the pulse reflects inverted from the open end, which gives the
-// pipe its resonances). A cross-plane V8's banks each fire unevenly (90-180-270 degree gaps), so each bank's pulse
-// train holds half orders of the crank that the two banks together cancel; with side exits the banks reach the
-// listener at different distances and levels, so some of them stay. Fixed differences between cylinders and
-// random cycle-to-cycle variation (much more on the overrun) add the lump. Then the radiated sound (pressure plus
-// its rate of change), saturation (the bark) and a lowpass, both harder on load, with a low resonance of the
-// exhaust and body between them (the weight, fullest on the overrun). Those numbers (SHAPE) are the GT3's; a voice
-// changes any of them (LoopVoice.shape): the F1's flat-plane V8 fires each bank evenly into short pipes, with hard
-// pulses and a bright lowpass, made at twice the sample rate and band-limited, and with common phases (LoopShape.phases).
-// Everything is periodic over the loop: pulses and noise wrap around, and the filters run over the loop twice so
-// only their steady state is kept. loopSteps makes a loop a few ms at a time, so the graph spreads it over frames.
-// ============================================================================
+// Engine loops: a piston engine's exhaust sound, synthesised into seamless loop buffers that SoundGraph plays the way
+// sample-based racing sims play recordings (one loop per rpm point and load, crossfaded, playbackRate following rpm).
 
 export interface LoopVoice {
   firing: number[];            // bank (0 or 1) of each cylinder in firing order; firings are evenly spaced in crank angle
@@ -24,48 +8,45 @@ export interface LoopVoice {
   pipes: [number, number];     // m: exhaust length per bank
   exitGap: number;             // m: how much further the second bank's exit is from the listener
   body: [hz: number, q: number, dbCoast: number, dbLoad: number];   // resonance of the exhaust and body (the GT3's: its weight)
-  level: number;               // gain of the loops into the engine chain (they are all at LOOP_RMS)
+  level: number;
   rough: number;               // slow random level wobble on top of the loops, 0..1
-  crackle: number;             // overrun pop level (0: none)
+  crackle: number;
   whine: [hzPerMs: number, level: number];   // straight-cut gear whine: pitch per m/s of road speed, level (0: none)
   shape?: Partial<LoopShape>;  // the synthesis' numbers, where they differ from SHAPE's (the GT3's)
 }
 
-// How the loops are made. [overrun, full throttle] pairs change with the load.
-export interface LoopShape {
-  pulse: Pair;                 // blowdown pulse height
+interface LoopShape {
+  pulse: Pair;
   rise: Pair;                  // s: pulse rise time (a big charge blows down hard)
-  decay: Pair;                 // pulse decay, in firing intervals
-  jitter: Pair;                // random pulse height variation per firing (the overrun burble)
-  noise: Pair;                 // combustion / flow noise riding on the pulses
+  decay: Pair;
+  jitter: Pair;
+  noise: Pair;
   bright: Pair;                // Hz: radiated lowpass
-  drive: Pair;                 // saturation
-  reflect: Pair;               // pipe end reflection
+  drive: Pair;
+  reflect: Pair;
   bankGain: number;            // the far bank's level at the listener
-  radiateHz: number;           // radiated sound: the pressure and its rate of change weigh the same here
-  spread: [gain: number, deg: number];   // fixed differences between cylinders: height (+-half of it), crank degrees (+-half)
+  radiateHz: number;
+  spread: [gain: number, deg: number];
   oversample: number;          // made at this multiple of the sample rate, then band-limited (the saturation's aliases)
   // The loop's periodic part (its mean engine cycle) given the phases of decaying pulses with this decay (firing
-  // intervals): the same at each order in every loop, so the graph's crossfades between rpm points and loads add
-  // in phase instead of notching out lines where the loops' own phases differ (the pipes' and filters' phase moves
-  // with rpm). 0: the loop's own phases.
+  // intervals).
   phases: number;
 }
 type Pair = readonly [overrun: number, load: number];
 
 export interface EngineLoop {
-  data: Float32Array<ArrayBuffer>;   // mono, at the sample rate it was made for; loops seamlessly
-  rpm: number;                 // the exact rpm it was made at (play at rate = rpm / this)
-  cycles: number;              // engine cycles (two crank turns) in the loop
+  data: Float32Array<ArrayBuffer>;
+  rpm: number;
+  cycles: number;
 }
 
-const LOOP_SECONDS = 1.1;      // long enough that the cycle-to-cycle variation does not audibly repeat
+const LOOP_SECONDS = 1.1;
 const SOUND_SPEED = 520;       // m/s in the hot exhaust
 const AIR_SPEED = 343;         // m/s outside
-export const LOOP_RMS = 0.2;   // every loop is normalised to this level (the graph sets the loudness)
+const LOOP_RMS = 0.2;
 
 // The GT3's, and every voice's where it gives none of its own.
-export const SHAPE: Readonly<LoopShape> = {
+const SHAPE: Readonly<LoopShape> = {
   pulse: [0.3, 1], rise: [0.5e-3, 0.16e-3], decay: [0.22, 0.32], jitter: [0.3, 0.06], noise: [0.12, 0.2],
   bright: [1000, 2800], drive: [0.5, 1.3], reflect: [0.4, 0.45],
   bankGain: 0.6, radiateHz: 1600, spread: [0.3, 3], oversample: 1, phases: 0,
@@ -78,7 +59,6 @@ function scratch(i: number, n: number) {
   const b = work[i].subarray(0, n); b.fill(0); return b;
 }
 
-// Seeded random (mulberry32): the same loops on every run.
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -90,22 +70,14 @@ function rng(seed: number) {
 }
 const lerp = (pair: readonly [number, number], load: number) => pair[0] + (pair[1] - pair[0]) * load;
 
-// One loop at about `rpm`, at load 0 (overrun) to 1 (full throttle). Loops made with the same seed at the same rpm
-// share their firing times, so the graph can crossfade them in phase.
-export function engineLoop(v: LoopVoice, sr: number, rpm: number, load: number, seed = 1): EngineLoop {
-  const steps = loopSteps(v, sr, rpm, load, seed);
-  for (;;) { const r = steps.next(); if (r.done) return r.value; }
-}
-
 // The same, a step at a time (each a few ms at most), so the graph can spread a loop over several frames.
-export function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 1): Generator<void, EngineLoop> {
+function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 1): Generator<void, EngineLoop> {
   const s = v.shape ? { ...SHAPE, ...v.shape } : SHAPE, os = s.oversample, fs = sr * os;
   const cyl = v.firing.length;
-  const base = Math.round(sr * 120 / rpm);                   // samples per engine cycle, whole: the loop is exact
+  const base = Math.round(sr * 120 / rpm);
   const cycles = Math.max(1, Math.round(sr * LOOP_SECONDS / base));
-  const cycle = base * os, n = cycle * cycles, interval = cycle / cyl;   // made at fs
+  const cycle = base * os, n = cycle * cycles, interval = cycle / cyl;
 
-  // Excitation per bank: pulses (the envelope the combustion noise then follows).
   const exc = [scratch(0, n), scratch(1, n)];
   const timing = rng(seed), height = rng(seed * 7 + 3);
   // fixed per-cylinder differences (breathing, runner length): the GT3's +-15% height, +-1.5 crank degrees
@@ -113,7 +85,7 @@ export function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, 
   const cylShift = v.firing.map(() => (timing() - 0.5) * s.spread[1] / 720 * cycle);
   const tr = lerp(s.rise, load) * fs, td = lerp(s.decay, load) * interval;
   const span = Math.ceil(tr * 4 + td * 7), m1 = Math.exp(-1 / tr), m2 = Math.exp(-1 / td);
-  const amp = lerp(s.pulse, load), jit = lerp(s.jitter, load) * (1 + 2000 / rpm) * 0.5;   // more at low rpm
+  const amp = lerp(s.pulse, load), jit = lerp(s.jitter, load) * (1 + 2000 / rpm) * 0.5;
   for (let c = 0; c < cycles; c++) {
     for (let k = 0; k < cyl; k++) {
       const t0 = c * cycle + k * interval + cylShift[k] + (timing() - 0.5) * 0.004 * interval;
@@ -121,7 +93,7 @@ export function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, 
       const e = exc[v.firing[k]];
       const i0 = Math.ceil(t0);
       let r = Math.exp((t0 - i0) / tr), d = a * Math.exp((t0 - i0) / td), j = i0 % n;
-      for (let i = 0; i < span; i++) {   // a (1 - exp(-tau / tr)) exp(-tau / td), by recurrence
+      for (let i = 0; i < span; i++) {
         const p = d * (1 - r);
         e[j] += p;
         r *= m1; d *= m2; if (++j === n) j = 0;
@@ -135,7 +107,7 @@ export function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, 
   for (let b = 0; b < 2; b++) {
     const e = exc[b];
     let prev = 0;
-    for (let i = 0; i < n; i++) {   // xorshift white noise, differenced: hiss rather than rumble
+    for (let i = 0; i < n; i++) {
       ns ^= ns << 13; ns ^= ns >>> 17; ns ^= ns << 5;
       const w = (ns >>> 0) / 2147483648 - 1;
       e[i] += noiseAmp * e[i] * (w - 0.6 * prev); prev = w;
@@ -156,7 +128,6 @@ export function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, 
     yield;
   }
 
-  // Radiated: the pressure (the low burble) plus its rate of change (the edge of each pulse).
   const dk = fs / (2 * Math.PI * s.radiateHz);
   for (let i = 0, prev = out[n - 1]; i < n; i++) { const x = out[i]; out[i] = x + dk * (x - prev); prev = x; }
   highpass(out, fs, 25);
@@ -181,7 +152,7 @@ export function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, 
 }
 
 // Replaces the mean cycle of x (`cycles` of `cycle` samples) by one with the same line amplitudes and the phases of
-// decaying pulses: line h (h / 2 crank order) at -atan(2 pi h decay / cyl). What varies from cycle to cycle stays.
+// decaying pulses: line h (h / 2 crank order) at -atan(2 pi h decay / cyl).
 function* setPhases(x: Float32Array, cycle: number, cycles: number, decay: number, cyl: number) {
   const mean = new Float64Array(cycle), cos = new Float64Array(cycle), sin = new Float64Array(cycle);
   for (let i = 0; i < x.length; i++) mean[i % cycle] += x[i] / cycles;
@@ -219,11 +190,8 @@ function decimate(x: Float32Array, os: number) {
 
 // The loops a voice plays, in order: point k's on-load loop is number 2k, its overrun loop 2k + 1.
 export const loopCount = (v: LoopVoice) => v.rpms.length * 2;
-export const makeLoop = (v: LoopVoice, sr: number, k: number) => engineLoop(v, sr, v.rpms[k >> 1], k & 1 ? 0 : 1, (k >> 1) + 1);
 export const makeLoopSteps = (v: LoopVoice, sr: number, k: number) => loopSteps(v, sr, v.rpms[k >> 1], k & 1 ? 0 : 1, (k >> 1) + 1);
 
-// A pipe as a waveguide: what goes in comes back after the round trip `delay` (samples, fractional), inverted by
-// the open end, a little duller and weaker each time. Run over the periodic input twice; the second pass is kept.
 function pipe(x: Float32Array, y: Float32Array, delay: number, reflect: number, dull: number) {
   const n = x.length, d0 = Math.floor(delay), fr = delay - d0;
   let lp = 0;

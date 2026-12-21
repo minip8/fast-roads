@@ -17,22 +17,12 @@ import { tyreGaugePressureOfGas } from './vendor/sim/tyre-pressure';
 import { straightModeWindows } from './vendor/sim/straight-mode-zones';
 import { SLICK_TRAITS, wetGripFactor, wetnessFromWater } from './vendor/sim/wet-tyres';
 
-// ============================================================================
-// A car on LibreCorsa's engine (src/lc/vendor), as the game sees any car. The engine runs its own fixed 500 Hz
-// steps; each 120 Hz game tick runs four or five of them, with the spec's driver (pedals, steering, aids) around
-// each one. This class owns the gearbox in our conventions (the automatic box's reverse on the brake at a
-// standstill, queued manual shifts, a neutral the engine's box does not have), the 2026 F1's flaps, and turning the
-// engine's state into ours.
-// ============================================================================
+// A car on LibreCorsa's engine (src/lc/vendor), as the game sees any car.
 const H = VehiclePhysics.FIXED_DT;
 const STALL_SHARE = 0.25; // an engine under this share of its idle has stalled (antiStall starts it again)
-const SLIP_MAX = 4;       // VehicleWheel.slip (1 at the grip peak) runs to thousands on a locked wheel: kept to a few times the peak
+const SLIP_MAX = 4;
 
-// VehicleWheel.slip from the engine's wheel: 1 at the tyre's grip peak whichever way it slips. The engine's
-// combinedSlip is the theoretical slip vector's length over the lateral peak slip, but a brush tyre's longitudinal
-// peak comes sooner, at 1 / longStiffnessMult of it (0.85 on the F1's fronts), so pure braking or wheelspin read low.
-// Rescaled along the slip's direction, on the ellipse through both peaks (the combined-slip exponent is 2 on both
-// cars): longMult is 1 for a tyre whose combinedSlip already measures each axis against its own peak.
+// VehicleWheel.slip from the engine's wheel: 1 at the tyre's grip peak whichever way it slips.
 export function peakSlip(e: WheelState, longMult: number) {
   const total = e.combinedSlip * Math.tan(e.peakSlipAngleRad);
   if (!(total > 0) || longMult === 1) return e.combinedSlip;
@@ -44,7 +34,7 @@ export function peakSlip(e: WheelState, longMult: number) {
 // stretch of at least 250 m whose curvature stays within 1/800 m, joined across short gentle kinks), on our samples and
 // smoothed curvature.
 const windows = new WeakMap<Track, readonly { start: number; end: number }[]>();
-export function straightWindows(tr: Track): readonly { start: number; end: number }[] {
+function straightWindows(tr: Track): readonly { start: number; end: number }[] {
   let out = windows.get(tr);
   if (!out) {
     const samples = Array.from({ length: tr.N }, (_, i) => ({ s: tr.S[i], curvature: tr.KS[i] }));
@@ -69,7 +59,6 @@ function lcCompounds(cfg: CarPhysicsConfig): Compound[] {
   return out;
 }
 
-// The tyre state a restart carries into the rebuilt engine while wear is on (all that setTyreBlanketState sets).
 const TYRE_NUMS = ['surfaceTempC', 'coreTempC', 'rimTempC', 'gasTempC', 'wear', 'flatSpotSeverity', 'grainLevel', 'blisterLevel', 'dirtyLevel', 'coldPressurePsi', 'pressurePsi'] as const;
 const TYRE_ARRAYS = ['bandTempsC', 'bandCarcassTempsC', 'bandCoreTempsC', 'circumferentialTempsC', 'circumferentialWear'] as const;
 function copyTyre(from: WheelState, to: WheelState) {
@@ -103,12 +92,11 @@ export class LcCar implements Vehicle {
   // The engine's tyre temperatures, pressures and brake discs; the windows are the compound's (set in build)
   readonly tyres: VehicleTyres & { wheels: LcTyre[]; windowC: [number, number][]; optimalPsi: number[] } =
     { wheels: [new LcTyre(), new LcTyre(), new LcTyre(), new LcTyre()], windowC: [[0, 0], [0, 0]], optimalPsi: [0, 0] };
-  vehicle!: VehiclePhysics;                // replaced on a spawn (placeAt on the grid): read it at call time
+  vehicle!: VehiclePhysics;
   private driver!: EngineDriver;
-  // driver-facing state
   gear = 1; rpm = 0; steer = 0; throttle = 0; brake = 0;
-  tcActive = false; absActive = false;      // the aids cut in on any engine step of the last tick
-  private ersOn = true;                     // ERS deployment (ersDeploy)
+  tcActive = false; absActive = false;
+  private ersOn = true;
   tc = true; manual = false; assist = false;
   pendingShift = 0; shiftDenied = false;
   forceSurface?: number;
@@ -117,18 +105,16 @@ export class LcCar implements Vehicle {
   private revTimer = 0;                     // s the brake has been held at a standstill (reverse after 0.35)
   private shiftBusy = 0;                    // s until the engine has finished the manual shift under way
   private neutral = false;                  // our neutral: the engine's box has none, so its clutch is held open
-  private flapAsked = false;                // the last engine step asked for the flaps (the engine acts on the rising edge)
+  private flapAsked = false;
   private flapPos = 0; private flapPrev = 0; // how far open the drawn flaps are (0..1), this tick and the last (looks only)
-  private ticks = 0;                        // engine steps owed, in 1/(game tick rate) units of a second
+  private ticks = 0;
   private groundFor?: number;               // the forceSurface the engine's ground was built for
-  private spawnS?: number;                  // where the first placement put the car: placing it there again is a spawn
-  private placed = false;                   // placed at all yet (the first placement is a spawn wherever it is)
+  private spawnS?: number;
+  private placed = false;
   private progressI = -1;                   // locateProgress's search hint
   private readonly progress: TrackPos = { i: -1, s: 0, lat: 0 };
   private readonly inp: VehicleInputs = { throttle: 0, brake: 0, steer: 0 };
   private readonly swapped: DriveInput = { throttle: 0, brake: 0, steer: 0, analog: false };
-  // The fitted compound (fitTyres) and, per axle, its data, runtime (wear curve) and the tyres' lateral over
-  // longitudinal peak slip (peakSlip)
   readonly compounds: readonly Compound[];
   compound!: Compound;
   private longMult: [front: number, rear: number] = [1, 1];
@@ -138,7 +124,6 @@ export class LcCar implements Vehicle {
   private conditions: Readonly<Conditions> = TIME_TRIAL;
   readonly tyreWear = [0, 0, 0, 0];
   private plan: GripPlan | null = null;
-  // physics state, refreshed by readState()
   proj: TrackPos = { i: -1, lat: 0, s: 0 };
   pos = new THREE.Vector3(); quat = new THREE.Quaternion(); vel = new THREE.Vector3(); angv = new THREE.Vector3();
   up = new THREE.Vector3(); fwd = new THREE.Vector3(); left = new THREE.Vector3();
@@ -154,7 +139,7 @@ export class LcCar implements Vehicle {
     this.shape = {
       front: Math.max(...probes.map((p) => p.z)), rear: -Math.min(...probes.map((p) => p.z)),
       halfWidth: Math.max(...probes.map((p) => Math.abs(p.x))),
-      mass: v.totalMassKg, yawInertia: ch.inertia.yaw * v.totalMassKg / ch.totalMassKg,   // as setFuelMass scales it
+      mass: v.totalMassKg, yawInertia: ch.inertia.yaw * v.totalMassKg / ch.totalMassKg,
     };
     this.mesh = spec.mesh(spec);
     scene.add(this.mesh.root);
@@ -169,7 +154,6 @@ export class LcCar implements Vehicle {
       config: structuredClone(sp.config), compound: sp.config.compoundSlots[this.compound.id as BaseCompoundSlot], performanceMode: 'RAC',
       airDensity: sp.rho, ambientC: 27,
       drsZones: [], straightZones: sp.straightMode ? straightWindows(tr) : [],
-      // lap progress: the per-lap energy allowances reset when it wraps, and the straights are found by it
       locateProgress: (x, z) => {
         if (!Number.isFinite(x + z)) return Number.NaN;
         this.progressI = locate(tr, x, z, this.progressI, this.progress).i;
@@ -177,13 +161,13 @@ export class LcCar implements Vehicle {
       },
     });
     v.turbocharged = sp.turbo;
-    v.drsFitted = sp.straightMode;          // VehiclePhysics fits flaps by default; the GT3 has none
+    v.drsFitted = sp.straightMode;
     v.drsFlaps = 'front-rear';
     v.drsGatedByDetection = false;          // 2026: every straight, no detection point (gated, the windows never open)
     v.realism = { tyreWearScale: 0, thermalGripScale: 1, fuelUse: false, wetSeverity: 1, coldGarageStart: false };
     this.applyConditions(v);
     v.setFuelMass(sp.fuelKg);
-    v.refreshStaticGeometry();              // spring preloads for that load
+    v.refreshStaticGeometry();
     this.readWindows(v);
     this.vehicle = v;
     this.groundFor = this.forceSurface;
@@ -191,14 +175,9 @@ export class LcCar implements Vehicle {
   }
 
   // Fresh tyres and brakes as the engine's own placement makes them (its setTyreBlanketState: no wear, graining,
-  // blisters, dirt or flat spots, the cold pressures that reach the optimum with the carcass mid-window, discs at their
-  // start temperature), but with the tyres' heat as on a lap (spec.warmTyres: every band's surface, bulk and core
-  // node, the rim and the inflation gas) and their pressure at the gas's heat by the engine's own gas law. The engine then places the car keeping that
-  // state (reset's keepTyres), so its settle runs on these tyres; the state is the same on every placement, which
-  // keeps the settle memo's reuse.
-  // A compound other than the soft (whose heat spec.warmTyres is) gets that heat moved by the difference of their
-  // windows' centres: a rough start, which a lap then corrects. `discs`: the brake discs too (false keeps their heat).
-  // While the conditions hold the tyres' heat (the time trial), that heat is the optimum instead (holdHeat).
+  // blisters, dirt or flat spots, the cold pressures that reach the optimum with the carcass mid-window, discs at
+  // their start temperature), but with the tyres' heat as on a lap (spec.warmTyres: every band's surface, bulk and
+  // core node, the rim and the inflation gas) and their pressure at the gas's heat by the engine's own gas law.
   private warmTyres(discs = true) {
     const v = this.vehicle, br = v.config.brakes, mean = (a: readonly number[]) => (a[0] + a[1] + a[2]) / 3;
     for (const w of v.wheels) {
@@ -220,14 +199,7 @@ export class LcCar implements Vehicle {
   }
 
   // The time trial's tyres (Conditions.tyreHeat 'optimal'): each tyre's heat put at the fitted compound's optimum,
-  // after every engine step and every placement, so the next step's grip is the most the heat gives. Every node of the
-  // tread (the I/M/O bands' surface, bulk and core), the derived surface and carcass temperatures, the circumferential
-  // grid, the inflation gas and the rim go to the centre of the axle's working window, where the compound's
-  // temperature curve is at its peak, and the hot pressure to its optimum (what the engine's gas law gives at that gas
-  // temperature from the cold pressure it sets, to within its 0.1 psi rounding, except where the data sets a cold
-  // pressure of its own: the GT3's dry medium and hard, which would run 0.8 and 1.3 psi over). The cold pressure is
-  // left as the engine set it, so heat made live again (a room) runs from the engine's own. Wear, graining, blisters
-  // and the brake discs are not touched.
+  // after every engine step and every placement, so the next step's grip is the most the heat gives.
   private holdHeat() {
     const T = this.tyres;
     for (const w of this.vehicle.wheels) {
@@ -257,9 +229,6 @@ export class LcCar implements Vehicle {
     this.plan = null;
   }
 
-  // A fresh set (Vehicle.fitTyres). 'blanket' is the engine's own fitting (setCompound: its blanket temperature, the
-  // cold pressures that reach the optimum with the carcass mid-window, no wear); 'lap' is the heat of a lap
-  // (warmTyres). The brake discs keep their heat either way: a pit stop does not cool them.
   fitTyres(id: CompoundId, heat: FitHeat = 'blanket') {
     this.useCompound(id);
     const v = this.vehicle, discs = v.wheels.map((w) => ({ ...w.brakeDisc }));
@@ -290,9 +259,9 @@ export class LcCar implements Vehicle {
   }
 
   // The conditions as the engine takes them: its wear scale (times the compound's rate where the car's data has no
-  // wear of its own: LcSpec.compoundWear), the water film on the road and how wet that makes it act, the air and track
-  // temperatures, and the hybrid's mode (RAC while it may deploy and the player has it on, else the spec's mode
-  // without deployment: ersOff). The time trial's tyres, water and temperatures are what build() always gave the engine.
+  // wear of its own: LcSpec.compoundWear), the water film on the road and how wet that makes it act, the air and
+  // track temperatures, and the hybrid's mode (RAC while it may deploy and the player has it on, else the spec's mode
+  // without deployment: ersOff).
   private applyConditions(v: VehiclePhysics) {
     const c = this.conditions, mm = waterMm(c.wetness), off = this.spec.ersOff;
     v.realism.tyreWearScale = c.wearScale * (this.spec.compoundWear[this.compound.id] ?? 1);
@@ -303,8 +272,7 @@ export class LcCar implements Vehicle {
 
   // The autopilot's plan (Vehicle.gripPlan): the fitted compound's peak grip over the soft's, the grip left at the
   // mean wear (the compound's own wear curve, else the engine's generic one) and the engine's water factor at the
-  // speed (film, a slick's boundary loss, aquaplaning past what the tread clears), less WET_PLAN_MARGIN. Wear and
-  // wetness go in steps of 0.02, so over a race the plan (and the profile built from it) changes a few dozen times.
+  // speed (film, a slick's boundary loss, aquaplaning past what the tread clears), less WET_PLAN_MARGIN.
   gripPlan(): GripPlan | null {
     const W = this.vehicle.wheels, wq = Math.round(12.5 * (W[0].wear + W[1].wear + W[2].wear + W[3].wear)) / 50;
     const wetQ = Math.round(this.conditions.wetness * 50) / 50, key = `${this.compound.id}:${wq}:${wetQ}`;
@@ -330,21 +298,10 @@ export class LcCar implements Vehicle {
   }
 
   // At (s, lat), facing the racing direction (or `heading` rad left of it), at rest or rolling at `speed` (the
-  // engine's rolling start: settled with the aero load on the springs, in the gear for the speed, turbo spooled). The
-  // first placement of a new car (wherever it is: the RL environment's random starts) is a spawn, and so is placing
-  // it where it was first placed (the start spot: the session puts it there to start and on every restart): a fresh
-  // car as from the garage, whose settle at the start spot the engine has usually done before (its settle memo).
-  // Anywhere else (the tests) the same car is put back, with its fuel, battery and lap energy, on fresh tyres and
-  // brakes. Either way the tyres are as on a lap (warmTyres), not out of the blankets. At rest that settle is new
-  // every time, so it is the engine's rolling one at 1 mm/s: a third of the cost, because it skips the 1.2 s on the
-  // brakes that winds the tyres up against a slope, and our ground is flat.
-  // `fresh` makes any placement a spawn (the time trial's lead-in, before the start spot), without making it the
-  // first-placement spot.
+  // engine's rolling start: settled with the aero load on the springs, in the gear for the speed, turbo spooled).
   placeAt(s: number, lat = 0, speed = 0, heading = 0, fresh = false) {
     const tr = this.track, p = pointAt(tr, s, lat);
     let spawn = !this.placed;
-    // While wear is on the tyres are part of the race: a placement (a restart, a stuck car put back) keeps them as they
-    // are, wear and heat, into the rebuilt engine too. Only a new car's first placement fits them fresh.
     const keep = this.placed && this.conditions.wearScale > 0;
     if (this.spawnS === undefined && !fresh) this.spawnS = s;
     if (this.placed && (fresh || (s === this.spawnS && lat === 0))) {
@@ -357,7 +314,7 @@ export class LcCar implements Vehicle {
     if (this.groundFor !== this.forceSurface) { this.vehicle.setGround(trackGround(tr, this.forceSurface)); this.groundFor = this.forceSurface; }
     if (!keep) this.warmTyres();
     this.vehicle.reset(p.x, p.z, Math.atan2(tr.TX[p.i], tr.TZ[p.i]) + heading, speed > 0 ? speed : spawn ? 0 : 1e-3, true);
-    if (this.heldHeat) this.holdHeat();     // the settle has moved the heat
+    if (this.heldHeat) this.holdHeat();
     this.driver.reset();
     this.revTimer = 0; this.shiftBusy = 0; this.neutral = false; this.flapAsked = false; this.tipped = 0; this.ticks = 0; this.progressI = -1;
     this.flapPos = this.flapPrev = 0;
@@ -386,13 +343,13 @@ export class LcCar implements Vehicle {
     const v = this.vehicle;
     v.position.x += d.dx; v.position.z += d.dz;
     v.velocity.x += d.dvx; v.velocity.z += d.dvz;
-    v.angularVelocity.y += d.dyaw;           // world-frame, as ours
+    v.angularVelocity.y += d.dyaw;
     this.readState();
   }
 
   readState() {
     const v = this.vehicle;
-    if (!v.stateIsSane()) return;           // blown up: keep the last good state for timing, camera and the reset
+    if (!v.stateIsSane()) return;
     this.pos.copy(v.position); this.quat.copy(v.quaternion);
     this.vel.copy(v.velocity); this.angv.copy(v.angularVelocity);
     this.up.set(0, 1, 0).applyQuaternion(this.quat);     // the engine's body axes are ours: x left, y up, z forward
@@ -404,21 +361,17 @@ export class LcCar implements Vehicle {
   step(dt: number, input: DriveInput) {
     const v = this.vehicle, tr = this.track;
     this.readState();
-    if (!v.stateIsSane()) { this.tipped = Infinity; return; }   // blown up: needsReset puts it back on track
+    if (!v.stateIsSane()) { this.tipped = Infinity; return; }
     locate(tr, this.pos.x, this.pos.z, this.proj.i, this.proj);
     const vF = this.speedF;
     this.tipped = this.up.y < 0.3 && this.vel.length() < 2 ? this.tipped + dt : 0;
     if (this.groundFor !== this.forceSurface) { v.setGround(trackGround(tr, this.forceSurface)); this.groundFor = this.forceSurface; }
 
-    // --- gearbox, as Car's: one engine paddle (+1 up, -1 down) at most this tick. The engine's automatic box never
-    // enters or leaves reverse (its -1), so that is done with the paddles in either mode. The engine's box is R, N, 1..
-    // (its own neutral, 0, between first and reverse, which it leaves for first on the throttle): reverse is two
-    // paddles down from first, a tick apart. Ours backs up on the brake:
-    // held at a standstill it selects reverse, and the throttle near a standstill selects first again. The manual
-    // box goes in and out of reverse only by the shifts.
+    // gearbox, as Car's: one engine paddle (+1 up, -1 down) at most this tick. The engine's automatic box never
+    // enters or leaves reverse (its -1), so that is done with the paddles in either mode.
     const autoBox = !this.manual || !!input.autoGears, g = v.gear, top = this.spec.config.gearbox.ratios.length;
     v.autoShift = autoBox;
-    if (autoBox) this.neutral = false;      // the automatic box has no neutral
+    if (autoBox) this.neutral = false;
     // Manual shifts wait for the one under way: the engine keeps a single paddle press while it shifts, so presses
     // sent meanwhile would replace each other (three quick presses gave two gears).
     this.shiftBusy = Math.max(0, this.shiftBusy - dt);
@@ -427,7 +380,7 @@ export class LcCar implements Vehicle {
       // Neutral is the clutch held open (below) with the engine's box in a forward gear: first out of reverse, and
       // up through the gears while the road speed would over-rev the one it is in, so that leaving neutral fits.
       this.revTimer = 0;
-      if (this.pendingShift >= 0 && this.shiftBusy <= 0 && (g <= 0 || (g < top && this.overRevs(g)))) shift = 1;   // (not on the way down to reverse)
+      if (this.pendingShift >= 0 && this.shiftBusy <= 0 && (g <= 0 || (g < top && this.overRevs(g)))) shift = 1;
     } else if (!autoBox) this.revTimer = 0;
     else if (g === -1) {
       if (input.throttle > 0.1 && vF > -1) shift = 1;
@@ -437,27 +390,24 @@ export class LcCar implements Vehicle {
       if (this.revTimer > 0.35) shift = -1;   // down a gear a tick until reverse (a shift under way queues the next)
     } else this.revTimer = 0;
     if (!autoBox && this.pendingShift !== 0 && shift === 0 && this.shiftBusy <= 0) {
-      // One press: reverse, neutral, first... A press in neutral is held while the box is still finding its gear.
       const dir = Math.sign(this.pendingShift);
       let held = false;
       if (this.neutral) {
         if (dir > 0) { if (g >= 1 && !this.overRevs(g)) this.neutral = false; else held = true; }
-        else if (Math.abs(vF) < 1) { if (g === -1) this.neutral = false; else { shift = -1; held = true; } }   // reverse, only at a standstill
+        else if (Math.abs(vF) < 1) { if (g === -1) this.neutral = false; else { shift = -1; held = true; } }
       } else if (dir > 0) {
         if (g === -1) { this.neutral = true; shift = 1; }
         else if (g < top) shift = 1;
       } else if (g > 1) {
         if (this.overRevs(g - 1)) this.shiftDenied = true; else shift = -1;
-      } else if (g === 1) this.neutral = true;   // at any speed
+      } else if (g === 1) this.neutral = true;
       if (!held) this.pendingShift -= dir;
     }
     if (autoBox) this.pendingShift = 0;
     if (shift !== 0) { const gb = this.spec.config.gearbox; this.shiftBusy = shift < 0 ? gb.downshiftTimeS ?? gb.shiftTimeS : gb.shiftTimeS; }
     // In reverse the throttle drives backwards and the brake brakes, as in gear (the engine's own reverse), except in
     // the automatic box's reverse, which the brake selected: there the brake pedal drives backwards and the throttle
-    // brakes. The pedals swap only while the engine is in reverse: on the way in (the downshift from first can take
-    // 0.1 s) the brake stays the brake, and on the way out the throttle waits for first gear instead of driving
-    // backwards.
+    // brakes.
     let inp = input;
     if (g === -1 && autoBox) {
       inp = Object.assign(this.swapped, input);
@@ -479,8 +429,6 @@ export class LcCar implements Vehicle {
       if (this.neutral) out.clutch = 1; else if (out.clutch !== undefined) out.clutch = undefined;
       this.antiStall(out);
       // Their autopilot's flap rule, so the flaps work themselves: ask whenever they may open and the foot is down.
-      // The engine acts on the request's rising edge and refuses it while the brake is touched, so the request is
-      // dropped every other step and made again: held, one refusal kept the flaps shut for the rest of the straight.
       out.drs = this.flapAsked = !this.flapAsked && this.spec.straightMode && v.telemetry.drsAvailable && !v.drsOpen && out.throttle > 0.95;
       v.step(H, out);
       if (this.heldHeat) this.holdHeat();
@@ -494,13 +442,7 @@ export class LcCar implements Vehicle {
     this.refresh();
   }
 
-  // What the engine's auto-clutch leaves out, before each engine step. It closes the clutch whenever the driven
-  // wheels turn faster than its lock speed in either direction, so a car spun round and rolling backwards in a forward
-  // gear (or forwards in reverse) had its engine dragged down through zero, and an engine at 0 rpm never runs again:
-  // the GT3's makes no power there (the F1's power curve starts at 1000 rpm, so it picked itself up). The throttle
-  // then did nothing. With the wheels turning against the gear the clutch bites only as far as the engine's revs
-  // allow (the engine side of its bite window), so it slips, the engine runs on above its bite speed and the
-  // throttle slows the car and pulls it away. An engine stopped anyway is started again at its idle.
+  // What the engine's auto-clutch leaves out, before each engine step.
   private antiStall(out: VehicleInputs) {
     const v = this.vehicle, cfg = v.config, gb = cfg.gearbox, cl = cfg.clutch, idle = cfg.engine.idleRpm;
     if (v.rpm < STALL_SHARE * idle) v.engineOmega = idle * Math.PI / 30;

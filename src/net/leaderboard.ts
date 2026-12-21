@@ -1,9 +1,7 @@
 import { NET_CARS, NET_CIRCUITS } from './ids';
 
-// ============================================================================
 // The online time-trial leaderboard's wire format and rules, shared by the game (src/leaderboard.ts) and both relays
-// (server/leaderboard.ts: the board itself). Plain HTTP + JSON beside the relay's WebSockets (docs/net.md,
-// **Leaderboard**):
+// (server/leaderboard.ts: the board itself). Plain HTTP + JSON beside the relay's WebSockets (docs/net.md):
 //   GET  /leaderboard/<circuit>/<car>?player=<id>   -> BoardView (the top BOARD_TOP, and the asker's own row)
 //   POST /leaderboard/<circuit>/<car>               <- Submission (JSON, sent as text/plain: no CORS preflight)
 //                                                   -> SubmitReply
@@ -11,13 +9,11 @@ import { NET_CARS, NET_CIRCUITS } from './ids';
 // afresh when a car's physics change bumps that key, as the local best times do. One entry per player (a random id
 // per browser, not a secret) per board, its best lap kept. Laps are reported by the client: trust-based, with only
 // the plausibility checks below. Imports only ids.ts (the Cloudflare relay type-checks it without the DOM).
-// ============================================================================
-export const BOARD_TOP = 20;          // rows a GET returns
-export const BOARD_KEEP = 500;        // entries a board keeps (the slowest beyond it drop off: no rank for them)
+export const BOARD_TOP = 20;
+export const BOARD_KEEP = 500;
 export const MAX_BODY_BYTES = 1024;   // a submission's size
-export const MAX_LAP_SECS = 3600;
+const MAX_LAP_SECS = 3600;
 
-// Official lap lengths (km), for the plausibility floor (test/leaderboard.test.ts checks them against TRACKS).
 export const CIRCUIT_KM: Record<(typeof NET_CIRCUITS)[number], number> = {
   melbourne: 5.278, shanghai: 5.451, suzuka: 5.807, miami: 5.412, montreal: 4.361, monaco: 3.337, barcelona: 4.657,
   spielberg: 4.318, silverstone: 5.891, spa: 7.004, hungaroring: 4.381, zandvoort: 4.259, monza: 5.793, madrid: 5.414,
@@ -30,7 +26,7 @@ export const CIRCUIT_KM: Record<(typeof NET_CIRCUITS)[number], number> = {
 export const MAX_AVG_KMH: Record<(typeof NET_CARS)[number], number> = { lcf1: 300, lc25: 300, lcgt3: 250, drift: 230 };
 
 export interface BoardRow {
-  rank: number;                       // 1..
+  rank: number;
   name: string;
   time: number;                       // s
   sectors: [number, number, number];
@@ -38,31 +34,29 @@ export interface BoardRow {
   you?: true;                         // the asker's own entry
 }
 export interface BoardView {
-  board: string;                      // '<circuit>/<car>'
-  total: number;                      // entries on the board
-  top: BoardRow[];                    // the best BOARD_TOP
+  board: string;
+  total: number;
+  top: BoardRow[];
   you: BoardRow | null;               // the asker's entry (also when it is in top), null: none
 }
 export interface Submission {
   player: string;                     // the browser's id (PLAYER_RE)
-  name: string;                       // sanitised by the relay as a room name is
+  name: string;
   time: number;
   sectors: [number, number, number];
   build: string;                      // the game's build (its git commit), for telling laps from old builds apart
 }
 export type SubmitReply =
-  | { ok: true; rank: number | null; best: number; improved: boolean; total: number }   // rank null: beyond BOARD_KEEP
+  | { ok: true; rank: number | null; best: number; improved: boolean; total: number }
   | { ok: false; error: SubmitError; message: string };
 export type SubmitError = 'badBoard' | 'badRequest' | 'badName' | 'implausible' | 'rate' | 'unavailable';
 
-export const PLAYER_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const PLAYER_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const BUILD_RE = /^[\w.+-]{1,40}$/;
 const CAR_KEY_RE = /^[a-z][a-z0-9]{0,23}$/;
 
 export type BoardId = { circuit: (typeof NET_CIRCUITS)[number]; car: (typeof NET_CARS)[number]; key: string };
 
-// The board an address names: undefined if it is no leaderboard address at all, null if it is one for a circuit or
-// car the relay does not know. key: '<circuit>/<car key>'.
 export function boardFromPath(path: string): BoardId | null | undefined {
   const m = /^\/leaderboard\/([^/]*)\/([^/]*)\/?$/.exec(path);
   if (!m) return path.startsWith('/leaderboard') ? null : undefined;
@@ -70,7 +64,6 @@ export function boardFromPath(path: string): BoardId | null | undefined {
 }
 export function boardId(circuit: string, carKey: string): BoardId | null {
   if (!(NET_CIRCUITS as readonly string[]).includes(circuit) || !CAR_KEY_RE.test(carKey)) return null;
-  // the car: the id the key starts with (the longest, should one id start another)
   const car = [...NET_CARS].sort((a, b) => b.length - a.length).find((c) => carKey.startsWith(c));
   return car ? { circuit: circuit as BoardId['circuit'], car, key: `${circuit}/${carKey}` } : null;
 }
@@ -96,7 +89,6 @@ export function checkSubmission(body: unknown, b: BoardId): Submission | { error
   const floor = lapFloor(b);
   if (time < floor) return { error: 'implausible', message: `faster than ${floor.toFixed(1)} s is not possible here` };
   if (time > MAX_LAP_SECS) return { error: 'implausible', message: 'too slow' };
-  // (sectors under a tenth of the floor: a line crossed twice, not a lap)
   if (sec.some((s) => s < floor / 10)) return { error: 'implausible', message: 'a sector too short' };
   return { player, name, time, sectors: [sec[0], sec[1], sec[2]], build };
 }

@@ -1,32 +1,20 @@
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// The HUD's tyre widget: the four tyres as on the car (fronts on top). Each tile is coloured by its carcass temperature
-// against its compound's working window and shows that temperature large, with a strip across its top coloured by the
-// tread surface's inner, middle and outer bands (outer edge outside, as on the car), the tread surface temperature,
-// the hot pressure and the brake disc's temperature. The carcass moves slowly and is what the window is about; the
-// tread reacts within seconds (it heats in a corner and cools on a straight). Only cars whose physics models tyre heat
-// (Vehicle.tyres) have it; for the others it hides. Degrees C whatever the speed unit (mph is no sign of Fahrenheit),
-// pressures in psi as the cars' data.
-// While the tyres wear (Vehicle.wearing) or a compound other than the car's default is fitted, a badge between the
-// tyres shows the compound (letter on its colour) and each tile the tread left. A car with wear but no tyre heat (the
-// drift car) gets the tiles with the tread left alone, coloured by it.
-// ============================================================================
-export type TyreBand = 'cold' | 'cool' | 'ok' | 'warm' | 'hot';
+// The HUD's tyre widget: the four tyres as on the car (fronts on top).
+type TyreBand = 'cold' | 'cool' | 'ok' | 'warm' | 'hot';
 const NEAR = 10;           // deg C either side of the window shown as nearly there (cool) or a little over (warm)
 // The tread surface against the same window, with a wider margin: the grip is read at the carcass plus a quarter of
 // the surface's difference from it, so 20 deg C of surface moves the grip as much as 5 of carcass, and the surface
 // swings by that much within a lap.
 const NEAR_SURFACE = 20;
 
-// Where a temperature sits against a working window [lo, hi]: far below, just below, in it, just over, far over.
 export function tyreBand(c: number, [lo, hi]: readonly [number, number], near = NEAR): TyreBand {
   return c < lo - near ? 'cold' : c < lo ? 'cool' : c <= hi ? 'ok' : c <= hi + near ? 'warm' : 'hot';
 }
-export const treadBand = (c: number, win: readonly [number, number]) => tyreBand(c, win, NEAR_SURFACE);
+const treadBand = (c: number, win: readonly [number, number]) => tyreBand(c, win, NEAR_SURFACE);
 // The tread left (0..1) as a band: plenty, getting low (a quarter of the way to the cliff on the GT3's curve), nearly
 // finished.
-export const lifeBand = (life: number): TyreBand => (life > 0.5 ? 'ok' : life > 0.2 ? 'warm' : 'hot');
+const lifeBand = (life: number): TyreBand => (life > 0.5 ? 'ok' : life > 0.2 ? 'warm' : 'hot');
 
 interface Cell {
   root: HTMLElement; seg: HTMLElement[]; temp: HTMLElement; tread: HTMLElement; psi: HTMLElement; brake: HTMLElement; wear: HTMLElement;
@@ -57,7 +45,7 @@ export class TyreWidget {
       const [strip, temp, tread, psi, brake, wear] = c.children as unknown as HTMLElement[];
       // left to right as seen from above: a left tyre's outer band is on the left, a right tyre's on the right
       const seg = [...strip.children] as HTMLElement[];
-      if (k % 2 === 0) seg.reverse();   // seg[b]: band b (inner, middle, outer)
+      if (k % 2 === 0) seg.reverse();
       this.cells.push({ root: c, seg, temp, tread, psi, brake, wear, band: '', segs: ['', '', ''], t: '', s: '', p: '', b: '', w: '' });
     }
     this.shown = !root.hidden;
@@ -65,7 +53,6 @@ export class TyreWidget {
 
   setEnabled(on: boolean) { this.enabled = on; }
 
-  // Writes only what changed (the numbers move a few times a second at most).
   update(car: Vehicle) {
     const ty = car.tyres, show = this.enabled && (ty !== undefined || car.wearing);
     if (show !== this.shown) { this.root.hidden = !show; this.shown = show; }

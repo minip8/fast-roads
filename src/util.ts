@@ -1,6 +1,4 @@
-// ============================================================================
 // Small helpers
-// ============================================================================
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const wrapI = (i: number, n: number) => ((i % n) + n) % n;
@@ -21,7 +19,6 @@ export function smoothClosed(arr: ArrayLike<number>, r: number, passes = 1): Flo
   return src;
 }
 
-// Grow true regions: a true at j becomes true over [j - back, j + fwd].
 export function dilate(mask: ArrayLike<number>, back: number, fwd: number): Uint8Array<ArrayBuffer> {
   const n = mask.length, out = new Uint8Array(n);
   for (let j = 0; j < n; j++) if (mask[j]) for (let k = -back; k <= fwd; k++) out[wrapI(j + k, n)] = 1;

@@ -2,51 +2,39 @@ import type { EnvConfig } from './config';
 import { PHYSICS_HZ, type ControlConfig } from './control';
 import { OBS_VERSION, observationSpec } from './observation';
 
-// ============================================================================
 // A trained policy in the game: the web policy file that ai/rl/export_web.py writes from the trainer's .npz, parsed
-// and run here (pure TypeScript, no Node or DOM). The network is the trainer's deterministic actor, as ai/rl/policy_np.py
-// runs it: the observation normalised, then an op list (linear, layernorm, relu, push, add), the action tanh of the
-// first act_dim outputs, times act_scale where the file has one, clamped to [-1, 1]. File layout (little-endian):
-//
+// and run here (pure TypeScript, no Node or DOM).
+// Web policy file (written by ai/rl/export_web.py), little-endian:
 //     0   4 bytes    "FRPW"
 //     4   u32        J, the JSON's byte length
 //     8   J bytes    UTF-8 JSON: PolicyMeta (below)
 //     pad to a multiple of 4 (zeros)
-//     float32[]      the arrays, each at meta.arrays[name].offset (in floats from here), shape meta.arrays[name].shape
-//
-// Linear weights are [in, out] (y = x w + b). Arithmetic: every vector is float32 between ops, as numpy keeps it; the
-// normaliser is float32 to the bit (Math.fround); sums are float64, then rounded (numpy's float32 sums go in an
-// order of their own, so no order would match them to the bit: these are the closer of the two to the exact sum).
-// ============================================================================
-export const POLICY_MAGIC = 'FRPW';
-export const POLICY_FORMAT = 'fast-roads-policy-web';
+//     float32[]      the arrays, each at meta.arrays[name].offset (in floats from here); linear weights are [in, out]
+const POLICY_MAGIC = 'FRPW';
+const POLICY_FORMAT = 'fast-roads-policy-web';
 
-export type PolicyOp =
+type PolicyOp =
   | { op: 'linear'; w: string; b: string }
   | { op: 'layernorm'; w: string; b: string; eps: number }
   | { op: 'relu' } | { op: 'push' } | { op: 'add' };
 
-// The environment config a policy was trained with: what the control and the observation need (control.ts), and TC.
-export type PolicyEnv = ControlConfig & Pick<EnvConfig, 'tc'> & Partial<EnvConfig>;
+type PolicyEnv = ControlConfig & Pick<EnvConfig, 'tc'> & Partial<EnvConfig>;
 
 export interface PolicyMeta {
   format: string; version: number;
   obs_dim: number; act_dim: number; obs_clip: number;
-  obsVersion: number;                   // the observation layout it was trained on (OBS_VERSION)
+  obsVersion: number;
   ops: PolicyOp[];
   act_scale?: number[];                 // the action is clamp(act_scale x tanh(mean), -1, 1); 1 each if absent
   arrays: Record<string, { offset: number; shape: number[] }>;
-  env: PolicyEnv;                       // the effective environment config of the training run
+  env: PolicyEnv;
   trained: { cars: string[]; tracks: string[] };
-  provenance: Record<string, unknown>;  // run, env steps, evaluated lap...: free-form
+  provenance: Record<string, unknown>;
 }
 
-// ---- the manifest (public/ai/policies.json): per car id, a default policy file and per-circuit specialists
-export type PolicyManifest = Record<string, { default?: string; tracks?: Record<string, string> }>;
-
 // The file to drive `car` at `track`: the circuit's specialist, else the car's default, else null (the built-in
-// autopilot drives). Anything malformed in the manifest counts as absent.
-export function pickPolicy(manifest: unknown, car: string, track: string): string | null {
+// autopilot drives).
+function pickPolicy(manifest: unknown, car: string, track: string): string | null {
   if (!manifest || typeof manifest !== 'object') return null;
   const entry = (manifest as Record<string, unknown>)[car];
   if (!entry || typeof entry !== 'object') return null;
@@ -85,7 +73,6 @@ export class Policy {
     this.actScale = Float32Array.from(as);
     this.mean = this.array('obs_mean', [D]); this.scale = this.array('obs_scale', [D]);
     this.x0 = new Float32Array(D);
-    // compile the ops into steps over preallocated buffers: no garbage per call
     let x = this.x0;
     const stack: Float32Array[] = [];
     for (const op of m.ops) {
@@ -151,9 +138,7 @@ export class Policy {
   }
 }
 
-// y = x w + b (w [in, out], row-major), summed in float64: a row of w at a time, so it is read in order. Zeros in x
-// (after a ReLU, about half) are skipped. (Unrolled by 4: about 20% faster in V8 than the plain loop; a dot product
-// per output over transposed weights was slower.)
+// y = x w + b (w [in, out], row-major), summed in float64: a row of w at a time, so it is read in order.
 function linear(x: Float32Array, w: Float32Array, b: Float32Array, acc: Float64Array, y: Float32Array) {
   const n = x.length, k = y.length, k4 = k & ~3;
   for (let j = 0; j < k; j++) acc[j] = b[j];
@@ -183,7 +168,6 @@ function layerNorm(x: Float32Array, w: Float32Array, b: Float32Array, eps: numbe
   for (let i = 0; i < n; i++) y[i] = (x[i] - mu) * inv * w[i] + b[i];
 }
 
-// A web policy file (the layout above) -> Policy. Throws with a clear message on anything that does not fit.
 export function parsePolicy(buf: ArrayBuffer): Policy {
   const bytes = new Uint8Array(buf), dv = new DataView(buf);
   if (bytes.length < 8 || String.fromCharCode(...bytes.subarray(0, 4)) !== POLICY_MAGIC) throw new Error('not a policy file (no FRPW header)');
@@ -202,10 +186,8 @@ export function parsePolicy(buf: ArrayBuffer): Policy {
   return new Policy(meta, arrays);
 }
 
-// The policy for `car` at `track` from a folder holding policies.json and the files it names (public/ai/ in the game).
-export type PolicyLoad = { ok: true; file: string; policy: Policy } | { ok: false; error: string };
+type PolicyLoad = { ok: true; file: string; policy: Policy } | { ok: false; error: string };
 export async function loadPolicyFor(base: string, car: string, track: string, get: typeof fetch = fetch): Promise<PolicyLoad> {
-  // (no-cache: the files are replaced in place by better ones, and the service worker leaves them to the network)
   const fetchOk = async (url: string) => {
     const r = await get(url, { cache: 'no-cache' });
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);

@@ -1,8 +1,5 @@
-// ============================================================================
 // Key bindings: the keyboard actions, two keys each, rebindable in the menu's Controls tab and saved in localStorage
-// `fastroads.keys`. Esc always opens the menu (it also cancels rebinding, so it can't be bound). Gamepad buttons and
-// the mouse wheel are fixed (input.ts).
-// ============================================================================
+// `fastroads.keys`.
 export const ACTIONS = {
   throttle: 'Throttle',
   brake: 'Brake (auto: reverse)',
@@ -27,9 +24,9 @@ export type Action = keyof typeof ACTIONS;
 export const ACTION_KEYS = Object.keys(ACTIONS) as Action[];
 
 export type Slot = 0 | 1;
-export type Bindings = Record<Action, [string | null, string | null]>;   // KeyboardEvent.code per slot, null = unbound
+export type Bindings = Record<Action, [string | null, string | null]>;
 
-export const MENU_KEY = 'Escape';   // fixed: opens the menu, closes it, cancels a rebind
+export const MENU_KEY = 'Escape';
 
 export const DEFAULT_BINDINGS: Readonly<Bindings> = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
@@ -40,9 +37,7 @@ export const DEFAULT_BINDINGS: Readonly<Bindings> = {
 };
 
 const STORE_KEY = 'fastroads.keys';
-// The saved set's version (its `v`; a save without one is version 1). Version 2 moved three defaults: the gearbox from
-// G to M (G is ERS now), sound from M to B, look behind from B to the Shift keys. A version 1 save still holding an old
-// default for one of them moves it to the new one; a key the player chose stays.
+// The saved set's version (its `v`; a save without one is version 1).
 const VERSION = 2;
 const MOVED_IN_2: Partial<Record<Action, [string | null, string | null]>> = {
   gearbox: ['KeyG', null], mute: ['KeyM', null], lookBack: ['KeyB', null],
@@ -53,7 +48,6 @@ export const copyBindings = (b: Readonly<Bindings>): Bindings =>
 
 const validCode = (c: unknown): c is string => typeof c === 'string' && c.length > 0 && c.length < 40 && c !== MENU_KEY;
 
-// Saved bindings, with anything missing or invalid replaced by its default (and no key bound twice).
 export function loadBindings(): Bindings {
   const b = copyBindings(DEFAULT_BINDINGS);
   const fromSave = new Set<Action>();
@@ -63,12 +57,10 @@ export function loadBindings(): Bindings {
     const v0 = (saved as { v?: unknown }).v, old = !(typeof v0 === 'number' && v0 >= VERSION);
     for (const a of ACTION_KEYS) {
       const v = (saved as Record<string, unknown>)[a], was = MOVED_IN_2[a];
-      if (old && was && Array.isArray(v) && v[0] === was[0] && v[1] === was[1]) continue;   // an old default: the new one
+      if (old && was && Array.isArray(v) && v[0] === was[0] && v[1] === was[1]) continue;
       if (Array.isArray(v) && v.length === 2 && v.every((c) => c === null || validCode(c))) { b[a] = [v[0], v[1]]; fromSave.add(a); }
     }
   } catch { return copyBindings(DEFAULT_BINDINGS); }
-  // a key on two actions (hand-edited storage, or the default of an action added or moved since the save): keep the
-  // saved one, then the first
   const seen = new Set<string>();
   const order = [...ACTION_KEYS.filter((a) => fromSave.has(a)), ...ACTION_KEYS.filter((a) => !fromSave.has(a))];
   for (const a of order) for (const s of [0, 1] as const) {
@@ -103,7 +95,6 @@ const NAMED: Record<string, string> = {
   Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End',
 };
 
-// A short label for a KeyboardEvent.code: 'KeyW' -> 'W', 'Digit1' -> '1', 'Numpad8' -> 'Num 8', 'ArrowUp' -> '↑'.
 export function keyLabel(code: string): string {
   if (NAMED[code]) return NAMED[code];
   let m;

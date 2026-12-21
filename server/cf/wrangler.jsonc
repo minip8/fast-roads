@@ -1,4 +1,4 @@
-// The multiplayer relay on Cloudflare Workers + Durable Objects (server/cf/worker.ts; docs/net.md, **On Cloudflare**).
+// The multiplayer relay on Cloudflare Workers + Durable Objects (server/cf/worker.ts; docs/net.md).
 // `npm run relay:cf` runs it locally (wrangler dev, workerd, no account); `npm run relay:deploy` deploys it.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",

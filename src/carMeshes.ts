@@ -4,12 +4,9 @@ import { Batch } from './batch';
 import type { CarInfo } from './cars';
 import { buildScreen, type CockpitScreen, type Quad, type ScreenStyle } from './cockpitDisplay';
 
-// Car bodies. Built in Node too (the tests construct cars), so nothing here may touch the DOM.
-// A car with a model file (carModels.ts) starts as its procedural body and swaps the model in when it has loaded,
-// so brakeLight and cockpit can change: read them at use, don't keep them.
 export interface CarMesh {
-  root: THREE.Group;                 // follows the physics body
-  wheels: { pivot: THREE.Group; spinner: THREE.Group }[];   // pivot: steer + suspension; spinner: rolling
+  root: THREE.Group;
+  wheels: { pivot: THREE.Group; spinner: THREE.Group }[];
   brakeLight: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   cockpit: Cockpit;
   flaps: Flap[];                     // movable wing flaps (a loaded model's; none on a built body), posed by poseFlaps
@@ -17,8 +14,7 @@ export interface CarMesh {
   dispose(): void;                   // free its GPU resources (not a loaded model's shared ones) and cancel a pending swap
 }
 
-// The F1's halo, shown or hidden (the F1 halo setting). A display preference: every car drawn follows it, the
-// player's, the ghost and other cars, and so does a model swapped in later.
+// The F1's halo, shown or hidden (the F1 halo setting).
 let haloShown = true;
 const withHalo = new Set<CarMesh>();   // the live meshes that have one (until disposed)
 export function showHalo(on: boolean) {
@@ -27,11 +23,11 @@ export function showHalo(on: boolean) {
 }
 
 // A flap turns about its hinge (the pivot's origin) from closed (the pivot's identity) to `open`.
-export interface Flap { pivot: THREE.Group; open: THREE.Quaternion }
+interface Flap { pivot: THREE.Group; open: THREE.Quaternion }
 
 // The flaps move over FLAP_SECS. A car keeps how far open they are (0..1) and moves it towards the car's flapsOpen
 // with easeFlaps each tick; poseFlaps draws it, easing in and out.
-export const FLAP_SECS = 0.4;
+const FLAP_SECS = 0.4;
 export const easeFlaps = (pos: number, open: boolean, dt: number) => Math.min(1, Math.max(0, pos + (open ? dt : -dt) / FLAP_SECS));
 const _closed = new THREE.Quaternion();
 export function poseFlaps(m: CarMesh, pos: number) {
@@ -41,15 +37,15 @@ export function poseFlaps(m: CarMesh, pos: number) {
 
 // The driver and what they see from the seat. Positions are in body coordinates (the root's frame).
 export interface Cockpit {
-  eye: THREE.Vector3;                // the driver camera
+  eye: THREE.Vector3;
   look: number;                      // how far the driver camera looks down over 10 m (m)
-  head: THREE.Group;                 // helmet: hidden while the camera is inside it
-  mount: THREE.Group;                // steering column (position and rake)
-  wheel: THREE.Group;                // steering wheel, turned by poseCockpit
-  ratio: number;                     // steering-wheel angle per road-wheel angle
+  head: THREE.Group;
+  mount: THREE.Group;
+  wheel: THREE.Group;
+  ratio: number;
   handMax: number;                   // how far the hands turn with the wheel before sliding round the rim (rad)
   arms: { mesh: THREE.Mesh; glove: THREE.Mesh; shoulder: THREE.Vector3; side: number; r: number }[];
-  screen: CockpitScreen | null;      // the live instruments (cockpitDisplay.ts), on the wheel or the dash
+  screen: CockpitScreen | null;
 }
 
 // Reflections for paint and metal (a blurred sky, set by the stage before any car is built). Without one, metallic
@@ -58,7 +54,6 @@ let envMap: THREE.Texture | null = null;
 export function setCarEnvironment(tex: THREE.Texture | null) { envMap = tex; }
 const mat = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 0.7, ...p });
 
-// Static body parts go into one merged mesh per material (a car is a handful of draw calls, not forty).
 function parts(group: THREE.Group) {
   const batch = new Batch(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const p = new THREE.Vector3(), s = new THREE.Vector3();
@@ -68,8 +63,6 @@ function parts(group: THREE.Group) {
   return { add, done };
 }
 
-// Box whose cross-section scales linearly along z: (sx, sy) at the back (-z) and front (+z) ends. Heights scale
-// from the bottom face, so a tapered top slopes down while the floor stays flat.
 function taper(w: number, h: number, l: number, back: [number, number], front: [number, number]) {
   const g = new THREE.BoxGeometry(w, h, l), pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -83,14 +76,14 @@ const B = (w: number, h: number, l: number) => new THREE.BoxGeometry(w, h, l);
 type Add = ReturnType<typeof parts>['add'];
 
 interface DriverOpts {
-  x: number; head: [y: number, z: number];   // helmet centre
+  x: number; head: [y: number, z: number];
   helmet: number; suit: number;
-  shoulder: [dy: number, dz: number];          // shoulders relative to the helmet centre
+  shoulder: [dy: number, dz: number];
   // r: grip radius. kind 'model': a loaded model's steering wheel (`model`, centred on its axis), in place of a built one
   wheel: { y: number; z: number; rake: number; r: number; kind: 'f1' | 'gt3' | 'round' | 'model'; model?: THREE.Object3D };
   ratio: number; look: number;
-  eye?: [dy: number, dz: number];              // the driver camera from the helmet centre (default 0.02 up, 0.06 forward)
-  seat?: boolean;                              // a seat back behind the torso (default true; a model has its own seat)
+  eye?: [dy: number, dz: number];
+  seat?: boolean;
 }
 
 // Seated driver (helmet, torso, arms) and steering wheel. The torso goes into the car's merged body; the helmet,
@@ -100,8 +93,8 @@ function addDriver(group: THREE.Group, add: Add, o: DriverOpts): Cockpit {
   const suit = mat({ color: o.suit, roughness: 0.7, envMapIntensity: 0.3 });
   const dark = mat({ color: 0x111214, roughness: 0.55, metalness: 0.2, envMapIntensity: 0.3 });
   const glove = mat({ color: 0x1d1f24, roughness: 0.8, envMapIntensity: 0.2 });
-  add(B(0.4, 0.5, 0.26), suit, o.x, hy - 0.38, hz - 0.06);                            // torso
-  if (o.seat !== false) add(B(0.5, 0.75, 0.08), dark, o.x, hy - 0.3, hz - 0.24);    // seat back
+  add(B(0.4, 0.5, 0.26), suit, o.x, hy - 0.38, hz - 0.06);
+  if (o.seat !== false) add(B(0.5, 0.75, 0.08), dark, o.x, hy - 0.3, hz - 0.24);
 
   const head = new THREE.Group();
   head.position.set(o.x, hy, hz);
@@ -113,19 +106,19 @@ function addDriver(group: THREE.Group, add: Add, o: DriverOpts): Cockpit {
   group.add(head);
 
   const w = o.wheel, mount = new THREE.Group(), wheel = new THREE.Group();
-  mount.position.set(o.x, w.y, w.z); mount.rotation.x = w.rake;   // top of the wheel leans away from the driver
+  mount.position.set(o.x, w.y, w.z); mount.rotation.x = w.rake;
   mount.add(wheel); group.add(mount);
   const wheelParts: [THREE.BufferGeometry, THREE.Material][] = [];
   let screen: CockpitScreen | null = null;
   const marker = mat({ color: 0xffd23f, roughness: 0.5 });
   const grip = w.r;
-  if (w.kind === 'f1') {   // F1: a carbon body with two grips, a screen and shift lights along the top
+  if (w.kind === 'f1') {
     screen = buildScreen('f1', { x: 0, y: 0.005, z: -0.0205, w: 0.1, h: 0.05 }, { x: 0, y: 0.0375, z: -0.0205, w: 0.15, h: 0.0117 });
     wheelParts.push([B(w.r * 1.6, 0.1, 0.04), dark],
       [new THREE.CylinderGeometry(0.028, 0.028, 0.14, 10).translate(-w.r, 0, 0), dark],
       [new THREE.CylinderGeometry(0.028, 0.028, 0.14, 10).translate(w.r, 0, 0), dark],
       [B(0.06, 0.012, 0.045).translate(0, 0.05, 0), marker]);
-  } else if (w.kind === 'gt3') {   // GT3: open rectangle with two grips, flat top and bottom, button panel, screen and shift lights
+  } else if (w.kind === 'gt3') {
     screen = buildScreen('gt3', { x: 0, y: 0.038, z: -0.0155, w: 0.064, h: 0.048 }, { x: 0, y: 0.09, z: -0.0145, w: 0.12, h: 0.0094 });
     const bar = B(2 * w.r, 0.022, 0.028), knob = new THREE.CylinderGeometry(0.011, 0.011, 0.012, 10).rotateX(Math.PI / 2);
     wheelParts.push([new THREE.CylinderGeometry(0.024, 0.024, 0.19, 10).translate(-w.r, 0, 0), dark],
@@ -159,14 +152,12 @@ function addDriver(group: THREE.Group, add: Add, o: DriverOpts): Cockpit {
   }
   const [ey, ez] = o.eye ?? [0.02, 0.06];
   const cockpit: Cockpit = { eye: new THREE.Vector3(o.x, hy + ey, hz + ez), look: o.look, head, mount, wheel, ratio: o.ratio,
-    handMax: w.kind === 'round' ? HAND_MAX : Infinity, arms, screen };   // on a racing wheel the hands stay on the grips
+    handMax: w.kind === 'round' ? HAND_MAX : Infinity, arms, screen };
   poseCockpit(cockpit, 0);
   return cockpit;
 }
 
-// Turn the steering wheel to the road wheels' angle (rad, + = left) and reach the arms to it. On a round wheel the
-// hands turn with the rim up to HAND_MAX and then slide round it, so at full lock the arms don't cross in front of
-// the wheel.
+// Turn the steering wheel to the road wheels' angle (rad, + = left) and reach the arms to it.
 const HAND_MAX = 1.0;
 const _hand = new THREE.Vector3(), _dir = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 export function poseCockpit(c: Cockpit, steer: number) {
@@ -185,8 +176,7 @@ export function poseCockpit(c: Cockpit, steer: number) {
 }
 
 // Frees the geometries and materials under obj, except a loaded model's (userData.shared: every car built from the
-// model uses them, and the model stays loaded). Textures belong to those shared materials or are the shared
-// environment map, so none is disposed here, except a display's own canvas (userData.owned).
+// model uses them, and the model stays loaded).
 function disposeTree(obj: THREE.Object3D) {
   obj.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -208,10 +198,8 @@ function carMesh(root: THREE.Group, wheels: CarMesh['wheels'], brakeLight: CarMe
 }
 const disposed = new WeakSet<CarMesh>();
 
-// Body colour, accent colour and wheel stripe, so one body can carry more than one livery.
 export interface Paint { body: number; accent: number; stripe: number }
 
-// Single-seater. With `model`, the model file replaces this body once it has loaded (see loadModel).
 export function buildCarMesh(spec: CarInfo, paint: Paint, model?: CarModelDef): CarMesh {
   const root = new THREE.Group(), bodyGroup = new THREE.Group();
   root.add(bodyGroup);
@@ -220,31 +208,30 @@ export function buildCarMesh(spec: CarInfo, paint: Paint, model?: CarModelDef): 
   const carbon = mat({ color: 0x24272c, roughness: 0.35, metalness: 0.5, envMapIntensity: 0.35 });
   const accent = mat({ color: paint.accent, roughness: 0.35, metalness: 0.3 });
   const { add, done } = parts(bodyGroup);
-  add(B(1.35, 0.04, 3.4), carbon, 0, -0.2, -0.05);                                   // floor
-  add(taper(0.66, 0.42, 2.2, [1, 1], [0.7, 1]), body, 0, 0.0, 0.25);                   // tub, narrowing to the nose
-  add(taper(0.36, 0.2, 1.6, [1, 1], [0.45, 0.55]), body, 0, -0.06, 1.95, 0.07);        // nose
-  add(taper(0.16, 0.11, 0.4, [1, 1], [0.6, 0.6]), accent, 0, -0.14, 2.82, 0.07);       // nose tip
-  add(B(1.9, 0.03, 0.5), carbon, 0, -0.23, 2.75);                                     // front wing
-  add(B(1.7, 0.03, 0.25), accent, 0, -0.16, 2.6, -0.25);                              // flap
-  for (const s of [-1, 1]) add(B(0.03, 0.22, 0.6), carbon, s * 0.95, -0.15, 2.75);    // endplates
-  for (const s of [-1, 1]) add(taper(0.48, 0.34, 1.5, [0.6, 0.55], [1, 1]), body, s * 0.55, -0.04, -0.1);   // sidepods, waisted at the back
-  for (const s of [-1, 1]) add(B(0.06, 0.3, 0.08), dark, s * 0.8, -0.04, 0.68);       // bargeboards
-  for (const s of [-1, 1]) {                                                           // mirrors
+  add(B(1.35, 0.04, 3.4), carbon, 0, -0.2, -0.05);
+  add(taper(0.66, 0.42, 2.2, [1, 1], [0.7, 1]), body, 0, 0.0, 0.25);
+  add(taper(0.36, 0.2, 1.6, [1, 1], [0.45, 0.55]), body, 0, -0.06, 1.95, 0.07);
+  add(taper(0.16, 0.11, 0.4, [1, 1], [0.6, 0.6]), accent, 0, -0.14, 2.82, 0.07);
+  add(B(1.9, 0.03, 0.5), carbon, 0, -0.23, 2.75);
+  add(B(1.7, 0.03, 0.25), accent, 0, -0.16, 2.6, -0.25);
+  for (const s of [-1, 1]) add(B(0.03, 0.22, 0.6), carbon, s * 0.95, -0.15, 2.75);
+  for (const s of [-1, 1]) add(taper(0.48, 0.34, 1.5, [0.6, 0.55], [1, 1]), body, s * 0.55, -0.04, -0.1);
+  for (const s of [-1, 1]) add(B(0.06, 0.3, 0.08), dark, s * 0.8, -0.04, 0.68);
+  for (const s of [-1, 1]) {
     add(B(0.02, 0.22, 0.02), carbon, s * 0.44, 0.24, 0.72);
     add(B(0.1, 0.045, 0.04), carbon, s * 0.47, 0.35, 0.72);
   }
-  add(taper(0.48, 0.42, 1.5, [0.45, 0.5], [1, 1]), body, 0, 0.22, -0.9, -0.08);         // engine cover, tapering to the gearbox
-  add(B(0.24, 0.28, 0.55), dark, 0, 0.52, -0.25);                                     // airbox
-  add(taper(0.12, 0.35, 1.0, [1, 1], [1, 0.25]), body, 0, 0.5, -0.9, -0.15);           // shark fin
-  add(B(0.44, 0.012, 0.75), dark, 0, 0.212, 0.35);                                    // cockpit opening
+  add(taper(0.48, 0.42, 1.5, [0.45, 0.5], [1, 1]), body, 0, 0.22, -0.9, -0.08);
+  add(B(0.24, 0.28, 0.55), dark, 0, 0.52, -0.25);
+  add(taper(0.12, 0.35, 1.0, [1, 1], [1, 0.25]), body, 0, 0.5, -0.9, -0.15);
+  add(B(0.44, 0.012, 0.75), dark, 0, 0.212, 0.35);
   const cockpit = addDriver(bodyGroup, add, { x: 0, head: [0.36, 0.1], helmet: 0xf5f5f5, suit: paint.body, shoulder: [-0.15, 0],
     wheel: { y: 0.235, z: 0.47, rake: 0.3, r: 0.13, kind: 'f1' }, ratio: 4, look: 0.3 });
-  add(B(1.0, 0.05, 0.36), carbon, 0, 0.6, -2.05, 0.12);                               // rear wing main
-  add(B(1.0, 0.04, 0.22), accent, 0, 0.72, -2.15, 0.35);                              // rear flap
+  add(B(1.0, 0.05, 0.36), carbon, 0, 0.6, -2.05, 0.12);
+  add(B(1.0, 0.04, 0.22), accent, 0, 0.72, -2.15, 0.35);
   for (const s of [-1, 1]) add(B(0.03, 0.55, 0.6), carbon, s * 0.5, 0.42, -2.05);
-  add(B(0.06, 0.45, 0.25), carbon, 0, 0.32, -1.95);                                   // pylon
-  add(B(0.9, 0.18, 0.5), carbon, 0, -0.18, -1.9);                                     // diffuser
-  // suspension arms
+  add(B(0.06, 0.45, 0.25), carbon, 0, 0.32, -1.95);
+  add(B(0.9, 0.18, 0.5), carbon, 0, -0.18, -1.9);
   for (const [x, z] of [[1, spec.zFront], [-1, spec.zFront], [1, spec.zRear], [-1, spec.zRear]]) {
     add(B(0.62, 0.025, 0.06), dark, x * 0.5, 0.06, z, 0, 0, -x * 0.12);
     add(B(0.62, 0.025, 0.06), dark, x * 0.5, -0.05, z + 0.08, 0, 0, x * 0.05);
@@ -275,7 +262,7 @@ function buildWheels(root: THREE.Group, spec: CarInfo, colors: { rim: number; st
     const rimParts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r * 0.66, r * 0.66, w - 0.05, 24).rotateZ(Math.PI / 2)];
     const face = side * (h - 0.02);
     for (let k = 0; k < 5; k++) rimParts.push(new THREE.BoxGeometry(0.04, r * 0.56, 0.075).translate(face, r * 0.3, 0).rotateX((k * 2 * Math.PI) / 5));
-    rimParts.push(new THREE.CylinderGeometry(r * 0.12, r * 0.12, 0.05, 12).rotateZ(Math.PI / 2).translate(face, 0, 0));   // hub
+    rimParts.push(new THREE.CylinderGeometry(r * 0.12, r * 0.12, 0.05, 12).rotateZ(Math.PI / 2).translate(face, 0, 0));
     for (const p of rimParts) p.deleteAttribute('uv');
     g = { tyre, rim: mergeGeometries(rimParts.map((p) => (p.index ? p.toNonIndexed() : p))) };
     geos.set(key, g);
@@ -299,23 +286,21 @@ function buildWheels(root: THREE.Group, spec: CarInfo, colors: { rim: number; st
   return wheels;
 }
 
-// Side profile (z forward, y up) for `extrude`, with arches cut into the floor line at the given axles.
 function profile(pts: [number, number][], arches: number[], arch: { y: number; r: number; bottom: number }) {
   const sh = new THREE.Shape();
   sh.moveTo(pts[0][0], pts[0][1]);
   for (let k = 1; k < pts.length; k++) {
     sh.lineTo(pts[k][0], pts[k][1]);
-    if (k === 1) {   // along the floor, rear to front
+    if (k === 1) {
       const a = Math.asin((arch.bottom - arch.y) / arch.r), dx = Math.cos(a) * arch.r;
       for (const z of arches) { sh.lineTo(z - dx, arch.bottom); sh.absarc(z, arch.y, arch.r, Math.PI - a, a, true); }
     }
   }
   return sh;
 }
-// A side profile extruded across the car to `width`, centred, with bevelled edges.
 function extrude(sh: THREE.Shape, width: number, bevel: number) {
   const g = new THREE.ExtrudeGeometry(sh, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 10 });
-  return g.rotateY(-Math.PI / 2).translate((width - 2 * bevel) / 2, 0, 0);   // shape x -> +z, depth -> -x, centred
+  return g.rotateY(-Math.PI / 2).translate((width - 2 * bevel) / 2, 0, 0);
 }
 
 // Rear-drive coupe. Origin is the centre of mass (0.45 m above the road); wheel centres sit at y = -0.12.
@@ -324,7 +309,7 @@ export function buildDriftMesh(spec: CarInfo): CarMesh {
   root.add(bodyGroup);
   const body = mat({ color: 0xf2f4f7, roughness: 0.3, metalness: 0.1 });
   const dark = mat({ color: 0x16181c, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.35 });
-  const glass = mat({ color: 0x1b2633, roughness: 0.08, metalness: 0.6, envMapIntensity: 1, transparent: true, opacity: 0.45, depthWrite: false });   // see-through for the onboard camera
+  const glass = mat({ color: 0x1b2633, roughness: 0.08, metalness: 0.6, envMapIntensity: 1, transparent: true, opacity: 0.45, depthWrite: false });
   const accent = mat({ color: 0xff6a13, roughness: 0.35, metalness: 0.2 });
   const { add, done } = parts(bodyGroup);
 
@@ -333,32 +318,32 @@ export function buildDriftMesh(spec: CarInfo): CarMesh {
   add(extrude(lower, 1.64, 0.05), body, 0, 0, 0);
   const cabin = new THREE.Shape([new THREE.Vector2(0.78, 0.35), new THREE.Vector2(-0.05, 0.74), new THREE.Vector2(-0.95, 0.74), new THREE.Vector2(-1.52, 0.37)]);
   add(extrude(cabin, 1.38, 0.04), glass, 0, 0, 0);
-  add(B(1.3, 0.035, 0.92), body, 0, 0.755, -0.5);                                    // roof
+  add(B(1.3, 0.035, 0.92), body, 0, 0.755, -0.5);
   for (const s of [-1, 1]) {
-    add(B(0.05, 0.05, 0.9), body, s * 0.66, 0.555, 0.36, 0.44);                       // A-pillars
-    add(B(0.06, 0.05, 0.66), body, s * 0.67, 0.56, -1.23, -0.58);                     // C-pillars
-    add(B(0.04, 0.08, 0.13), body, s * 0.8, 0.43, 0.62);                               // mirrors
+    add(B(0.05, 0.05, 0.9), body, s * 0.66, 0.555, 0.36, 0.44);
+    add(B(0.06, 0.05, 0.66), body, s * 0.67, 0.56, -1.23, -0.58);
+    add(B(0.04, 0.08, 0.13), body, s * 0.8, 0.43, 0.62);
   }
-  add(B(0.32, 0.012, 0.92), accent, 0, 0.776, -0.5);                                 // roof stripe
-  add(B(1.3, 0.12, 0.5), dark, 0, 0.35, 0.35);                                       // dashboard
-  add(B(1.26, 0.01, 0.9), dark, 0, 0.732, -0.5);                                     // headliner
-  add(B(0.3, 0.12, 0.1), dark, -0.36, 0.45, 0.22);                                  // instrument binnacle
-  add(B(0.32, 0.018, 0.13), dark, -0.36, 0.52, 0.225);                              // ...and its hood
-  add(B(0.13, 0.03, 0.02), dark, -0.36, 0.544, 0.175);                               // shift-light pod
-  add(B(0.24, 0.03, 0.5), dark, 0, 0.3, -0.2);                                       // centre console
+  add(B(0.32, 0.012, 0.92), accent, 0, 0.776, -0.5);
+  add(B(1.3, 0.12, 0.5), dark, 0, 0.35, 0.35);
+  add(B(1.26, 0.01, 0.9), dark, 0, 0.732, -0.5);
+  add(B(0.3, 0.12, 0.1), dark, -0.36, 0.45, 0.22);
+  add(B(0.32, 0.018, 0.13), dark, -0.36, 0.52, 0.225);
+  add(B(0.13, 0.03, 0.02), dark, -0.36, 0.544, 0.175);
+  add(B(0.24, 0.03, 0.5), dark, 0, 0.3, -0.2);
   // right-hand drive (x is left)
   const cockpit = addDriver(bodyGroup, add, { x: -0.36, head: [0.6, -0.45], helmet: 0xff6a13, suit: 0x23272e, shoulder: [-0.2, 0.02],
     wheel: { y: 0.38, z: -0.03, rake: 0.4, r: 0.18, kind: 'round' }, ratio: 9, look: 0.35 });
   // the shift light is a pod on top of the hood, where it shows over the wheel's rim
   cockpit.screen = buildScreen('cluster', { x: -0.36, y: 0.452, z: 0.16, w: 0.23, h: 0.09, tilt: 0.15 }, { x: -0.36, y: 0.553, z: 0.1645, w: 0.12, h: 0.0094 });
   bodyGroup.add(cockpit.screen.mesh);
-  add(B(0.32, 0.012, 1.3), accent, 0, 0.29, 1.44, 0.116);                            // bonnet stripe
-  add(B(1.74, 0.04, 0.26), dark, 0, -0.3, 2.08);                                     // front splitter
-  add(B(0.9, 0.09, 0.02), dark, 0, -0.05, 2.205);                                    // intake
-  add(B(1.6, 0.1, 0.16), dark, 0, -0.26, -2.12);                                     // rear valance
-  for (const s of [-1, 1]) add(B(0.06, 0.07, 1.8), dark, s * 0.83, -0.28, 0);        // side skirts
-  add(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), dark, 0.5, -0.24, -2.2, Math.PI / 2);   // exhaust
-  add(B(1.54, 0.05, 0.32), body, 0, 0.41, -2.0, 0.28);                              // ducktail spoiler
+  add(B(0.32, 0.012, 1.3), accent, 0, 0.29, 1.44, 0.116);
+  add(B(1.74, 0.04, 0.26), dark, 0, -0.3, 2.08);
+  add(B(0.9, 0.09, 0.02), dark, 0, -0.05, 2.205);
+  add(B(1.6, 0.1, 0.16), dark, 0, -0.26, -2.12);
+  for (const s of [-1, 1]) add(B(0.06, 0.07, 1.8), dark, s * 0.83, -0.28, 0);
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), dark, 0.5, -0.24, -2.2, Math.PI / 2);
+  add(B(1.54, 0.05, 0.32), body, 0, 0.41, -2.0, 0.28);
   const headMat = new THREE.MeshStandardMaterial({ color: 0x777766, emissive: 0xfff4d0, emissiveIntensity: 0.6 });
   for (const s of [-1, 1]) add(B(0.34, 0.07, 0.03), headMat, s * 0.56, 0.135, 2.172, -0.49);
   done();
@@ -371,9 +356,6 @@ export function buildDriftMesh(spec: CarInfo): CarMesh {
   return carMesh(root, wheels, brakeLight, cockpit);
 }
 
-// GT3 coupe: long bonnet, cabin set back, wide arches standing above it, splitter, diffuser and a full-width rear
-// wing. Origin is the centre of mass (0.40 m above the road); the floor is at y = -0.33.
-// With `model`, the model file replaces this body once it has loaded (see loadModel).
 export function buildGt3Mesh(spec: CarInfo, paint: Paint, model?: CarModelDef): CarMesh {
   const root = new THREE.Group(), bodyGroup = new THREE.Group();
   root.add(bodyGroup);
@@ -385,44 +367,42 @@ export function buildGt3Mesh(spec: CarInfo, paint: Paint, model?: CarModelDef): 
   const { add, done } = parts(bodyGroup);
   const wheelY = spec.wheelRadius - spec.comHeight, arch = { y: wheelY, r: spec.wheelRadius + 0.05, bottom: -0.33 };
 
-  // Centre section: low nose, long bonnet rising to the windscreen, tail.
   const core = profile([[-2.3, -0.2], [-2.22, -0.33], [2.1, -0.33], [2.3, -0.26], [2.3, -0.1], [2.08, 0.1], [0.5, 0.32], [-1.6, 0.4], [-2.28, 0.38], [-2.36, 0.2]], [], arch);
   add(extrude(core, 1.46, 0.05), body, 0, 0, 0);
-  // Flanks: sills and the arches over each axle, standing above the bonnet and the tail.
   const flank = profile([[-2.3, -0.18], [-2.22, -0.33], [2.06, -0.33], [2.26, -0.25], [2.26, -0.06], [2.02, 0.26], [spec.zFront, 0.42], [0.5, 0.36], [-0.6, 0.36],
     [spec.zRear, 0.46], [-2.26, 0.42], [-2.34, 0.2]], [spec.zRear, spec.zFront], arch);
   for (const s of [-1, 1]) add(extrude(flank, 0.32, 0.04), body, s * 0.86, 0, 0);
   const cabin = new THREE.Shape([new THREE.Vector2(0.48, 0.31), new THREE.Vector2(-0.3, 0.8), new THREE.Vector2(-1.0, 0.8), new THREE.Vector2(-1.95, 0.39)]);
   add(extrude(cabin, 1.34, 0.04), glass, 0, 0, 0);
-  add(B(1.26, 0.035, 0.72), body, 0, 0.815, -0.65);                                  // roof
-  add(B(0.3, 0.06, 0.4), dark, 0, 0.85, -0.5);                                       // roof scoop
+  add(B(1.26, 0.035, 0.72), body, 0, 0.815, -0.65);
+  add(B(0.3, 0.06, 0.4), dark, 0, 0.85, -0.5);
   for (const s of [-1, 1]) {
-    add(B(0.05, 0.05, 0.94), body, s * 0.64, 0.565, 0.09, 0.56);                      // A-pillars
-    add(B(0.06, 0.05, 1.04), body, s * 0.65, 0.6, -1.47, -0.41);                      // C-pillars
-    add(B(0.05, 0.09, 0.14), body, s * 0.84, 0.5, 0.42);                               // mirrors
-    add(B(0.26, 0.012, 0.5), dark, s * 0.36, 0.25, 1.2, 0.14);                        // bonnet vents
-    add(B(0.3, 0.02, 0.2), carbon, s * 0.93, -0.12, 2.24, -0.2);                      // dive planes
-    add(B(0.07, 0.08, 1.9), carbon, s * 0.98, -0.3, 0.05);                            // side skirts
-    add(B(0.04, 0.16, 0.5), dark, s * 1.025, -0.02, 0.62);                            // vent behind the front wheel
-    add(B(0.035, 0.36, 0.34), carbon, s * 0.52, 0.6, -2.12);                          // wing pylons
-    add(B(0.03, 0.3, 0.46), carbon, s * 0.99, 0.8, -2.24);                            // wing end plates
+    add(B(0.05, 0.05, 0.94), body, s * 0.64, 0.565, 0.09, 0.56);
+    add(B(0.06, 0.05, 1.04), body, s * 0.65, 0.6, -1.47, -0.41);
+    add(B(0.05, 0.09, 0.14), body, s * 0.84, 0.5, 0.42);
+    add(B(0.26, 0.012, 0.5), dark, s * 0.36, 0.25, 1.2, 0.14);
+    add(B(0.3, 0.02, 0.2), carbon, s * 0.93, -0.12, 2.24, -0.2);
+    add(B(0.07, 0.08, 1.9), carbon, s * 0.98, -0.3, 0.05);
+    add(B(0.04, 0.16, 0.5), dark, s * 1.025, -0.02, 0.62);
+    add(B(0.035, 0.36, 0.34), carbon, s * 0.52, 0.6, -2.12);
+    add(B(0.03, 0.3, 0.46), carbon, s * 0.99, 0.8, -2.24);
   }
-  add(B(0.3, 0.012, 1.56), accent, 0, 0.24, 1.3, 0.139);                             // bonnet stripe
-  add(B(0.3, 0.012, 0.72), accent, 0, 0.836, -0.65);                                 // roof stripe
-  add(B(1.3, 0.14, 0.45), carbon, 0, 0.32, 0.07);                                    // dashboard
-  add(B(1.22, 0.01, 0.7), dark, 0, 0.792, -0.65);                                    // headliner
-  add(B(0.28, 0.06, 0.12), dark, 0.36, 0.41, -0.05, 0.2);                            // display hood
-  add(B(0.26, 0.03, 0.7), carbon, 0, 0.26, -0.55);                                   // centre console
+  add(B(0.3, 0.012, 1.56), accent, 0, 0.24, 1.3, 0.139);
+  add(B(0.3, 0.012, 0.72), accent, 0, 0.836, -0.65);
+  add(B(1.3, 0.14, 0.45), carbon, 0, 0.32, 0.07);
+  add(B(1.22, 0.01, 0.7), dark, 0, 0.792, -0.65);
+  add(B(0.28, 0.06, 0.12), dark, 0.36, 0.41, -0.05, 0.2);
+  add(B(0.26, 0.03, 0.7), carbon, 0, 0.26, -0.55);
   // left-hand drive (x is left)
   const cockpit = addDriver(bodyGroup, add, { x: 0.36, head: [0.63, -0.8], helmet: paint.accent, suit: paint.body, shoulder: [-0.2, 0.02],
     wheel: { y: 0.42, z: -0.4, rake: 0.35, r: 0.14, kind: 'gt3' }, ratio: 12.6, look: 0.35 });
-  add(B(1.98, 0.03, 0.42), carbon, 0, -0.33, 2.24);                                  // splitter
-  add(B(1.1, 0.14, 0.02), dark, 0, -0.16, 2.305);                                    // grille
-  add(B(1.96, 0.045, 0.4), carbon, 0, 0.79, -2.24, 0.1);                             // rear wing
-  add(B(1.96, 0.03, 0.1), accent, 0, 0.84, -2.44, 0.5);                              // gurney flap
-  add(B(1.7, 0.2, 0.5), carbon, 0, -0.24, -2.16, -0.3);                              // diffuser
-  for (const x of [-0.6, -0.2, 0.2, 0.6]) add(B(0.025, 0.2, 0.5), dark, x, -0.24, -2.3, -0.3);   // diffuser strakes
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 10), dark, 0.99, -0.26, 0.2, 0, 0, Math.PI / 2);   // side exhaust
+  add(B(1.98, 0.03, 0.42), carbon, 0, -0.33, 2.24);
+  add(B(1.1, 0.14, 0.02), dark, 0, -0.16, 2.305);
+  add(B(1.96, 0.045, 0.4), carbon, 0, 0.79, -2.24, 0.1);
+  add(B(1.96, 0.03, 0.1), accent, 0, 0.84, -2.44, 0.5);
+  add(B(1.7, 0.2, 0.5), carbon, 0, -0.24, -2.16, -0.3);
+  for (const x of [-0.6, -0.2, 0.2, 0.6]) add(B(0.025, 0.2, 0.5), dark, x, -0.24, -2.3, -0.3);
+  add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 10), dark, 0.99, -0.26, 0.2, 0, 0, Math.PI / 2);
   const headMat = new THREE.MeshStandardMaterial({ color: 0x777766, emissive: 0xfff4d0, emissiveIntensity: 0.6 });
   for (const s of [-1, 1]) add(B(0.22, 0.07, 0.03), headMat, s * 0.86, 0.1, 2.16, -0.9);
   done();
@@ -438,15 +418,9 @@ export function buildGt3Mesh(spec: CarInfo, paint: Paint, model?: CarModelDef): 
   return mesh;
 }
 
-// ============================================================================
-// Car models from files (public/cars/<id>/model.glb, made by scripts/cars/convert.mjs). The procedural body is
-// what a car is built with (and all a car has in the tests, which have no loader); the model replaces it when it
-// arrives. A model is loaded once and every car built from it shares its geometry, materials and textures.
-// ============================================================================
-
 // A model file and the driver to seat in it (body coordinates: x left, y up, z forward; origin the centre of mass).
 export interface CarModelDef {
-  url: string;                                 // relative to the page, under public/
+  url: string;
   // eye: the driver camera from the helmet centre; look: how far it looks down over 10 m (default: the built body's)
   driver: { head: [y: number, z: number]; shoulder: [dy: number, dz: number]; helmet: number; suit: number;
     eye?: [dy: number, dz: number]; look?: number };
@@ -458,18 +432,15 @@ export interface CarModelDef {
   // The model's paint zones (material names) that take the car's Paint: a car whose colour differs from the file's
   // gets its own copy of the zone's material in that colour (the file's are shared by every car built from it).
   paint?: { body: string; accent: string };
-  // The flaps that move (default: every flap_ part); the others are drawn shut.
   flaps?: string[];
   // For a car riding on another car's model: the axles the file was made for (scripts/cars/convert.mjs `target`).
-  // The body is stretched along and across the car and moved up or down so the model's axles, track and road meet the
-  // spec's; the wheels and the driver keep their size and move with it.
   madeFor?: ModelFrame;
 }
-export type ModelFrame = Pick<CarInfo, 'zFront' | 'zRear' | 'trackHalf' | 'comHeight'>;
+type ModelFrame = Pick<CarInfo, 'zFront' | 'zRear' | 'trackHalf' | 'comHeight'>;
 
 // How a model made for one car's axles is fitted to another's: (x, y, z) -> (x sx, y + dy, z sz + dz).
-export interface ModelFit { sx: number; sz: number; dy: number; dz: number }
-export function modelFit(from: ModelFrame | undefined, to: ModelFrame): ModelFit {
+interface ModelFit { sx: number; sz: number; dy: number; dz: number }
+function modelFit(from: ModelFrame | undefined, to: ModelFrame): ModelFit {
   if (!from) return { sx: 1, sz: 1, dy: 0, dz: 0 };
   const sz = (to.zFront - to.zRear) / (from.zFront - from.zRear);
   return { sx: to.trackHalf / from.trackHalf, sz, dy: from.comHeight - to.comHeight, dz: to.zFront - sz * from.zFront };
@@ -498,12 +469,12 @@ export const LC_F1_MODEL: CarModelDef = {
     display: { x: 0, y: 0.0363, z: -0.0546, w: 0.1, h: 0.055 },
     leds: { x: 0, y: 0.0707, z: -0.0563, w: 0.0967, h: 0.0068 },
   },
-  paint: { body: 'EXT_PAINT_PRIMARY', accent: 'EXT_PAINT_ACCENT' },   // navy and red (its third zone stays black)
+  paint: { body: 'EXT_PAINT_PRIMARY', accent: 'EXT_PAINT_ACCENT' },
 };
 
 // Loads a model file (carModels.ts sets it in the browser; null in Node). The promise resolves to the file's scene;
 // it is shared, so never changed or disposed by a car.
-export type CarModelSource = (url: string) => Promise<THREE.Object3D>;
+type CarModelSource = (url: string) => Promise<THREE.Object3D>;
 let modelSource: CarModelSource | null = null;
 export function setCarModelSource(source: CarModelSource | null) { modelSource = source; }
 
@@ -593,7 +564,6 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     screen = buildScreen(def.screen.style, def.screen.display, def.screen.leds);
   }
 
-  // Flaps: each on a pivot at its hinge, which poseFlaps turns (the ones that move: the rest stay shut).
   const flaps: Flap[] = [], painted: THREE.Object3D[] = [body.obj];
   for (const src of model.children) {
     if (!src.name.startsWith('flap_')) continue;
@@ -608,7 +578,6 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
   if (halo) { halo.obj.visible = haloShown; shell.add(halo.obj); painted.push(halo.obj); }
   paintModel(painted, def.paint, paint);
 
-  // The brake light gets its own material, lit by render().
   const light = part(model, 'brake_light');
   let brakeLight: CarMesh['brakeLight'];
   const lightMesh = light?.obj instanceof THREE.Mesh ? light.obj : light?.obj.getObjectByProperty('isMesh', true);
@@ -634,7 +603,6 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
   if (screen) (def.screen!.on === 'wheel' ? cockpit.wheel : shell).add(screen.mesh);
   done();
 
-  // Out with the built body: everything but the wheels' pivots, which render() moves.
   const old = mesh.root.children.filter((c) => !mesh.wheels.some((w) => w.pivot === c));
   for (const c of old) { mesh.root.remove(c); disposeTree(c); }
   mesh.root.add(bodyGroup);

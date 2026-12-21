@@ -7,17 +7,10 @@ import { CAR_REASON, emptySample, STATE_FLAG, type RemoteSample } from './net';
 import { compoundChip } from './raceHud';
 import type { SprayCar } from './spray';
 
-// ============================================================================
 // Other players' cars, drawn: each a body of its car (the car spec's own mesh builder, as the player's car), posed
-// every frame from its RemoteCar sampled at the time the player's car is drawn at. Wheels steer and roll from the
-// state, the cockpit wheel turns, the flaps open and close with the state's flag, the brake light follows the brake.
-// No physics: Multiplayer has the proxy bodies.
-// A car that is not collidable (its owner's noCollide or pause, gone stale, or ours not collidable) is drawn
-// translucent; a stale one fades out. A name tag over each car (DOM, in `labels`) and a dot for the minimap.
-// ============================================================================
+// every frame from its RemoteCar sampled at the time the player's car is drawn at.
 const GHOST_OPACITY = 0.38;
 const LABEL_FAR = 350;                 // m: tags fade out towards this distance
-// Player colours (name tags, minimap dots, the board), by player id.
 const COLORS = ['#4fc3f7', '#ffd23f', '#3ddc84', '#ff7ab6', '#b46cff', '#ff9f43', '#7bed9f', '#f8f9fa'];
 export const playerColor = (id: number) => COLORS[(id - 1 + COLORS.length) % COLORS.length];
 
@@ -36,10 +29,9 @@ const _v = new THREE.Vector3(), _fwd = new THREE.Vector3();
 
 export class RemoteCars {
   readonly dots: MapDot[] = [];
-  readonly drawn: SprayCar[] = [];   // the cars drawn this frame, as spray sources (weather.ts)
+  readonly drawn: SprayCar[] = [];
   readonly status = new Map<number, RemoteStatus>();
   private readonly views = new Map<number, View>();
-  // Players not drawn at all (Race vs AI: the AI cars waiting in the lobby), or null: everyone.
   hidden: ((id: number) => boolean) | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly labels: HTMLElement) {}
@@ -75,7 +67,6 @@ export class RemoteCars {
 
   dispose() { for (const id of [...this.views.keys()]) this.remove(id); }
 
-  // ------------------------------------------------------------------------
   private build(spec: CarInfo): View {
     const mesh = spec.mesh(spec);
     mesh.root.name = 'remote';
@@ -91,7 +82,7 @@ export class RemoteCars {
   }
 
   // Own copies of every material not yet copied (the originals may be a loaded model's, shared with every car built
-  // from it: never changed), so this car alone can turn translucent. Again after a model is swapped in.
+  // from it: never changed), so this car alone can turn translucent.
   private adopt(v: View) {
     const m = v.mesh, copies = new Map<THREE.Material, THREE.Material>(), used = new Set<THREE.Material>();
     v.cockpit = m.cockpit;
@@ -110,7 +101,7 @@ export class RemoteCars {
     m.root.traverse((o) => {
       if (o instanceof THREE.Mesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material as THREE.Material);
     });
-    for (const mat of [...v.base.keys()]) if (!used.has(mat)) v.base.delete(mat);   // went with the swapped-out body
+    for (const mat of [...v.base.keys()]) if (!used.has(mat)) v.base.delete(mat);
     v.ghost = null; v.opacity = -1;
   }
 
@@ -137,7 +128,6 @@ export class RemoteCars {
     v.spin = (v.spin + (speed / sp.wheelRadius) * dt) % (2 * Math.PI);
     for (let k = 0; k < m.wheels.length; k++) {
       const wh = m.wheels[k], front = k < 2;
-      // where the wheel sits with the car at rest on flat ground (the suspension is not sent)
       wh.pivot.position.set(k % 2 === 0 ? sp.trackHalf : -sp.trackHalf, sp.wheelRadius - sp.comHeight, front ? sp.zFront : sp.zRear);
       wh.pivot.rotation.y = front ? s.steer : 0;
       wh.spinner.rotation.x = v.spin;
@@ -148,7 +138,6 @@ export class RemoteCars {
     m.brakeLight.material.emissiveIntensity = s.brake > 0.1 ? 3 : 0.4;
   }
 
-  // The tag: the name, then the tyres on (a race weekend) and PIT while in the pit lane.
   private tag(v: View, name: string, compound: number, pits: boolean, id: number, camera: THREE.PerspectiveCamera, w: number, h: number, show: boolean) {
     const p = _v.copy(v.mesh.root.position);
     p.y += 1.5;

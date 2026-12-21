@@ -1,18 +1,9 @@
 import * as THREE from 'three';
 import { clamp } from './util';
 
-// ============================================================================
 // Rain (built by weather.ts only while it rains): falling streaks around the camera, and drops on the lens or visor
-// in the Onboard and Driver cameras.
-//
-// Streaks: one instanced quad per drop. Each drop has a fixed spot in a cube of side BOX that tiles all space and
-// falls with the rain; the vertex shader wraps it into the cube round the camera, so the drops are fixed in the
-// world (they stream past at speed) and never run out. A drop is drawn as the line it sweeps relative to the camera
-// over a short exposure, so it is a short vertical streak at a standstill and a long one flying at the camera at
-// 300 km/h. Drops fade out well inside the cube (a sphere), so its faces are never seen, and fade in from 0.5 m (no
-// drop fills the screen). At least about a pixel wide, a far drop fades rather than shrinks (no shimmering). Drops
-// inside the player's car body (its box) are not drawn: no rain inside a closed cockpit.
-// ============================================================================
+// in the Onboard and Driver cameras. Drops inside the player's car body (its box) are not drawn: no rain inside a
+// closed cockpit.
 export const BOX = 32;                 // m: side of the cube of drops round the camera
 const FALL = new THREE.Vector3(1.3, -8.5, 0.7);   // m/s: the rain's fall (a little wind)
 const EXPOSURE = 1 / 70;               // s: the streak a drop sweeps (relative to the camera)
@@ -23,7 +14,7 @@ const _m = new THREE.Matrix4();
 
 export class RainStreaks {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-  private readonly off = [new THREE.Vector3(), new THREE.Vector3()];   // the two speed groups' fall so far, wrapped
+  private readonly off = [new THREE.Vector3(), new THREE.Vector3()];
 
   constructor(readonly max: number) {
     const geo = new THREE.InstancedBufferGeometry();
@@ -116,13 +107,8 @@ export class RainStreaks {
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
 }
 
-// ============================================================================
-// Drops on the lens (Onboard camera) or the visor (Driver camera): a few dozen translucent beads drawn over the
-// view in screen space, on layer 1 (which only the main camera sees: not the mirror). There is no refraction (that
-// would need a copy of the frame): each bead is lit like a lens of water, the sky's light at its bottom and the
-// ground's darker tone at its top, with a bright glint. At a standstill they sit and slowly slide down; at speed
-// the airflow drags them out towards the top and edges as streaks, and more arrive.
-// ============================================================================
+// Drops on the lens (Onboard camera) or the visor (Driver camera): a few dozen translucent beads drawn over the view
+// in screen space, on layer 1 (which only the main camera sees: not the mirror).
 export const LENS_LAYER = 1;
 const LENS_MAX = 48;
 
@@ -181,7 +167,6 @@ export class LensDrops {
     u.uAspect.value = aspect; u.uSky.value.copy(sky); u.uGround.value.copy(ground);
     if (dt <= 0) return;
     const k = clamp(speed / 45, 0, 1.6);
-    // new drops
     this.carry += shown ? rain * (5 + 9 * k) * dt : 0;
     while (this.carry >= 1) {
       this.carry -= 1;
@@ -190,14 +175,13 @@ export class LensDrops {
       this.r0[i] = 0.008 + Math.random() ** 2 * 0.022;
       this.age[i] = 0; this.life[i] = 1.2 + Math.random() * 3;
     }
-    const fade = shown ? 1 : 6;   // leaving the camera: the drops go in a moment
+    const fade = shown ? 1 : 6;
     let any = false;
     for (let i = 0; i < LENS_MAX; i++) {
       if (this.age[i] >= this.life[i]) { this.drop[i * 4 + 3] = 0; continue; }
       any = true;
       this.age[i] += dt * fade;
       const x = this.drop[i * 4], y = this.drop[i * 4 + 1];
-      // airflow drags them up and out from the centre; at a standstill they slide down
       const vx = x * 0.55 * k, vy = 0.55 * k + (0.35 * k - 0.05) * Math.abs(x) * 0.3 - 0.04 * (1 - Math.min(1, k));
       this.drop[i * 4] = x + vx * dt; this.drop[i * 4 + 1] = y + vy * dt;
       const v = Math.hypot(vx, vy), t = this.age[i] / this.life[i];

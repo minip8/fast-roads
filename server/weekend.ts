@@ -1,11 +1,9 @@
 import type { GridOrder, Standing, StandingStatus } from '../src/net/race';
 
-// ============================================================================
-// The pure parts of a race weekend on the relay (docs/net.md, **Race weekends**): the grid order and the race
+// The pure parts of a race weekend on the relay (docs/net.md): the grid order and the race
 // classification. relay.ts runs the phases and calls these.
-// ============================================================================
 
-export interface GridCandidate { id: number; joinedAt: number }
+interface GridCandidate { id: number; joinedAt: number }
 
 // Player ids in grid order (pole first). qualifying / reversed: the players with a qualifying time by it (reversed:
 // slowest first), then those without one in join order; random: a shuffle of everyone (from `random`); joinOrder:
@@ -23,10 +21,9 @@ export function gridOrder(order: GridOrder, players: readonly GridCandidate[], b
   return [...timed, ...joined.filter((id) => !best.has(id))];
 }
 
-// A car in the race, as the relay keeps it.
 export interface Entry {
   player: number; name: string; car: string;
-  grid: number;                   // slot
+  grid: number;
   status: StandingStatus;
   laps: number;
   lastCrossing: number | null;    // relay time of the last accepted lap's crossing
@@ -34,9 +31,9 @@ export interface Entry {
   pits: number; invalid: number;
 }
 
-export interface ClassifyRules {
-  goAt: number;                   // lights out (relay time)
-  pitStops: number;               // mandatory stops
+interface ClassifyRules {
+  goAt: number;
+  pitStops: number;
   missedStopPenalty: number;      // s, once the race is over, for a car that made fewer
   final: boolean;
 }

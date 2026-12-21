@@ -7,24 +7,15 @@ import type { Lane, Transport, TransportState } from '../src/net/transport';
 import { CORS_HEADERS, Leaderboards, MemoryBoards, type BoardStore } from './leaderboard';
 import { Relay, type RelayOptions } from './relay';
 
-// ============================================================================
-// The relay on a WebSocket server (the `ws` package): every socket becomes a Transport handed to Relay.accept. Both
-// lanes share the socket; the unreliable one drops a message rather than queue it behind more than
-// UNRELIABLE_BACKLOG unsent bytes (a client on a slow link gets fewer car states, not later ones).
-// No compression (car states do not compress, and permessage-deflate costs memory per socket).
-// Any path is accepted; one ending in /room/CODE (what the game opens: relayUrl) ties the connection to that room
-// (a hello for another is refused), and /room/<not a room code> is refused at the handshake (HTTP 400), as the
-// Cloudflare relay does.
-// Plain HTTP requests on the same port: /leaderboard/... is the time-trial leaderboard (server/leaderboard.ts, boards
-// in `leaderboard`'s store: in memory unless given one), / a line of text, anything else 404.
-// ============================================================================
+// The relay on a WebSocket server (the `ws` package): every socket becomes a Transport handed to Relay.accept. No
+// compression (car states do not compress, and permessage-deflate costs memory per socket).
 export const UNRELIABLE_BACKLOG = 32 * 1024;
 
-export interface ListenOptions {
-  port: number;                   // 0: any free port (see RelayServer.port)
+interface ListenOptions {
+  port: number;
   host?: string;
   relay?: Partial<Omit<RelayOptions, 'now'>>;
-  tickMs?: number;                // how often relay.update() runs (default 1000)
+  tickMs?: number;
   leaderboard?: BoardStore;       // where the leaderboard's boards live (default: in memory)
 }
 

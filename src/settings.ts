@@ -8,32 +8,22 @@ import type { TimeChoice } from './timeOfDay';
 import { clamp, wrapI } from './util';
 import type { WeatherQuality } from './weather';
 
-// ============================================================================
-// Player settings: menu rows, defaults and persistence. What each one does is the applySetting table in main.ts.
-// ============================================================================
 type OnOff = 'on' | 'off';
-export type GhostChoice = 'best' | 'auto' | 'off';   // whose lap the ghost car drives: yours, the autopilot's, none
+type GhostChoice = 'best' | 'auto' | 'off';   // whose lap the ghost car drives: yours, the autopilot's, none
 
 export interface Settings {
   // race (the menu's Race tab)
   track: TrackId; car: CarId;
-  // driving
   gearbox: 'auto' | 'manual'; tc: OnOff; assist: OnOff; ghost: GhostChoice; leadIn: OnOff;
-  // controls
   steering: 'keyboard' | 'mouse'; mouseSens: MouseSensitivity; mouseDeadzone: MouseDeadzone; padDeadzone: PadDeadzone;
-  // camera
   camera: CamMode; fov: number; speedFov: OnOff; shake: OnOff; hands: OnOff; halo: OnOff;
-  // HUD
   units: 'kmh' | 'mph'; timingPanel: 'full' | 'compact' | 'off'; delta: OnOff; minimap: 'off' | 'small' | 'medium' | 'large';
   tyres: OnOff; mirror: MirrorMode; mouseBar: OnOff; help:'auto' | 'always' | 'off'; fps: OnOff; hudScale: number; hudOpacity: number;
-  // graphics
   resolution: number; shadows: 'off' | 'low' | 'high'; brightness: number; weather: WeatherQuality; time: TimeChoice; scenery: SceneryDetail;
-  // audio
   sound: OnOff; volume: number;
 }
 export type SettingKey = keyof Settings;
 
-// Where a setting is in the menu: the Race tab (car, circuit), a section of the Settings tab, or the Controls tab.
 export type SettingSection = 'race' | 'driving' | 'controls' | 'camera' | 'hud' | 'graphics' | 'audio';
 export const SECTIONS: [SettingSection, string][] = [
   ['driving', 'Driving'], ['camera', 'Camera'], ['hud', 'HUD'], ['graphics', 'Graphics'], ['audio', 'Audio'],
@@ -114,11 +104,9 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const SETTINGS_KEY = 'fastroads.settings';
 
-// Saved settings, with anything unknown or invalid replaced by its default.
 export function loadSettings(): Settings {
   const settings: Settings = { ...DEFAULT_SETTINGS };
   try {
-    // carry over choices saved by earlier versions (validated below)
     const g = localStorage.getItem('fastroads.gearbox'), st = localStorage.getItem('fastroads.steering');
     if (g) settings.gearbox = g as Settings['gearbox'];
     if (st) settings.steering = st as Settings['steering'];

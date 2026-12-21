@@ -2,27 +2,8 @@ import { KERB_W } from './config';
 import type { Track } from './track';
 import { clamp, lerp, wrapI } from './util';
 
-// ============================================================================
 // The pit lane: each circuit's real lane (tracks/pits/<id>.csv, from OpenStreetMap by scripts/tracks/pits.mjs) as
-// part of the circuit, in every mode. Pure geometry, built once with the track (circuit.ts), no rendering
-// (pitLaneMesh.ts draws it). A lane has its own path in world space (a real lane is not a strip beside the start
-// straight: Silverstone's cuts 106 m inside Vale and Club), so everything that asks where a car is asks the lane
-// itself (laneAt), not the track's lateral coordinate.
-//
-// The lane: a fast lane LANE.fast wide along the path, and along the working stretch (beside the garages:
-// TrackDef.pit) a working lane LANE.work wide on its far side, where the box and one-shot qualifying's waiting spots
-// are. The speed limit runs from just past the pit wall's nose to its tail (or 150 m past the garages, where the exit
-// road is longer). It leaves the track at the entry (its first row, on the racing line) and rejoins at the exit (its last). From
-// the pit wall's nose to its tail a pit wall stands between it and the track (its lane face along the fast lane's
-// inner edge, LANE.wall thick, thinning to a point at each end over LANE.taper), and an outer wall along its far
-// edge, so the only ways in and out are the openings at either end. The track's own barrier on the pit side becomes
-// the pit wall's track face where the lane runs beside the track (attachPitLane), bends out round the lane at the
-// openings, and is the barrier it was where the lane runs far from the track.
-//
-// Where the data puts the lane closer to the track than the pit wall and a gap allow (LANE.gap + LANE.wall + half
-// the fast lane beyond the edge), the lane is moved out along the track's normal by as little as that takes,
-// diverging from the track's edge by at least LANE.slope at each opening.
-// ============================================================================
+// part of the circuit, in every mode.
 export const LANE = {
   fast: 6,            // m: the fast lane's width
   work: 5,            // m: the working lane beside it along the garages
@@ -31,12 +12,12 @@ export const LANE = {
   slope: 0.125,       // the least the lane diverges from the track's edge at an opening (1 in 8, about 7 deg)
   taper: 12,          // m over which the pit wall thickens from its nose (and thins to its tail)
   step: 2,            // m between the path's samples
-  limitKmh: 80,       // the speed limit between the limit lines (the rules: weekend.ts)
+  limitKmh: 80,
   workRamp: 15,       // m over which the working lane widens in and out
   outerWall: 0.5,     // m: the outer wall's thickness
 } as const;
 
-export interface LaneRow { x: number; z: number; s: number; lat: number }
+interface LaneRow { x: number; z: number; s: number; lat: number }
 
 // A circuit's pit lane CSV (tracks/pits/<id>.csv): x, y (north: world -z), s and lat on our centreline.
 export function parsePitCsv(text: string): LaneRow[] {
@@ -52,21 +33,20 @@ export function parsePitCsv(text: string): LaneRow[] {
 }
 
 // What the lane needs from the circuit's definition.
-export interface LaneOptions {
+interface LaneOptions {
   side: 1 | -1;                       // TrackDef.pitSide: the lane's side of the track (+1 left)
   work: [from: number, to: number];   // TrackDef.pit: the working stretch, m from the line along the lap
   sScale: number;                     // our lap length / the CSV centreline's (the rows' s are the CSV's metres)
   cut?: { at: number; merge: number };   // keep the lane to `at` m along it, then merge onto the track over `merge` m
 }
 
-// A wall: a polyline (x, z pairs).
-export type Polyline = Float64Array;
+type Polyline = Float64Array;
 
 export interface PitLane {
   readonly side: 1 | -1;
-  readonly n: number;                 // samples along the path, LANE.step apart
+  readonly n: number;
   readonly X: Float64Array; readonly Z: Float64Array;      // the path: the fast lane's middle
-  readonly TX: Float64Array; readonly TZ: Float64Array;    // unit tangent
+  readonly TX: Float64Array; readonly TZ: Float64Array;
   readonly NX: Float64Array; readonly NZ: Float64Array;    // unit normal pointing left (as the track's)
   readonly D: Float64Array;           // m along the path
   readonly len: number;
@@ -75,9 +55,9 @@ export interface PitLane {
   readonly S: Float64Array;           // lap position (m from the line) at each sample, unwrapped: increasing, may pass L
   readonly I: Int32Array;             // its own stretch's track sample
   readonly sep: Float64Array;         // m the path is beyond the track's edge there (negative: on the road)
-  readonly sStart: number;            // S[0] in 0..L
+  readonly sStart: number;
   readonly nose: number; readonly tail: number;    // m along: the pit wall's ends (the openings are before and after)
-  readonly kNose: number; readonly kTail: number;  // ...their samples
+  readonly kNose: number; readonly kTail: number;
   readonly limIn: number; readonly limOut: number; // m along: the limit lines
   readonly work: readonly [number, number];         // m along: the working stretch
   readonly box: number;               // m along: the box's middle
@@ -86,12 +66,10 @@ export interface PitLane {
   readonly moved: number;             // the most it was moved out from the data's path (m)
   // walls (x, z polylines): the pit wall's lane face and track face (meeting at the nose and the tail), the far wall
   readonly walls: { lane: Polyline; track: Polyline; outer: Polyline; joins: Polyline[] };
-  // the pit building (from the working stretch): centre, its axis along, half length, depth, the side its front faces
   readonly building: { x: number; z: number; ax: number; az: number; halfLen: number; depth: number; nx: number; nz: number } | null;
   readonly grid: LaneGrid;
 }
 
-// ---------------------------------------------------------------------------- building
 const smoothstep = (t: number) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
 // The lap's length of the CSV centreline (closed polyline of its rows): the rows' s are in its metres.
@@ -109,7 +87,6 @@ function resample(tr: Track, rows: LaneRow[], sScale: number) {
     if (j > 0 && rows[j].s < rows[j - 1].s - L / 2 / sScale) wraps++;
     su.push((rows[j].s + wraps * (L / sScale)) * sScale);
   }
-  // Catmull-Rom through the rows (ends clamped), 5 points per row gap
   const dx: number[] = [], dz: number[] = [], ds: number[] = [];
   const at = (j: number) => rows[clamp(j, 0, n - 1)];
   for (let j = 0; j < n - 1; j++) {
@@ -135,7 +112,6 @@ function resample(tr: Track, rows: LaneRow[], sScale: number) {
   return { X, Z, S };
 }
 
-// A moving average over r samples either side, the ends kept (fewer samples there).
 function smoothOpen(a: Float64Array, r: number, passes: number) {
   const n = a.length;
   for (let p = 0; p < passes; p++) {
@@ -149,7 +125,6 @@ function smoothOpen(a: Float64Array, r: number, passes: number) {
   }
 }
 
-// Tangents, normals and distances of a path.
 function frame(X: Float64Array, Z: Float64Array) {
   const n = X.length, TX = new Float64Array(n), TZ = new Float64Array(n), NX = new Float64Array(n), NZ = new Float64Array(n), D = new Float64Array(n);
   for (let k = 0; k < n; k++) {
@@ -162,7 +137,6 @@ function frame(X: Float64Array, Z: Float64Array) {
   return { TX, TZ, NX, NZ, D };
 }
 
-// The track sample nearest (x, z) within `r` samples of i.
 function nearSample(tr: Track, x: number, z: number, i: number, r: number) {
   let best = wrapI(i, tr.N), bd = Infinity;
   for (let k = -r; k <= r; k++) {
@@ -174,8 +148,7 @@ function nearSample(tr: Track, x: number, z: number, i: number, r: number) {
 
 // The lap position of each sample: where the lane runs beside the track (within 25 m of its edge), its foot on the
 // track's middle (so a car crossing from the track onto the lane's road keeps its lap position); where it runs far
-// from it (cutting inside a corner), spread evenly along the lane between those; never decreasing. The data's own
-// positions (which may jump where its nearest point switches between two stretches) only unwrap them.
+// from it (cutting inside a corner), spread evenly along the lane between those; never decreasing.
 function lapPositions(tr: Track, X: Float64Array, Z: Float64Array, S0: Float64Array, I: Int32Array, sep: Float64Array, D: Float64Array) {
   const n = X.length, L = tr.L, S = new Float64Array(n), known = new Uint8Array(n);
   for (let k = 0; k < n; k++) {
@@ -205,7 +178,6 @@ function ownStretch(tr: Track, X: Float64Array, Z: Float64Array, S: Float64Array
   return { I, sep };
 }
 
-// The lane from its rows. Throws if the rows do not make a lane that leaves and rejoins the track.
 export function buildPitLane(tr: Track, rowsIn: LaneRow[], opt: LaneOptions): PitLane {
   const side = opt.side, half = LANE.fast / 2, req = LANE.gap + LANE.wall + half;
   let rows = rowsIn;
@@ -218,7 +190,6 @@ export function buildPitLane(tr: Track, rowsIn: LaneRow[], opt: LaneOptions): Pi
   let ein = sep.findIndex((v) => v >= 0), eout = n - 1;
   while (eout > 0 && sep[eout] < 0) eout--;
   if (ein < 0 || eout <= ein) throw new Error('the pit lane never leaves the track');
-  // move the lane out where it is closer than the pit wall allows (ramping in at the openings)
   const push = new Float64Array(n);
   let moved = 0;
   for (let k = ein; k <= eout; k++) {
@@ -226,7 +197,6 @@ export function buildPitLane(tr: Track, rowsIn: LaneRow[], opt: LaneOptions): Pi
     push[k] = Math.max(0, target - sep[k]);
   }
   if (push.some((v) => v > 0)) {
-    // (grown over 2w either side, then averaged over w twice: every sample keeps at least its own push)
     const w = 6, grown = new Float64Array(n);
     for (let k = 0; k < n; k++) { let v = 0; for (let j = Math.max(0, k - 2 * w); j <= Math.min(n - 1, k + 2 * w); j++) v = Math.max(v, push[j]); grown[k] = v; }
     for (let pass = 0; pass < 2; pass++) {
@@ -256,7 +226,7 @@ export function buildPitLane(tr: Track, rowsIn: LaneRow[], opt: LaneOptions): Pi
   const L = tr.L, lapAt = (s: number) => { // m along the lane where its lap position passes s (m from the line)
     const s0 = S[0];
     let t = ((s - s0) % L + L) % L + s0;
-    if (t > S[n - 1]) t = t - S[n - 1] < s0 + L - t ? S[n - 1] : s0;   // (beyond the lane: its nearer end)
+    if (t > S[n - 1]) t = t - S[n - 1] < s0 + L - t ? S[n - 1] : s0;
     let k = 0; while (k < n - 2 && S[k + 1] < t) k++;
     return lerp(D[k], D[k + 1], clamp((t - S[k]) / (S[k + 1] - S[k] || 1), 0, 1));
   };
@@ -274,11 +244,10 @@ export function buildPitLane(tr: Track, rowsIn: LaneRow[], opt: LaneOptions): Pi
     wOut[k] = half + LANE.work * r;
   }
   const box = (w0 + w1) / 2, boxOff = half + LANE.work / 2;
-  // walls
   const laneFace: number[] = [], trackFace: number[] = [], outer: number[] = [];
   for (let k = kn; k <= kt; k++) {
     const t = LANE.wall * Math.min(1, (D[k] - nose) / LANE.taper, (tail - D[k]) / LANE.taper);
-    const ox = -side * NX[k], oz = -side * NZ[k];   // towards the track
+    const ox = -side * NX[k], oz = -side * NZ[k];
     laneFace.push(X[k] + ox * half, Z[k] + oz * half);
     trackFace.push(X[k] + ox * (half + t), Z[k] + oz * (half + t));
   }
@@ -296,7 +265,7 @@ export function buildPitLane(tr: Track, rowsIn: LaneRow[], opt: LaneOptions): Pi
 // The pit building: 12 m deep, 1 m beyond the working lane's far wall, along the chord of the working stretch,
 // shortened from its ends (or left out, under 40 m) where it would reach any part of the circuit (a road and its
 // barriers) or the lane.
-export const BUILDING_DEPTH = 12;
+const BUILDING_DEPTH = 12;
 function buildingOf(tr: Track, l: PitLane): PitLane['building'] {
   for (let d0 = l.work[0], d1 = l.work[1]; d1 - d0 >= 40; d0 += 4, d1 -= 4) {
     const b = buildingBetween(l, sampleAt(l, d0), sampleAt(l, d1));
@@ -347,7 +316,7 @@ export function sampleAt(l: PitLane, d: number): number {
 }
 // The segment (samples k, k + 1) d m along the lane and the fraction t along it (the samples are about, not exactly,
 // LANE.step apart).
-export function segAt(l: PitLane, d: number): { k: number; t: number } {
+function segAt(l: PitLane, d: number): { k: number; t: number } {
   const D = l.D;
   if (!(d > 0)) return { k: 0, t: 0 };
   if (d >= l.len) return { k: l.n - 2, t: 1 };
@@ -395,12 +364,11 @@ function cutLane(tr: Track, rows: LaneRow[], at: number, merge: number, sScale: 
   return out;
 }
 
-// ---------------------------------------------------------------------------- where a point is
-// A uniform grid of the path's segments: segment k (samples k, k+1) is listed in every cell its slab (with the walls
-// and LANE.reach to spare) overlaps.
+// A uniform grid of the path's segments: segment k (samples k, k+1) is listed in every cell its slab
+// (with the walls and LANE.reach to spare) overlaps.
 const CELL = 8;
 const REACH = 14;  // m beyond the walls a segment's cells cover (how far a footprint query may look: scenery's margins)
-export interface LaneGrid { minX: number; minZ: number; nx: number; nz: number; start: Uint32Array; items: Uint32Array }
+interface LaneGrid { minX: number; minZ: number; nx: number; nz: number; start: Uint32Array; items: Uint32Array }
 const cellOf = (v: number, min: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor((v - min) / CELL)));
 
 function buildGrid(l: PitLane): LaneGrid {
@@ -444,8 +412,7 @@ function inSlab(l: PitLane, k: number, x: number, z: number, out: LanePos): bool
 }
 
 // (x, z) on the lane's road (the gore at its openings included, from its first sample to its last): its lane
-// coordinates in `out`. Stateless and cheap (a grid cell's few segments): the LibreCorsa engine asks it for every
-// wheel every 2 ms.
+// coordinates in `out`.
 export function laneAt(l: PitLane, x: number, z: number, out: LanePos): boolean {
   const g = l.grid;
   if (x < g.minX || z < g.minZ || x >= g.minX + g.nx * CELL || z >= g.minZ + g.nz * CELL) return false;
@@ -461,7 +428,7 @@ export function laneAt(l: PitLane, x: number, z: number, out: LanePos): boolean 
 }
 
 // Whether (x, z) is on or inside the pit lane, its walls or its building, or within `margin` m of them: what scenery
-// placed round the circuit must keep clear of. Cheap enough for thousands of calls at build (a grid lookup).
+// placed round the circuit must keep clear of.
 export function pitFootprint(l: PitLane, x: number, z: number, margin = 0): boolean {
   const b = l.building;
   if (b) {
@@ -487,9 +454,8 @@ export function pitFootprint(l: PitLane, x: number, z: number, margin = 0): bool
   return false;
 }
 
-// ---------------------------------------------------------------------------- the track's barrier round the lane
-// A ray from (ox, oz) along (dx, dz) against a polyline: the distance to the first crossing within maxT, or NaN, and
-// the crossing's segment and fraction in hit.
+// A ray from (ox, oz) along (dx, dz) against a polyline: the distance to the first
+// crossing within maxT, or NaN, and the crossing's segment and fraction in hit.
 function rayPolyline(ox: number, oz: number, dx: number, dz: number, pl: Polyline, maxT: number, hit?: { seg: number; f: number }): number {
   let best = Number.NaN;
   for (let j = 0; j + 3 < pl.length; j += 2) {
@@ -517,15 +483,7 @@ export function edgeLine(l: PitLane, which: 'in' | 'out', k0 = 0, k1 = l.n - 1):
   return out;
 }
 
-// The track's barrier on the lane's side, made to fit round the lane (the circuit is built with it, in every mode):
-// - the entry opening (the lane's first sample's stretch to the pit wall's nose): the barrier bends out round the
-//   lane's far edge, reaching it at the nose, where the far wall (walls.outer, which starts at that barrier point)
-//   takes over;
-// - from the nose to the tail: the pit wall's track face where that is nearer the track than the barrier was, else
-//   the barrier as it was (the lane cutting far inside a corner); none across the lane's mouth, and a short wall
-//   from the pit wall's tip to where the barrier starts again;
-// - the exit opening: as the entry, mirrored.
-// Returns the track samples (unwrapped indices) of the nose and the tail.
+// The track's barrier on the lane's side, made to fit round the lane (the circuit is built with it, in every mode).
 export function fitBarrier(tr: Track, l: PitLane): { iNose: number; iTail: number } {
   const side = l.side, bar = side > 0 ? tr.barL : tr.barR, valid = side > 0 ? tr.barLValid : tr.barRValid;
   const edge = side > 0 ? tr.WL : tr.WR, N = tr.N, ds = tr.L / N;
@@ -539,7 +497,7 @@ export function fitBarrier(tr: Track, l: PitLane): { iNose: number; iTail: numbe
     const j = wrapI(i, N);
     return rayPolyline(tr.X[j], tr.Z[j], side * tr.NX[j], side * tr.NZ[j], pl, maxT, hit);
   };
-  const opening = (from: number, to: number, at: number) => {   // samples from..to, the nose (or tail) at `at`
+  const opening = (from: number, to: number, at: number) => {
     const rampN = Math.max(1, Math.min(30, Math.abs(at - from)));
     for (let i = from; from <= to ? i <= to : i >= to; i += from <= to ? 1 : -1) {
       const j = wrapI(i, N), lo = ray(i, far, orig[j] + 80);
@@ -553,9 +511,7 @@ export function fitBarrier(tr: Track, l: PitLane): { iNose: number; iTail: numbe
   opening(i1, iT, iT);
   // From the nose to the tail: the pit wall's track face where it is nearer the track than the barrier was, else the
   // barrier as it was; none where that would be on the lane (its mouth, after the nose and before the tail: the jump
-  // from the far wall to the pit wall). A short wall (walls.joins) closes each gap from the pit wall's tip to the
-  // barrier's first (last) point: beside the track that is a few cm of the pit wall's face, at a steep entry (Monaco)
-  // the barrier's start, set back from the tapered nose, as an attenuator would be.
+  // from the far wall to the pit wall).
   const p: LanePos = { d: 0, off: 0, k: 0 };
   const middle = (i: number) => {
     const j = wrapI(i, N), d = ray(i, face, orig[j] + 1);
@@ -586,14 +542,11 @@ export function fitBarrier(tr: Track, l: PitLane): { iNose: number; iTail: numbe
   for (let k = hN.seg + 1; k <= hT.seg; k++) pts.push(far[2 * k], far[2 * k + 1]);
   pts.push(endX, endZ);
   (l.walls as { outer: Polyline }).outer = Float64Array.from(pts);
-  (l as { building: PitLane['building'] }).building = buildingOf(tr, l);   // (clear of the barriers as they now are)
+  (l as { building: PitLane['building'] }).building = buildingOf(tr, l);
   return { iNose: iN, iTail: iT };
 }
 
-// ---------------------------------------------------------------------------- timing
-// A timing line at lap position s (m from the line) across the lane, if the lane runs past it: a segment across the
-// lane's road where its lap position passes s, in the lane's direction; and reach, how far a ray from the track's
-// middle (along (dx, dz)) goes before the lane's road (Infinity: never), where the track's own segment must stop.
+// A timing line at lap position s (m from the line) across the lane, if the lane runs past it.
 export function laneGate(l: PitLane, L: number, s: number): { seg: { tx: number; tz: number; ax: number; az: number; bx: number; bz: number }; reach: (ox: number, oz: number, dx: number, dz: number) => number } | null {
   const t = l.S[0] + ((((s - l.S[0]) % L) + L) % L);
   if (t >= l.S[l.n - 1]) return null;

@@ -4,12 +4,8 @@ import {
 } from '../src/net/leaderboard';
 import { sanitiseName } from './relay';
 
-// ============================================================================
-// The online time-trial leaderboard on the relay (docs/net.md, **Leaderboard**; the wire format and the checks are
-// src/net/leaderboard.ts). Pure and transport-agnostic, as Relay is: `Board` (one circuit and car: ranking, one entry
-// per player, the best kept), `RateLimit`, and `leaderboardRequest`, the HTTP handler both servers call (server/ws.ts
-// with a `MemoryBoards` store, server/cf/worker.ts with one Durable Object per board and its storage).
-// ============================================================================
+// The online time-trial leaderboard on the relay (docs/net.md; the wire format and the checks are
+// src/net/leaderboard.ts).
 export interface StoredEntry {
   id: string;                         // the player's id (never sent to anyone)
   name: string;
@@ -20,7 +16,6 @@ export interface StoredEntry {
 }
 
 export class Board {
-  // best first; equal times: the earlier first
   constructor(readonly key: string, public entries: StoredEntry[] = []) { this.entries.sort(order); }
 
   // A lap in: a player's first entry, or a better time (the name follows the latest submission whatever the time).
@@ -51,7 +46,6 @@ export class Board {
 }
 const order = (a: StoredEntry, b: StoredEntry) => a.time - b.time || a.at - b.at;
 
-// Token buckets by key (an address, a player id): `burst` at once, then one every `every` seconds. Forgets idle keys.
 export class RateLimit {
   private readonly buckets = new Map<string, { tokens: number; at: number }>();
   constructor(readonly burst: number, readonly every: number) {}
@@ -67,9 +61,8 @@ export class RateLimit {
   }
 }
 // Submissions: 6 at once, then one every 10 s, per address and per player id, on each board.
-export const SUBMIT_BURST = 6, SUBMIT_EVERY = 10;
+const SUBMIT_BURST = 6, SUBMIT_EVERY = 10;
 
-// Where the boards live: load one (null: empty), save one after a change.
 export interface BoardStore {
   load(key: string): Promise<StoredEntry[] | null>;
   save(key: string, entries: StoredEntry[]): Promise<void>;
@@ -105,7 +98,7 @@ export class MemoryBoards implements BoardStore {
   }
 }
 
-export interface LbRequest { method: string; path: string; query: URLSearchParams; body: string; ip: string }
+interface LbRequest { method: string; path: string; query: URLSearchParams; body: string; ip: string }
 export interface LbResponse { status: number; body: unknown }
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',

@@ -1,6 +1,5 @@
 import { STATE_FLAG, seqNewer, type CarState } from './protocol';
 
-// ============================================================================
 // A remote car (proxy) from the states its owner sends: give it each received state with its time on the relay
 // clock (push), ask it for the car at any relay time (sample). Pure maths: no three.js, no Vehicle.
 //
@@ -19,15 +18,14 @@ import { STATE_FLAG, seqNewer, type CarState } from './protocol';
 // - Staleness: `age` is how far the sample time is past the newest state. Past `collideAge` the proxy is not
 //   collidable (nor while its owner sets STATE_FLAG.noCollide); `alpha` fades it from 1 at `fadeStart` to 0 at
 //   `fadeEnd`, for drawing (a car that stopped sending: a lost connection, a tab in the background).
-// ============================================================================
 export interface RemoteOptions {
   maxExtrapolate: number;   // s
   collideAge: number;       // s
   fadeStart: number; fadeEnd: number;   // s
   blendTau: number;         // s
   snapDistance: number;     // m
-  history: number;          // states kept for sampling in the past
-  accel: boolean;           // extrapolate the speed change (false: constant speed)
+  history: number;
+  accel: boolean;
   futureLimit: number;      // s: states stamped further ahead of `now` than this are dropped (a broken clock)
 }
 export const REMOTE_DEFAULTS: RemoteOptions = {
@@ -40,13 +38,12 @@ const SUBSTEP = 0.01;       // s, integration step of the extrapolation
 // A received state: the car state, its sequence number and its time on the relay clock (s, unwrapped).
 export interface TimedState extends CarState { seq: number; time: number }
 
-// What sample() fills in.
 export interface RemoteSample extends CarState {
-  time: number;             // the time asked for
+  time: number;
   age: number;              // s since the newest state (negative: sampled in the past, between states)
   extrapolated: number;     // s actually extrapolated (<= maxExtrapolate)
   collidable: boolean;
-  alpha: number;            // 1 .. 0 as the proxy goes stale
+  alpha: number;
   correction: number;       // m of correction still being blended out (0 with smooth off)
 }
 export function emptySample(): RemoteSample {
@@ -54,14 +51,13 @@ export function emptySample(): RemoteSample {
     brake: 0, gear: 0, rpm: 0, flags: 0, epoch: 0, compound: 0, reason: 0, time: 0, age: 0, extrapolated: 0, collidable: false, alpha: 0, correction: 0 };
 }
 
-export interface RemoteStats { received: number; accepted: number; stale: number; future: number; snaps: number }
+interface RemoteStats { received: number; accepted: number; stale: number; future: number; snaps: number }
 
 export class RemoteCar {
   readonly opt: RemoteOptions;
   readonly stats: RemoteStats = { received: 0, accepted: 0, stale: 0, future: 0, snaps: 0 };
-  private buf: TimedState[] = [];      // oldest first
+  private buf: TimedState[] = [];
   private accel = 0;                   // m/s^2 along the velocity, from the last two states
-  // correction offset: position and rotation (quaternion: shown = off * predicted), as of offTime
   private ox = 0; private oy = 0; private oz = 0;
   private oqx = 0; private oqy = 0; private oqz = 0; private oqw = 1;
   private offTime = 0;
@@ -70,9 +66,7 @@ export class RemoteCar {
   constructor(opt: Partial<RemoteOptions> = {}) { this.opt = { ...REMOTE_DEFAULTS, ...opt }; }
 
   get newest(): TimedState | null { return this.buf.length ? this.buf[this.buf.length - 1] : null; }
-  get hasState() { return this.buf.length > 0; }
 
-  // A state received at relay time `now`. Returns whether it was used. The state is copied.
   push(s: TimedState, now: number): boolean {
     this.stats.received++;
     const last = this.newest;
@@ -81,7 +75,7 @@ export class RemoteCar {
     // what is on screen now, before the new state changes the prediction
     const shown = last ? this.sample(now, this.tmp, true) : null;   // (tmp: kept until the offset is set)
     const copy = { ...s };
-    if (last && (s.time <= last.time || s.epoch !== last.epoch)) this.buf.length = 0;   // a clock jump / a restart
+    if (last && (s.time <= last.time || s.epoch !== last.epoch)) this.buf.length = 0;
     const prev = this.newest;
     this.buf.push(copy);
     if (this.buf.length > this.opt.history) this.buf.shift();
@@ -101,7 +95,6 @@ export class RemoteCar {
       if (Math.hypot(dx, dy, dz) > this.opt.snapDistance) this.stats.snaps++;
       else {
         this.ox = dx; this.oy = dy; this.oz = dz;
-        // off = shown * conj(raw)
         const [qx, qy, qz, qw] = qmul(shown.qx, shown.qy, shown.qz, shown.qw, -raw.qx, -raw.qy, -raw.qz, raw.qw);
         const sgn = qw < 0 ? -1 : 1;
         this.oqx = sgn * qx; this.oqy = sgn * qy; this.oqz = sgn * qz; this.oqw = sgn * qw;
@@ -134,7 +127,6 @@ export class RemoteCar {
       if (k > 1e-4) {
         out.x += this.ox * k; out.y += this.oy * k; out.z += this.oz * k;
         out.correction = Math.hypot(this.ox, this.oy, this.oz) * k;
-        // rotation offset scaled by k: nlerp from identity
         let ax = this.oqx * k, ay = this.oqy * k, az = this.oqz * k, aw = 1 - k + this.oqw * k;
         const m = Math.hypot(ax, ay, az, aw); ax /= m; ay /= m; az /= m; aw /= m;
         [out.qx, out.qy, out.qz, out.qw] = qmul(ax, ay, az, aw, out.qx, out.qy, out.qz, out.qw);
@@ -187,7 +179,7 @@ function interpolate(a: TimedState, b: TimedState, t: number, out: RemoteSample)
   const span = b.time - a.time, u = (t - a.time) / span;
   const h00 = 2 * u ** 3 - 3 * u ** 2 + 1, h10 = u ** 3 - 2 * u ** 2 + u, h01 = -2 * u ** 3 + 3 * u ** 2, h11 = u ** 3 - u ** 2;
   const herm = (p0: number, v0: number, p1: number, v1: number) => h00 * p0 + h10 * span * v0 + h01 * p1 + h11 * span * v1;
-  copyState(u < 0.5 ? a : b, out);   // discrete fields (gear, flags) from the nearer state
+  copyState(u < 0.5 ? a : b, out);
   out.x = herm(a.x, a.vx, b.x, b.vx); out.y = herm(a.y, a.vy, b.y, b.vy); out.z = herm(a.z, a.vz, b.z, b.vz);
   const lin = (p: number, q: number) => p + (q - p) * u;
   out.vx = lin(a.vx, b.vx); out.vy = lin(a.vy, b.vy); out.vz = lin(a.vz, b.vz);
@@ -199,7 +191,6 @@ function interpolate(a: TimedState, b: TimedState, t: number, out: RemoteSample)
   out.qx = x; out.qy = y; out.qz = z; out.qw = w;
 }
 
-// v rotated by angle |w| * t about w (Rodrigues).
 function rotate(vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, w: number, t: number): [number, number, number] {
   if (w < 1e-9) return [vx, vy, vz];
   const kx = wx / w, ky = wy / w, kz = wz / w, th = w * t, c = Math.cos(th), s = Math.sin(th);

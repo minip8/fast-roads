@@ -1,24 +1,21 @@
 import { TRACKS, type TrackDef, type TrackId } from './tracks';
 import { OUTLINES } from './trackOutlines';
 
-// ============================================================================
-// What the menu shows about each circuit: its name and place, length, and an outline of its centreline.
-// Built from TRACKS alone, so a new circuit shows up by itself. The outlines are in trackOutlines.ts (generated:
-// npm run tracks:outlines), because only the circuit being driven has its CSV loaded.
-// ============================================================================
+// What the menu shows about each circuit: its name and place, length, and an outline of its centreline. The outlines
+// are in trackOutlines.ts (generated: npm run tracks:outlines), because only the circuit being driven has its CSV
+// loaded.
 export interface CircuitInfo {
   id: TrackId;
   name: string;
-  place: string;          // "Melbourne, Australia" (just the place when the country is the same word)
+  place: string;
   lengthKm: number;
-  outline: string;        // SVG path in a 100 x 100 box, the same way up as the minimap (north up)
-  start: [x: number, y: number];   // the start/finish line on that outline
-  search: string;         // lower-case text the circuit search matches against
+  outline: string;
+  start: [x: number, y: number];
+  search: string;
 }
 
 export interface Outline { path: string; start: [x: number, y: number] }
 
-// A centreline as an SVG path of about 120 points, centred in a 100 x 100 box.
 export function outlineOf(pts: { x: number; z: number }[]): Outline {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }

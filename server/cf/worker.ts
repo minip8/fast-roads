@@ -6,24 +6,15 @@ import { relayEnv } from '../env';
 import { CORS_HEADERS, Leaderboards, type LbResponse, type StoredEntry } from '../leaderboard';
 import { Relay, RELAY_DEFAULTS } from '../relay';
 
-// ============================================================================
-// The relay on Cloudflare Workers (`npm run relay:cf` locally, `npm run relay:deploy`; docs/net.md, **On
-// Cloudflare**). The Worker routes each WebSocket to one Durable Object per room, by the /room/CODE at the end of
-// the address (the code checked first, so junk addresses never create an object); the object runs the same Relay
-// as `npm run server`, for its one room. Plain (non-hibernating) WebSockets: cars send 40 states a second, so an
-// object with players never has the idle time hibernation needs. The 1 s timeout timer runs only while the object
-// has connections; with none it does no work and Cloudflare evicts it (and the room's board with it).
-// The time-trial leaderboard (/leaderboard/<circuit>/<car>, plain HTTP): one Durable Object per board (`LeaderBoard`),
-// which keeps it in its storage. The Worker answers CORS preflights and bad addresses itself.
-// ============================================================================
+// The relay on Cloudflare Workers (`npm run relay:cf` locally, `npm run relay:deploy`; docs/net.md).
+// Plain (non-hibernating) WebSockets: cars send 40 states a second, so an object with players never
+// has the idle time hibernation needs.
 export interface Env {
   ROOMS: DurableObjectNamespace<RelayRoom>;
   BOARDS: DurableObjectNamespace<LeaderBoard>;
   MAX_PLAYERS?: string; BATCH_MS?: string; MIN_LAP_SECS?: string; WEEKEND_SCALE?: string;
 }
 
-// Connections an object takes beyond its players: joiners still sending their hello, and the slack for a
-// reconnect while the old socket times out. More is refused (serverFull) before the hello is read.
 const SPARE_CONNECTIONS = 8;
 
 export default {
@@ -38,7 +29,7 @@ export default {
     if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('expected a WebSocket upgrade\n', { status: 426 });
     try {
       return await env.ROOMS.getByName(room).fetch(req);
-    } catch (err) {   // e.g. the day's Durable Object requests used up (docs/net.md, **Capacity on the Free plan**)
+    } catch (err) {   // e.g. the day's Durable Object requests used up (docs/net.md)
       console.log(`room ${room}: ${err instanceof Error ? err.message : String(err)}`);
       return new Response('relay unavailable\n', { status: 503 });
     }
@@ -99,7 +90,7 @@ export class RelayRoom extends DurableObject<Env> {
     const opt = relayEnv(env as unknown as Record<string, unknown>);
     const maxPlayers = opt.maxPlayers ?? RELAY_DEFAULTS.maxPlayers;
     // performance.now() is Date.now() in Workers (timeOrigin 0), whole ms, and does not advance while code runs:
-    // every reading in one event is the time the event started (docs/net.md, **On Cloudflare**, Clock).
+    // every reading in one event is the time the event started (docs/net.md).
     const start = performance.now();
     this.relay = new Relay({
       ...opt, maxRooms: 1, maxConnections: maxPlayers + SPARE_CONNECTIONS,
@@ -117,7 +108,7 @@ export class RelayRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();
-    if (!this.timer) this.relay.update();   // first connection after a quiet spell: drop the room if it outlived roomLinger
+    if (!this.timer) this.relay.update();
     this.relay.accept(new SocketTransport(server), { room });
     this.startTimers();
     return new Response(null, { status: 101, webSocket: client });

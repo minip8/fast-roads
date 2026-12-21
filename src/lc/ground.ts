@@ -4,28 +4,17 @@ import { laneWalls, surfaceAt, type SurfaceRes, type Track, type TrackPos } from
 import type { GroundHit, GroundQuery, WallQuery } from './vendor/sim/f12026-car/TrackColliderQuery';
 import { DEFAULT_SURFACE_TABLE, type TrackSurfaceKind } from './vendor/sim/track-surfaces';
 
-// ============================================================================
 // Our track as LibreCorsa's engine sees it: the ground under a point (flat at y = 0, kerbs raised as surfaceAt says,
-// our four surfaces as their surface kinds) and the barriers as wall segments. The engine asks the ground for every
-// wheel on every 2 kHz substep, so both answer from a grid built once per track.
-//
-// Both are stateless (an answer depends on the point alone, never on earlier queries), which lets the engine reuse a
-// settle it has done before (its settle memo). The nearest centreline sample is found among each grid cell's
-// candidates, which gives exactly what projectOnTrack's global search does for any point within FAR of the
-// centreline; farther out everything is grass, but the pit lane's road (laneAt: the lane's own grid, as stateless),
-// which is asphalt wherever it is off the track's road and kerbs.
-// ============================================================================
+// our four surfaces as their surface kinds) and the barriers as wall segments.
 const CELL = 8;          // m
 const FAR = 60;          // m from the nearest centreline sample: beyond every barrier and gravel trap
 const KIND: TrackSurfaceKind[] = [];
 KIND[S_ASPHALT] = 'road'; KIND[S_KERB] = 'kerb'; KIND[S_GRASS] = 'grass'; KIND[S_GRAVEL] = 'gravel';
 export const surfaceKind = (surf: number) => KIND[surf];
 
-// Uniform XZ grid in CSR form: cell c holds items[start[c] .. start[c + 1]).
 interface Grid { minX: number; minZ: number; nx: number; nz: number; start: Uint32Array; items: Uint32Array }
 const cellOf = (v: number, min: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor((v - min) / CELL)));
 
-// Each of `count` items goes into every cell its box [x0, z0, x1, z1] overlaps.
 function buildGrid(minX: number, minZ: number, maxX: number, maxZ: number, count: number, box: (i: number, b: Float64Array) => void): Grid {
   const nx = Math.max(1, Math.ceil((maxX - minX) / CELL)), nz = Math.max(1, Math.ceil((maxZ - minZ) / CELL)), cells = nx * nz;
   const b = new Float64Array(4), start = new Uint32Array(cells + 1);
@@ -41,10 +30,6 @@ function buildGrid(minX: number, minZ: number, maxX: number, maxZ: number, count
   return { minX, minZ, nx, nz, start, items };
 }
 
-// Centreline samples per cell: every sample that can be the nearest one to a point in the cell. A sample within FAR
-// of the point is in its cell's list; then a sample farther from the whole cell than some other sample is from the
-// cell's farthest corner can never be nearest, and is dropped. Lists stay in index order, so ties go as in
-// projectOnTrack (the lowest index).
 function sampleGrid(tr: Track): Grid {
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
   for (let i = 0; i < tr.N; i++) {
@@ -72,7 +57,7 @@ function sampleGrid(tr: Track): Grid {
 const grids = new WeakMap<Track, Grid>();
 
 // projectOnTrack's answer (global search) without a hint, or false for a point farther than FAR from the centreline.
-export function projectNear(tr: Track, x: number, z: number, out: TrackPos): boolean {
+function projectNear(tr: Track, x: number, z: number, out: TrackPos): boolean {
   let g = grids.get(tr);
   if (!g) grids.set(tr, (g = sampleGrid(tr)));
   const c = cellOf(z, g.minZ, g.nz) * g.nx + cellOf(x, g.minX, g.nx);
@@ -89,9 +74,7 @@ export function projectNear(tr: Track, x: number, z: number, out: TrackPos): boo
   return true;
 }
 
-// The ground: flat at y = 0 with our kerbs' height on top, one probe per wheel (smooth). `force` (a SURF index)
-// pretends every point is that surface (the height stays the real one), as Car.forceSurface does.
-export class TrackGround implements GroundQuery {
+class TrackGround implements GroundQuery {
   readonly smooth = true;
   readonly stateless = true;
   private readonly pos: TrackPos = { i: 0, s: 0, lat: 0 };
@@ -137,7 +120,7 @@ export function trackGround(tr: Track, force?: number): TrackGround {
 
 // The barriers: the road-facing side of each wall cuboid buildTrackColliders makes, as a vertical segment over the
 // cuboid's height (0..1.6 m) and half a metre below it, in case a kerb lifts the car; and the pit lane's walls.
-export class TrackWalls implements WallQuery {
+class TrackWalls implements WallQuery {
   readonly stateless = true;
   readonly segments: Float32Array;
   private readonly grid: Grid;
@@ -176,7 +159,6 @@ export class TrackWalls implements WallQuery {
     this.stamp = new Uint32Array(n);
   }
 
-  // The stamp only stops a segment listed in two cells from being returned twice: answers depend on the arguments alone.
   near(x: number, z: number, radius: number, out: Int32Array): number {
     const g = this.grid, s = this.segments, r2 = radius * radius, id = ++this.query;
     if (id === 0xffffffff) { this.stamp.fill(0); this.query = 0; }

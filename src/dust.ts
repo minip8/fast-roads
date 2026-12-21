@@ -5,19 +5,16 @@ import { S_GRASS, S_GRAVEL } from './config';
 import { clamp, lerp } from './util';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// Dust kicked up by wheels on grass / gravel (purely visual)
-// ============================================================================
-// Light, dry dust (lighter than the ground, so it reads against grass and gravel alike)
+// Dust kicked up by wheels on grass / gravel (purely visual) Light, dry dust (lighter than the ground, so it reads
+// against grass and gravel alike)
 const COLOR_GRASS = [0.70, 0.68, 0.52], COLOR_GRAVEL = [0.86, 0.78, 0.62];
 const rnd = () => Math.random() - 0.5;
 const _p = new THREE.Vector3(), _qi = new THREE.Quaternion();
 
-// A puff is a soft disc facing the camera, up to 3 m across, so one inside the car or close beside it is drawn through
-// the body (and fills the cockpit cameras). keepOut moves a point p, in the car's frame, out of the body's box grown
-// by `margin`, horizontally through the nearest side or end (so nothing jumps as the car moves into it); a point
-// above the box is left alone. Returns whether it moved it.
-export function keepOut(p: THREE.Vector3, box: THREE.Box3, margin: number): boolean {
+// A puff is a soft disc facing the camera, up to 3 m across, so one inside the car or close beside it is drawn
+// through the body (and fills the cockpit cameras). keepOut moves a point p, in the car's frame, out of the body's
+// box grown by `margin`, horizontally through the nearest side or end (so nothing jumps as the car moves into it).
+function keepOut(p: THREE.Vector3, box: THREE.Box3, margin: number): boolean {
   if (p.y >= box.max.y + margin) return false;
   const right = p.x - (box.min.x - margin), left = box.max.x + margin - p.x;
   const back = p.z - (box.min.z - margin), front = box.max.z + margin - p.z;
@@ -31,9 +28,8 @@ const BODY_MARGIN = 0.3;   // of a puff's size: about the radius it is visible t
 
 export class Dust {
   private next = 0;
-  private wasAlive = false;               // particles were visible last frame (their buffers need uploading)
-  private readonly carry = [0, 0, 0, 0];   // fractional particles owed per wheel
-  // per-particle buffers: position/velocity/colour (xyz), plus alpha, size, age, lifetime, start alpha, start/end size
+  private wasAlive = false;
+  private readonly carry = [0, 0, 0, 0];
   private readonly pos: Float32Array<ArrayBuffer>; private readonly vel: Float32Array<ArrayBuffer>; private readonly col: Float32Array<ArrayBuffer>;
   private readonly alpha: Float32Array<ArrayBuffer>; private readonly size: Float32Array<ArrayBuffer>;
   private readonly age: Float32Array<ArrayBuffer>; private readonly life: Float32Array<ArrayBuffer>;
@@ -42,7 +38,7 @@ export class Dust {
   private readonly mat: THREE.ShaderMaterial;
   private readonly points: THREE.Points;
   private readonly box = new THREE.Box3();   // the car's body in its own frame
-  private boxOf: Cockpit | null = null;      // (a car switch or a loaded model brings another cockpit)
+  private boxOf: Cockpit | null = null;
 
   constructor(scene: THREE.Scene, private readonly max = 600) {
     this.pos = new Float32Array(max * 3); this.vel = new Float32Array(max * 3);
@@ -132,7 +128,6 @@ export class Dust {
         this.pos[k * 3] = _p.x; this.pos[k * 3 + 2] = _p.z;
       }
     }
-    // Upload to the GPU only while there is dust (and once more as the last of it fades); colours only change on spawn.
     if (alive || this.wasAlive) {
       const a = this.geo.attributes;
       a.position.needsUpdate = a.aAlpha.needsUpdate = a.aSize.needsUpdate = true;

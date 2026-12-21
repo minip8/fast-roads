@@ -3,14 +3,10 @@ import type { TrackId } from '../tracks';
 import { DEFAULT_CONFIG, mergeConfig, type DeepPartial, type EnvConfig } from './config';
 import { INFO_FIELDS, loadTracks, RaceEnv, type ResetOptions } from './env';
 
-// ============================================================================
-// N environments stepped as a batch, with automatic resets, over flat buffers the worker sends as they are:
-// obs [N x D] float32, reward [N] float32, terminated/truncated [N] uint8, info [N x F] float64, and for the
-// environments whose episode ended in the last step, their final observation. As vector-env APIs do, an
-// environment whose episode ended is reset at once: `obs` holds the first observation of its new episode, while
-// reward, flags and info are those of the step that ended the old one.
-// ============================================================================
-const STICKY = ['track', 'car', 'start', 'eval'] as const;   // reset options kept for the automatic resets
+// N environments stepped as a batch, with automatic resets, over flat buffers the worker sends as they are: obs [N x
+// D] float32, reward [N] float32, terminated/truncated [N] uint8, info [N x F] float64, and for the environments
+// whose episode ended in the last step, their final observation.
+const STICKY = ['track', 'car', 'start', 'eval'] as const;
 
 export class VecEnv {
   readonly envs: RaceEnv[];
@@ -19,7 +15,7 @@ export class VecEnv {
   readonly terminated: Uint8Array; readonly truncated: Uint8Array;
   readonly info: Float64Array;
   readonly finalObs: Float32Array;          // [N x D]: rows of `done` environments only
-  readonly done: number[] = [];             // environments whose episode ended in the last step
+  readonly done: number[] = [];
   private readonly sticky: ResetOptions[];
 
   constructor(readonly n: number, readonly cfg: EnvConfig, seed = 0) {
@@ -28,7 +24,6 @@ export class VecEnv {
     this.obs = new Float32Array(n * D); this.finalObs = new Float32Array(n * D);
     this.reward = new Float32Array(n); this.terminated = new Uint8Array(n); this.truncated = new Uint8Array(n);
     this.info = new Float64Array(n * F);
-    // environment k draws from seed + k
     this.envs = Array.from({ length: n }, (_, k) =>
       new RaceEnv(cfg, (seed + k) >>> 0, this.obs.subarray(k * D, (k + 1) * D), this.info.subarray(k * F, (k + 1) * F)));
     this.sticky = Array.from({ length: n }, () => ({}));

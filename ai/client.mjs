@@ -25,7 +25,6 @@ export class EnvWorker {
       while (this.buf.length >= 4) {
         const len = this.buf.readUInt32LE(0);
         if (this.buf.length < 4 + len) break;
-        // copied into its own ArrayBuffer at offset 0, so typed-array views of it are aligned
         const payload = new Uint8Array(len);
         payload.set(this.buf.subarray(4, 4 + len));
         this.buf = this.buf.subarray(4 + len);
@@ -92,7 +91,6 @@ export class EnvWorker {
   async close() { this.sendFrame(MSG.close, 0, new Uint8Array(0)); return this.exited; }
 }
 
-// Demo: random actions, a summary of what came back.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const n = Number(process.argv[2] ?? 4), steps = Number(process.argv[3] ?? 200);
   const w = new EnvWorker();

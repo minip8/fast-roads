@@ -39,37 +39,30 @@ import { clamp, fmtTime } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 import { Weather, weatherFromUrl } from './weather';
 
-// ============================================================================
-// Main: wires the modules together and runs the game loop. Started by boot.ts.
-// ============================================================================
-// Test hook (see CLAUDE.md), set in main(): drive the game from the console or a headless browser.
-// true = autopilot, 'rl' = the trained policy (setAutopilot('rl') first; else the autopilot), false = live input
 type Driver = boolean | 'rl' | ((car: Vehicle, simTime: number) => DriveInput);
-export interface ProbeSample { t: number; s: number; kmh: number; g: number; lat: number; y: number; up: number }
-export interface GameHook {
+interface ProbeSample { t: number; s: number; kmh: number; g: number; lat: number; y: number; up: number }
+interface GameHook {
   simulate(seconds: number, driver?: Driver, probeSecs?: number | null): ProbeSample[];
-  // true: the built-in autopilot; 'rl': a trained policy (public/ai/), once loaded (resolves true if one drives)
   setAutopilot(on: boolean | 'rl'): Promise<boolean>;
-  readonly policy: { readonly file: string; readonly meta: PolicyMeta } | null;   // the trained policy driving, if any
+  readonly policy: { readonly file: string; readonly meta: PolicyMeta } | null;
   setSetting<K extends SettingKey>(key: K, value: Settings[K]): void;
-  readonly car: Vehicle;             // a getter: switching car replaces the object
+  readonly car: Vehicle;
   readonly simTime: number;
   readonly session: Session; readonly timing: Timing; readonly track: Track; readonly input: Input;
   readonly autopilot: typeof autopilot;
   readonly brakeMarkers: ReturnType<typeof buildStage>['brakeMarkers'];
-  readonly stage: ReturnType<typeof buildStage>;   // renderer, scene, camera (screenshots, renderer.info)
+  readonly stage: ReturnType<typeof buildStage>;
   readonly mirror: RearMirror;                      // the rear-view mirror (its pass's draw calls: mirror.stats)
-  readonly multiplayer: Multiplayer | null;         // the room joined (null: single-player)
-  readonly weather: Weather;                        // rain and wet track, as drawn and heard (weather.set)
+  readonly multiplayer: Multiplayer | null;
+  readonly weather: Weather;
 }
 type NetModule = typeof import('./netGame');
 type RlDriver = InstanceType<typeof import('./ai/policyDriver')['PolicyDriver']>;
-// Multiplayer while in a room (netGame.ts, loaded only then): the glue, the other cars drawn, the board.
 interface NetRuntime {
   mp: Multiplayer; view: InstanceType<NetModule['RemoteCars']>; board: InstanceType<NetModule['NetHud']>;
   mod: NetModule; server: string; log: InstanceType<NetModule['lobby']['RoomLog']>;   // (for the menu's room tab)
   race: InstanceType<NetModule['RaceHud']>;   // the race weekend's HUD
-  offline: OfflineRace | null;                // Race vs AI: the room is in the page (offline.ts), on its own clock
+  offline: OfflineRace | null;
 }
 declare global { interface Window { __game?: GameHook } }
 
@@ -78,9 +71,8 @@ export async function main() {
   await RAPIER.init().catch((err: unknown) => { throw new StartupError('physics', 'Rapier failed to initialise', { cause: err }); });
   // The circuit is chosen before anything is built; changing it reloads the page (see applySetting.track).
   const settings = loadSettings();
-  // A room in the link (?room=CODE): joined before the circuit is built, since the room's circuit is the one to build.
-  // It only joins (never creates it: a room that has closed offers to open it again); this tab's seat
-  // (rejoin token, sessionStorage) comes back as the same player after a reload or a circuit change.
+  // A room in the link (?room=CODE): joined before the circuit is built, since the room's circuit is the one to
+  // build.
   const link = roomFromUrl(params);
   let booted: { mod: NetModule; net: NetClient; server: string } | null = null, bootError: NetStatus | null = null, bootKeep = 0;
   if (link) {
@@ -95,14 +87,14 @@ export async function main() {
       // keep the link alive while the circuit is built (the relay drops a client it has not heard from in 10 s); the
       // events wait in the client for Multiplayer
       const net = r.net;
-      bootKeep = window.setInterval(() => net.update(performance.now() / 1000), 250);   // (cleared by startNet)
+      bootKeep = window.setInterval(() => net.update(performance.now() / 1000), 250);
     } else if (!r.ok) bootError = { state: 'error', text: r.text, offer: r.offer, room: link.room };
   }
   const def = TRACKS[settings.track];
   $('loadState').textContent = `Building ${def.name}…`;
   $('trkName').textContent = `${def.name} · ${def.place}`;
   $('menuSub').textContent = `Time trial · ${def.name}, ${def.place}`;
-  await new Promise((r) => setTimeout(r, 0));   // let the loading text paint
+  await new Promise((r) => setTimeout(r, 0));
 
   const track = await loadCircuit(def).catch((err: unknown) => { throw new StartupError('download', `${def.name} failed to load`, { cause: err }); });
   // ?time=night (or day, dusk, or a look's id: timeOfDay.ts) shows that time of day whatever the setting (a development tool)
@@ -110,10 +102,7 @@ export async function main() {
   const stage = buildStage($<HTMLCanvasElement>('view'), track, def, devTime ?? settings.time);
   const { renderer, scene, camera } = stage;
 
-  // Physics. session.car is replaced when the Car setting changes: read it at call time.
   const session = new Session(track, scene, CARS[settings.car], def), { timing } = session;
-  // ?wear=3&wet=0.6&rain=0.5&compound=medium&airc=18&trackc=24: race conditions single-player (a development tool, no
-  // menu: rooms run them for real). Laps in them keep best times of their own (the '.dev' store tag).
   const devRace = conditionsFromUrl(params);
   const fitDevCompound = (car: Vehicle) => {
     const c = devRace?.compound;
@@ -123,10 +112,10 @@ export async function main() {
     session.setStoreTag('.dev');
     session.setConditions(devRace.conditions);
     fitDevCompound(session.car);
-    session.restart();   // at the start speed for this grip
+    session.restart();
   }
   // ?opponents=N (that many of the player's car) or ?opponents=lcgt3,drift: autopilot cars starting 30 m apart ahead
-  // of the player, to see car-to-car contact. A development tool: no menu, HUD or minimap for them.
+  // of the player, to see car-to-car contact.
   for (const [k, id] of opponentCars(params.get('opponents'), settings.car).entries()) {
     fitDevCompound(session.addCar(CARS[id], { s: track.L - def.startBack + 30 * (k + 1) }).car);
   }
@@ -138,28 +127,25 @@ export async function main() {
   const hud = new Hud(track, stage.bounds, timing);
   const cam = new CameraRig(stage);
   const cockpitDisplay = new CockpitDisplay();
-  const ghost = new GhostCar(scene, renderer);   // (made ready while hidden: its programs compiled ahead)
+  const ghost = new GhostCar(scene, renderer);
   const mirror = new RearMirror($('mirror'));
-  const weather = new Weather(stage, audio), devWeather = weatherFromUrl(params);   // ?rain=0.7&wet=0.5 (visuals)
+  const weather = new Weather(stage, audio), devWeather = weatherFromUrl(params);
   hud.setKeys(bindings);
   // The time trial's lead-in (leadIn.ts): the autopilot drives the last seconds to the start spot under the start lights
   const leadIn = new LeadIn(session), startLights = new StartLights($('hud'));
 
-  // Game state
-  // The autopilot is a development/testing tool: only ?autopilot in the URL (or the __game test hook) turns it on.
   let started = params.has('autopilot'), paused = false, autoOn = params.has('autopilot');
   let acc = 0, last = performance.now(), menuTick = 0;
   session.onReset = () => cam.reset();
-  // ?autopilot=rl: a trained policy drives instead (src/ai/policyDriver.ts, imported only then), the file for this car
-  // and circuit from public/ai/policies.json; the built-in autopilot stands in where there is none. Another car
-  // loads its own.
+  // ?autopilot=rl: a trained policy drives instead (src/ai/policyDriver.ts, imported only then), the file for this
+  // car and circuit from public/ai/policies.json; the built-in autopilot stands in where there is none.
   let rlOn = params.get('autopilot') === 'rl', rl: RlDriver | null = null, rlFile = '', rlLoads = 0;
   const loadRl = async () => {
     const n = ++rlLoads, car = session.car.spec.id;
     rl = null; rlFile = '';
     const mod = await import('./ai/policyDriver').catch((err: unknown) => { console.warn('The policy driver failed to load', err); return null; });
     const r = mod ? await mod.loadPolicyFor(`${import.meta.env.BASE_URL}ai/`, car, def.id) : { ok: false as const, error: 'the policy driver failed to load' };
-    if (n !== rlLoads || !rlOn) return;   // (superseded: another car, or switched off meanwhile)
+    if (n !== rlLoads || !rlOn) return;
     if (!r.ok || !mod) {
       console.warn(`Trained policy: ${r.ok ? '' : r.error}; the built-in autopilot drives`);
       hud.showMsg(`Autopilot<small>No trained policy for the ${CARS[car].name} here</small>`, 2.5);
@@ -172,28 +158,26 @@ export async function main() {
     hud.showMsg(`Trained policy<small>${r.file}</small>`, 2.5);
   };
   // The Ghost car setting's Autopilot choice: the game's own driver's lap in this car here (public/ghosts/), fetched
-  // when first wanted and again for another car. Until it is there, or if there is none, no ghost is drawn.
-  // While it is the ghost the delta counts against it too (autoRef: Timing.reference), not against the best lap.
+  // when first wanted and again for another car.
   let autoLap: GhostLap | null = null, autoRef: DeltaLap | null = null, autoLapCar = '';
   const loadAutoLap = () => {
     const car = session.car.spec.id;
     if (autoLapCar === car) return;
     autoLapCar = car; autoLap = null; autoRef = null;
     void loadAutoGhost(import.meta.env.BASE_URL, car, def.id).then((lap) => {
-      if (autoLapCar !== car) return;   // (another car meanwhile)
+      if (autoLapCar !== car) return;
       autoLap = lap; autoRef = lap && { lapTime: lap.lapTime, trace: lapTrace(track, lap) };
       if (!lap) { autoLapCar = ''; console.warn(`Ghost car: no autopilot lap for the ${CARS[car].name} here (${autoGhostFile(car, def.id)})`); }
     });
   };
-  // the input when the autopilot drives: the trained policy if one is loaded, but the built-in one for a pit stop
   const autoInput = () => {
     const pit = netRt?.mp.weekend.pitPlan ?? null;
     return rl && !pit ? rl.input() : autopilot(session.car, track, 0, pit);
   };
 
-  // ---------------- Online leaderboard ----------------
-  // The relay's boards for the menu, and the player's own laps sent to them (src/leaderboard.ts): in the time trial
-  // proper only (not in a room: those ticks taint the gate; not with the dev flags for conditions or extra cars).
+  // The relay's boards for the menu, and the player's own laps sent to them (src/leaderboard.ts):
+  // in the time trial proper only (not in a room: those ticks taint the gate; not with the dev flags for conditions
+  // or extra cars).
   const board = new Leaderboard({ base: () => httpBase(loadNetPrefs().server || defaultServer()), name: netName, onChange: () => queueMicrotask(() => menu.refresh()) });
   const gate = new LapGate(), boardLaps = !devRace && session.others.length === 0;
   const boardFor = (car: CarId) => CARS[car].storeKey;
@@ -213,28 +197,24 @@ export async function main() {
     if (leadInWanted()) { leadIn.begin(); hud.showMsg('Get ready<small>You drive when the lights go out</small>', 2); }
     else { leadIn.cancel(); session.restart(); hud.showMsg('Flying lap<small>Starts at the line</small>', 1.5); }
   };
-  // (in a room the weekend decides: a flying start on fresh tyres, or a recovery in a race)
   const restart = () => {
     if (netRt) { netRt.mp.requestRestart(); return; }
     startLap();
   };
 
-  // ---------------- Multiplayer ----------------
-  // Entering a room (create, join, a link, a retry), leaving it, and what the room's events mean for the page: a
-  // circuit change reloads onto it with this tab's seat, a car the room requires is switched to, the race's results
-  // open the menu. Everything in the car itself is Multiplayer's (netGame.ts).
+  // Entering a room (create, join, a link, a retry), leaving it, and what the room's events mean for the
+  // page: a circuit change reloads onto it with this tab's seat, a car the room requires is switched to, the race's
+  // results open the menu.
   let netRt: NetRuntime | null = null;
   let netStatus: NetStatus = bootError ?? { state: 'off', text: '' };
-  // what Try again does: the last attempt (a create stays a create), or rejoining the room last in
   let lastAttempt: (() => void) | null = link ? () => { void enterRoom('join', link.room, serverFor(link.server)); } : null;
-  // The starting compound chosen in the menu's room tab (null: the weekend picks by the weather). The weekend fits it
-  // whenever a session puts the car on track; kept here too so it survives leaving and rejoining.
+  // The starting compound chosen in the menu's room tab (null: the weekend picks by the weather).
   let startTyre: CompoundId | null = null;
   const labels = document.createElement('div');
   labels.id = 'netLabels';
-  $('hud').before(labels);   // under the HUD: a tag passes behind a panel, as the car it names does
+  $('hud').before(labels);
   const serverFor = (fromLink = '') => fromLink || loadNetPrefs().server || defaultServer();
-  const followRoomCar = (net: NetClient) => {   // a room that allows one car: switch to it, and say why
+  const followRoomCar = (net: NetClient) => {
     const only = net.settings.car;
     if (!only || !(only in CARS) || only === settings.car) return;
     setSetting('car', only as CarId);
@@ -243,7 +223,7 @@ export async function main() {
   };
   const startNet = (mod: NetModule, net: NetClient, server: string, offline: OfflineRace | null = null) => {
     clearInterval(bootKeep);
-    leadIn.cancel();   // (the weekend places the car)
+    leadIn.cancel();
     const mp = new mod.Multiplayer(net, session, def), race = new mod.RaceHud($('hud'));
     offline?.attach(mp);
     race.tyreKey = keysFor(bindings, 'tyre').map(keyLabel)[0] ?? ''; race.pitKey = keysFor(bindings, 'pit').map(keyLabel)[0] ?? '';
@@ -251,7 +231,7 @@ export async function main() {
     mp.weekend.setStartCompound(startTyre);
     hud.clearLaps();   // (the time trial's laps are not the room's)
     const view = new mod.RemoteCars(scene, labels);
-    if (offline) view.hidden = (id) => offline.hidden(id);   // (the AI cars waiting in the lobby)
+    if (offline) view.hidden = (id) => offline.hidden(id);
     netRt = { mp, view, board: new mod.NetHud($('leftCol')), race, mod, server, log: new mod.lobby.RoomLog(net), offline };
     netStatus = { state: 'joined', text: '' };
     if (offline) {
@@ -297,7 +277,6 @@ export async function main() {
       : await mod.connect({ ...o, room: room!, mode, token: loadSeat(room!, server) ?? undefined });
     if (!r.ok || !mod) { netStatus = { state: 'error', text: r.ok ? '' : r.text, offer: r.ok ? undefined : r.offer, room: room ?? undefined }; menu.refresh(); return; }
     if (r.net.circuit !== def.id && r.net.circuit in TRACKS) {
-      // the room is at another circuit, and the circuit is built once: load the page there, back into the room
       netStatus = { state: 'connecting', text: `Room ${r.net.room} is at ${TRACKS[r.net.circuit as TrackId].name}: loading it…` }; menu.refresh();
       saveSeat({ room: r.net.room, server, token: r.net.token });
       r.net.close('reload');
@@ -339,7 +318,6 @@ export async function main() {
       const { circuit: _c, ...rest } = e.settings;
       offlinePrefs({ settings: rest });
       if (e.circuitChanged && e.settings.circuit in TRACKS) {
-        // Race vs AI at another circuit: the page reloads onto it and sets the race up again (?race=ai)
         const id = e.settings.circuit as TrackId;
         netStatus = { state: 'connecting', text: `Moving the race to ${TRACKS[id].name}…` };
         settings.track = id; saveSettings(settings);
@@ -351,7 +329,6 @@ export async function main() {
       followRoomCar(net);
     } else if (e.type === 'settings') {
       if (e.circuitChanged && e.settings.circuit in TRACKS) {
-        // the host moved the room: reload onto the circuit and come back with the same seat
         const id = e.settings.circuit as TrackId;
         saveSeat({ room: net.room, server: netRt.server, token: net.token });
         netStatus = { state: 'connecting', text: `The room is moving to ${TRACKS[id].name}: loading it…` };
@@ -415,8 +392,6 @@ export async function main() {
     },
   };
 
-  // ---------------- Settings ----------------
-  // What changing each setting does.
   const applySetting: { [K in SettingKey]: (v: Settings[K]) => void } = {
     // Track, walls, scenery, timing and minimap are all built once at startup, so another circuit means starting
     // again: setSetting has already saved the choice, and the reload picks it up.
@@ -429,7 +404,7 @@ export async function main() {
       hud.clearLaps(); acc = 0;
       if (rlOn) void loadRl();
       if (settings.ghost === 'auto') loadAutoLap();
-      if (leadInWanted()) leadIn.begin(); else leadIn.cancel();   // (setCar has put it at the start spot)
+      if (leadInWanted()) leadIn.begin(); else leadIn.cancel();
       const { name, hint } = CARS[id];
       if (hint) hud.showMsg(`${name}<small>${hint}</small>`, 3);
     },
@@ -437,7 +412,7 @@ export async function main() {
     tc: (v) => { session.car.tc = v === 'on'; },
     assist: (v) => { session.car.assist = v === 'on'; },
     ghost: (v) => { ghost.enabled = v !== 'off'; if (v === 'auto') loadAutoLap(); },
-    leadIn: (v) => { if (v === 'off' && leadIn.active) { leadIn.cancel(); session.restart(); } },   // (on: from the next start)
+    leadIn: (v) => { if (v === 'off' && leadIn.active) { leadIn.cancel(); session.restart(); } },
     steering: (v) => { input.setMouse(v === 'mouse'); applySetting.mouseBar(settings.mouseBar); },
     mouseSens: (v) => { input.mouse.range = MOUSE_RANGE[v]; },
     mouseDeadzone: (v) => { input.mouse.deadzone = MOUSE_DEADZONE[v]; },
@@ -463,7 +438,6 @@ export async function main() {
     shadows: (v) => stage.setShadows(v),
     brightness: (v) => stage.setBrightness(v / 100),
     weather: (v) => { weather.quality = v; },
-    // (the weather is undone first and redone on the new time of day next frame: the time of day is its base)
     time: (v) => { if (!devTime && v !== stage.time) { weather.dispose(); stage.setTime(v); } },
     scenery: (v) => stage.setDetail(v),
     sound: (v) => { audio.setMuted(v === 'off'); },
@@ -491,7 +465,6 @@ export async function main() {
     return bestCache.get(key)!;
   };
 
-  // ---------------- Menu ----------------
   const menu = new Menu({
     settings, setSetting, cycleSetting, restart, bestLap,
     loadedTrack: def.id,
@@ -515,21 +488,20 @@ export async function main() {
       name: () => loadNetPrefs().name.trim(),
     },
     onClose: () => {
-      if (!started && leadInWanted() && !leadIn.active) startLap();   // the first Drive
+      if (!started && leadInWanted() && !leadIn.active) startLap();
       started = true; paused = false; hud.hidden = false; audio.start();
-      input.pressed.clear();                       // the key that closed the menu shouldn't also act in-game
-      input.mouse.lmb = input.mouse.rmb = false;   // the click that closed the menu isn't throttle
+      input.pressed.clear();
+      input.mouse.lmb = input.mouse.rmb = false;
     },
   });
 
-  for (const k of SETTING_KEYS) setSetting(k, settings[k]);   // apply saved choices
-  if (started) { menu.isOpen = false; $('overlay').classList.add('hidden'); hud.hidden = false; }   // ?autopilot skips the menu
+  for (const k of SETTING_KEYS) setSetting(k, settings[k]);
+  if (started) { menu.isOpen = false; $('overlay').classList.add('hidden'); hud.hidden = false; }
   else menu.show();
   if (booted) startNet(booted.mod, booted.net, booted.server);
   else if (bootError) menu.showTab('online');   // the link's room could not be entered: say why, and offer what to do
-  else if (offlineFromUrl(params)) void enterOffline();   // ?race=ai: Race vs AI (a reload, or the circuit moved)
+  else if (offlineFromUrl(params)) void enterOffline();
 
-  // ---------------- Test hook ----------------
   // Run the simulation headless (no rendering), e.g. __game.simulate(90, true)
   const simulate = (seconds: number, driver: Driver = true, probe: number | null = null) => {
     const n = Math.round(seconds / DT), log: ProbeSample[] = [];
@@ -539,7 +511,7 @@ export async function main() {
       const inp = leadIn.input(typeof driver === 'function' ? driver(c, session.simTime) : driver === 'rl' && rl ? rl.input() : driver ? autopilot(c, track) : input.poll(DT));
       session.tick(inp, driver === true || driver === 'rl' || leadIn.active);
       leadIn.afterTick();
-      gate.taint(session.simTime);   // (no lap driven through the test hook goes on the leaderboard)
+      gate.taint(session.simTime);
       if (probe && k % Math.round(probe / DT) === 0) {
         log.push({ t: +session.simTime.toFixed(2), s: Math.round(c.proj.s), kmh: Math.round(c.speedF * 3.6), g: c.gear, lat: +c.proj.lat.toFixed(1), y: +c.pos.y.toFixed(3), up: +c.up.y.toFixed(3) });
       }
@@ -550,7 +522,7 @@ export async function main() {
     simulate, setSetting,
     setAutopilot: async (on) => {
       autoOn = on !== false; rlOn = on === 'rl'; rl?.reset();
-      if (autoOn) leadIn.cancel();   // (nobody takes over)
+      if (autoOn) leadIn.cancel();
       if (rlOn) await loadRl(); else { rl = null; rlFile = ''; rlLoads++; }
       return !!rl;
     },
@@ -560,7 +532,6 @@ export async function main() {
     get multiplayer() { return netRt?.mp ?? null; },
   };
 
-  // In-game hotkeys (ignored while the menu is open; it handles its own keys).
   const handleHotkeys = () => {
     const car = session.car;
     if (menu.isOpen) input.pressed.clear();
@@ -595,15 +566,13 @@ export async function main() {
       if (w) hud.showMsg(w.togglePitRequest() ? 'Box this lap<small>Follow the pit guidance into the lane</small>' : 'Pit request off<small>Staying out</small>', 1.5);
       else hud.showMsg('Pit stops<small>In a race weekend: Race vs AI or online</small>', 1.5);
     }
-    if (input.takeAction('restart')) restart();   // back to the start of the lap
+    if (input.takeAction('restart')) restart();
     input.pressed.clear();
   };
 
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     const fdt = clamp((now - last) / 1000, 0, 0.1); last = now;   // (never negative: a timestamp that steps back would send the camera's easing off to infinity)
-    // live: the player is driving. A race we are in goes on while the menu is open (the car parked: Weekend).
-    // (Race vs AI pauses with the menu: its clock runs only while the game does)
     const off = netRt?.offline ?? null, live = started && !paused, running = live || (!!netRt?.mp.weekend.keepsRunning && !off);
     if (off) { off.frame(fdt, running); if (!off.filled) off.fill(); }
     const nowS = off ? off.t : now / 1000;
@@ -616,7 +585,7 @@ export async function main() {
         if (!netRt) break;   // (left: the page is reloading onto another circuit)
       }
       if (netRt) for (const n of netRt.mp.takeNotices()) {
-        if (off && (n.kind === 'join' || n.kind === 'leave')) continue;   // (the AI drivers coming and going in the lobby)
+        if (off && (n.kind === 'join' || n.kind === 'leave')) continue;
         if (n.kind === 'flag') hud.showMsg(`${n.text}${n.sub ? `<small>${n.sub}</small>` : ''}`, 2.5);
         else netRt.board.notice(n);
       }
@@ -637,7 +606,7 @@ export async function main() {
         if (netRt) {
           const tickAt = nowS - (acc - DT);   // (the local time this tick's state is for)
           netRt.mp.tick(inp, autoOn && live, tickAt, !live);
-          netRt.offline?.tick(tickAt);   // (the AI cars)
+          netRt.offline?.tick(tickAt);
           gate.taint(session.simTime);
         }
         else {
@@ -655,17 +624,15 @@ export async function main() {
     dust.update(simDt, car, camera, renderer);
     cam.lookBack = !menu.isOpen && input.lookingBack();
     cam.update(fdt, car);
-    // (no ghost of a best lap in a race: real cars are racing)
     const ghostOn = settings.ghost !== 'off' && !netRt?.mp.weekend.inRace;
     if (ghost.enabled !== ghostOn) ghost.enabled = ghostOn;
     const autoGhost = ghostOn && settings.ghost === 'auto';
     timing.reference = autoGhost ? autoRef : null;   // the delta is to the ghost's lap
     ghost.update(car, autoGhost ? autoLap : timing.ghost, timing.lapStart, session.simTime, alpha, camera);
-    // other players at the time the car is drawn at (it is interpolated a tick behind the physics)
     if (netRt) netRt.view.update(netRt.mp, nowS - DT, camera, simDt, !hud.hidden && !menu.isOpen);
     cockpitDisplay.update(car, timing, session.simTime, alpha, cam.mode === 'driver' && !cam.lookBack);
     if (netRt) weather.set({ rain: netRt.mp.weekend.rain, wetness: netRt.mp.weekend.wetness });   // the room's weather
-    else weather.set(devWeather ?? DRY);   // (dry again after leaving a room in the rain)
+    else weather.set(devWeather ?? DRY);
     weather.update(simDt, cam, session, netRt?.view);
     audio.update(car, fdt, started && !paused);
 
@@ -705,7 +672,6 @@ function netName(): string {
   return name;
 }
 
-// The input while the player is in the menu during a race (the weekend brakes the car to a stop).
 const DRY = { rain: 0, wetness: 0 } as const;
 const PARKED: DriveInput = { throttle: 0, brake: 0, steer: 0, analog: false, steerAngle: null };
 

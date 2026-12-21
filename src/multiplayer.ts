@@ -10,61 +10,39 @@ import { fmtTime } from './util';
 import type { DriveInput } from './vehicle';
 import { COMPOUND_CODE, Weekend } from './weekend';
 
-// ============================================================================
-// Multiplayer glue: one game Session joined to a room through a NetClient (docs/net.md). No DOM, no rendering, so the
-// tests run exactly this code with Sessions in Node; main.ts adds the drawing (remoteCars.ts) and the HUD (netHud.ts).
-//
-// - Our car: after every physics tick its state goes to the room (NetClient.sendState sends at its own rate), with the
-//   restart epoch bumped whenever the Session puts it at the start spot (Session.resets), and each completed lap
-//   from the timing (Timing.lastLap) goes to the board. A car switch is told to the room.
-// - Other cars: each player's RemoteCar is sampled at every tick's time into a ContactBody, which is in
-//   Session.proxies (so our car is pushed off it) only while it is collidable.
-// - Not collidable (STATE_FLAG.noCollide on our car, honoured for every proxy): our car from joining, after every
-//   restart and while the game is paused (no ticks: `idle` sends the paused state), until its box, grown by
-//   CLEAR_MARGIN, has overlapped no other car for CLEAR_SECS (not counting cars that are not collidable themselves
-//   and have a higher player id: see checkClear). A proxy that its owner marks so, that is paused, or that
-//   has gone stale (RemoteCar's collidable). While ours is not collidable it collides with nothing.
-// - Contacts: each client resolves its own car against the proxies and applies its own half at once. It also sends a
-//   `contact` event to the other car's client for every CHUNK_SECS of contact with it (the impulse summed over the
-//   chunk). The receiver applies its half from an event only if its own simulation had no contact with that car from
-//   W before the event's time to the moment it arrived (W = contactWindow(): a round trip plus jitter and margin);
-//   having applied one, it does not collide with that car's proxy until W after the event's time, so its own late
-//   detection of the same hit cannot add a second half. Events from a car while ours is not collidable, or older
-//   than MAX_EVENT_AGE, are dropped. The impulse is applied as a velocity and yaw-rate change (no push: the
-//   overlap is long gone), its lever arm taken from where our car was at the hit, capped (MAX_DV, MAX_DYAW).
-// ============================================================================
+// Multiplayer glue: one game Session joined to a room through a NetClient. The contact and no-collide rules it follows
+// are in docs/net.md; no DOM or rendering here, so the tests run it as the game does.
 export const CLEAR_SECS = 1;          // s clear of every other car before a car that was not collidable is again
-export const CLEAR_MARGIN = 0.5;      // m added round the box for that test
-export const CHUNK_SECS = 0.1;        // s of contact summed into one contact event
-export const MAX_EVENT_AGE = 1;       // s: a contact event later than this is dropped
+const CLEAR_MARGIN = 0.5;      // m added round the box for that test
+const CHUNK_SECS = 0.1;        // s of contact summed into one contact event
+const MAX_EVENT_AGE = 1;       // s: a contact event later than this is dropped
 const MAX_DV = 20, MAX_DYAW = 3;      // m/s, rad/s: caps on what one event can do to our car
-const HISTORY = 128;                  // ticks of our own pose kept (lever arms for late events)
+const HISTORY = 128;
 const HIT_KEEP = 3;                   // s of local contact times kept per player
 
 // The contact window W (s) for a link of this round trip and jitter.
-export const contactWindow = (rtt: number, jitter: number) => Math.min(0.5, Math.max(0.12, 0.08 + rtt + 2 * jitter));
+const contactWindow = (rtt: number, jitter: number) => Math.min(0.5, Math.max(0.12, 0.08 + rtt + 2 * jitter));
 
-// Another player, as this client sees them.
-export interface RemotePlayer {
+interface RemotePlayer {
   readonly id: number;
   info: PlayerInfo;
   spec: CarInfo | null;               // their car (null: an id this build does not know; never collided with)
   readonly body: ContactBody;         // the proxy at the last tick's time
-  readonly sample: RemoteSample;      // ...and the sample it came from
-  hasSample: boolean;                 // anything received yet
-  collidable: boolean;                // in Session.proxies at the last tick
+  readonly sample: RemoteSample;
+  hasSample: boolean;
+  collidable: boolean;
   suppressUntil: number;              // relay time: not collided with until then (a hit applied from its event)
-  readonly hits: number[];            // relay times of the ticks our simulation had contact with this car
-  chunk: Chunk | null;                // contact being summed for the next event
+  readonly hits: number[];
+  chunk: Chunk | null;
 }
 interface Chunk { at: number; ix: number; iz: number; px: number; py: number; pz: number; closing: number }
 
-export interface MultiplayerStats {
-  contactTicks: number;               // ticks with a contact against a proxy (our half applied by the Session)
-  contactsSent: number;               // contact events sent
-  eventsApplied: number;              // contact events applied (our simulation had missed the hit)
+interface MultiplayerStats {
+  contactTicks: number;
+  contactsSent: number;
+  eventsApplied: number;
   eventsIgnored: number;              // ...ignored because our simulation had it
-  eventsDropped: number;              // ...dropped (unknown player, too late, our car not collidable)
+  eventsDropped: number;
   lapsSent: number;
 }
 
@@ -75,8 +53,8 @@ export interface Notice { kind: 'join' | 'leave' | 'best' | 'car' | 'error' | 'r
 export class Multiplayer {
   readonly players = new Map<number, RemotePlayer>();   // everyone else in the room
   readonly stats: MultiplayerStats = { contactTicks: 0, contactsSent: 0, eventsApplied: 0, eventsIgnored: 0, eventsDropped: 0, lapsSent: 0 };
-  noCollide = true;                   // our car is not collidable (see above)
-  epoch = 0;                          // restart epoch sent with our state
+  noCollide = true;
+  epoch = 0;
   // Testing: false keeps every proxy out of the Session, so this client's simulation misses every hit and its half
   // can only come from the other client's events.
   localCollisions = true;
@@ -95,7 +73,7 @@ export class Multiplayer {
   private readonly hist = Array.from({ length: HISTORY }, () => ({ t: -Infinity, x: 0, z: 0, fx: 0, fz: 1 }));
   private histN = 0;
   private notices: Notice[] = [];
-  private bests = new Map<string, number>();   // player:car -> best valid lap seen
+  private bests = new Map<string, number>();
 
   constructor(readonly net: NetClient, readonly session: Session, def: TrackDef) {
     this.weekend = new Weekend(net, session, def, (kind, text, sub) => this.notices.push({ kind, text, sub }));
@@ -112,7 +90,7 @@ export class Multiplayer {
   get connected() { return this.net.status === 'joined'; }
 
   // Every frame (or tick, in tests), before the ticks: what arrived. paused: the game is not running its simulation
-  // (menu, before the first Drive). Returns the network's events for the game's own handling (circuit, errors).
+  // (menu, before the first Drive).
   update(now: number, paused = false): NetEvent[] {
     this.net.update(now);
     if (paused && !this.paused) this.setGhost();
@@ -128,7 +106,6 @@ export class Multiplayer {
   // the car brakes to a stop where it is, a ghost.
   tick(inp: DriveInput, autopilot: boolean, tickAt: number, parked = false) {
     this.beforeTick(tickAt);
-    // (a car the weekend holds still, on the grid, in the box or recovering, is not a stuck autopilot)
     const driven = this.weekend.input(inp, tickAt, parked), w = this.weekend;
     this.session.tick(driven, autopilot && !parked && !w.held && w.pit.service === 0 && w.recovering === 0);
     this.afterTick(tickAt);
@@ -156,7 +133,6 @@ export class Multiplayer {
     this.weekend.dispose();
   }
 
-  // ------------------------------------------------------------------------
   private beforeTick(tickAt: number) {
     this.sync();
     const T = this.net.serverTime(tickAt), proxies = this.session.proxies, seen = this.weekend.mpSamples;
@@ -175,9 +151,8 @@ export class Multiplayer {
   }
 
   private afterTick(tickAt: number) {
-    const moved = this.sync();   // the tick may have put the car back (stuck, upside down)
+    const moved = this.sync();
     const car = this.session.car, T = this.net.serverTime(tickAt);
-    // our half was applied by the Session: sum it per car for the events
     for (const c of moved ? [] : this.session.contacts) {
       if (c.a !== car) continue;
       const p = this.bodyOwner.get(c.b as ContactBody);
@@ -191,7 +166,7 @@ export class Multiplayer {
       if (k.speed >= ch.closing) { ch.closing = k.speed; ch.px = k.x; ch.py = car.pos.y; ch.pz = k.z; }
     }
     for (const p of this.players.values()) {
-      if (p.chunk && p.hits[p.hits.length - 1] !== T) this.flush(p);   // the contact ended
+      if (p.chunk && p.hits[p.hits.length - 1] !== T) this.flush(p);
       while (p.hits.length && p.hits[0] < T - HIT_KEEP) p.hits.shift();
     }
     this.weekend.afterTick(tickAt);
@@ -199,7 +174,6 @@ export class Multiplayer {
     // clear of every car after it
     if (this.weekend.reason !== CAR_REASON.none) this.setGhost();
     else if (this.noCollide) this.checkClear();
-    // our pose, for late events' lever arms
     const h = this.hist[this.histN++ % HISTORY];
     h.t = T; h.x = car.pos.x; h.z = car.pos.z; h.fx = car.fwd.x; h.fz = car.fwd.z;
     this.sendLaps(tickAt);
@@ -207,7 +181,6 @@ export class Multiplayer {
     this.net.sendState(this.state, tickAt);
   }
 
-  // Restarts and car switches since we last looked; returns whether the car was put back.
   private sync(): boolean {
     const s = this.session;
     let moved = false;
@@ -231,10 +204,6 @@ export class Multiplayer {
     for (const p of this.players.values()) { if (p.chunk) this.flush(p); }
   }
 
-  // Our car (grown by CLEAR_MARGIN) against every other car heard from lately. A car that is itself not collidable
-  // counts only if its player id is below ours: of cars that restarted onto the same spot together and stay together
-  // (each would otherwise wait for the other for ever), the lowest id is collidable again first and the rest wait for
-  // it, so every client reaches the same order and nobody turns collidable inside a collidable car.
   private checkClear() {
     if (this.paused) { this.clearFor = 0; return; }
     const me = contactBody(this.session.car, this.self);
@@ -394,7 +363,7 @@ export class Multiplayer {
 
 // A car's contact shape, from a car of that spec built once (both engines work it out from their own body).
 const shapes = new Map<string, ContactShape>();
-export function shapeOf(session: Session, spec: CarInfo): ContactShape {
+function shapeOf(session: Session, spec: CarInfo): ContactShape {
   let s = shapes.get(spec.id);
   if (!s) {
     const v = createVehicle(session.world, session.track, new THREE.Scene(), CARS[spec.id as CarId]);
@@ -413,7 +382,7 @@ function grown(s: ContactShape): ContactShape {
 }
 
 // A remote sample as a contact body: position, heading (the body's +z in the ground plane), velocity, yaw rate.
-export function bodyFrom(s: RemoteSample, out: ContactBody): ContactBody {
+function bodyFrom(s: RemoteSample, out: ContactBody): ContactBody {
   const { qx, qy, qz, qw } = s;
   const fx = 2 * (qx * qz + qw * qy), fz = 1 - 2 * (qx * qx + qy * qy), len = Math.hypot(fx, fz);
   out.x = s.x; out.y = s.y; out.z = s.z;

@@ -5,23 +5,19 @@ import { inPitLane, projectOnTrack, type Track } from './track';
 import { lerp } from './util';
 import type { Vehicle } from './vehicle';
 
-// ============================================================================
-// Lap timing
-// ============================================================================
-type SectorTimes = (number | null)[];            // 3 sectors; null = not reached yet
+type SectorTimes = (number | null)[];
 
-// Saved per car in localStorage.
-export interface BestStore {
+interface BestStore {
   bestLap: number | null;
-  bestSectors: SectorTimes;                      // best of each sector across all valid laps
+  bestSectors: SectorTimes;
   bestTrace: number[] | null;                    // elapsed time at every 10 m of the best lap (for the live delta)
-  bestLapSectors: SectorTimes | null;            // sector times of the best lap itself
+  bestLapSectors: SectorTimes | null;
 }
 
 export interface Lap { time: number; sectors: SectorTimes; classes: string[]; valid: boolean; pb: boolean; reason: string }
 
-export type TimingEvent =
-  | { type: 'invalid'; reason: string; laps: 'this' | 'next' | 'both' }   // which laps it deletes
+type TimingEvent =
+  | { type: 'invalid'; reason: string; laps: 'this' | 'next' | 'both' }
   | { type: 'sector'; k: number; t: number }
   | { type: 'lap'; lap: Lap; delta: number | null };   // delta: to the reference lap, else to the best lap before it (null: there was none, or this is the new best)
 
@@ -34,12 +30,11 @@ interface TimingSeg { tx: number; tz: number; ax: number; az: number; bx: number
 interface TimingLine { i: number; s: number; segs: TimingSeg[] }
 
 export class Timing {
-  readonly lines: TimingLine[];                  // start/finish, then the two sector lines
-  events: TimingEvent[] = [];                    // drained by the HUD each frame
+  readonly lines: TimingLine[];
+  events: TimingEvent[] = [];
   storeKey!: string; store!: BestStore;
   sessionBestSectors!: SectorTimes; sessionBest!: number | null;
   laps!: Lap[]; lastLap!: Lap | null;
-  // current lap
   lapStart!: number | null; valid!: boolean; invalidReason!: string;
   cur!: SectorTimes; trace!: number[];
   next!: number; sectorStart!: number;           // next line expected (-1 after wrong-way); current sector start
@@ -47,21 +42,16 @@ export class Timing {
   // A standing start (startStanding): the lap under way began on the grid, behind the line, so the first crossing of
   // the line does not end it (it carries on into sector 1, which includes the run from the grid).
   standing = false;
-  // The best lap's recording (ghost.ts), replayed by the ghost car; saved next to the best times. Null if there is
-  // no best lap, or its recording was lost (storage full) or is from before ghosts were recorded.
+  // The best lap's recording (ghost.ts), replayed by the ghost car; saved next to the best times.
   ghost!: GhostLap | null;
   ghostSaved = true;                             // whether the last new best lap's recording fitted in storage
   lastRecording: Uint8Array | null = null;       // the last finished lap's recording, packed (valid or not; null: none)
   // The lap the delta counts against (the live delta, and a finished lap's) when it is not the best lap: the ghost
-  // car's, when that drives another lap (the autopilot's: main.ts sets it). Null: the best lap, which is the ghost's.
+  // car's, when that drives another lap (the autopilot's: main.ts sets it).
   reference: DeltaLap | null = null;
-  private readonly rec = new GhostRecorder();    // the lap under way
+  private readonly rec = new GhostRecorder();
 
-  // runup: how far before the line the car starts (TrackDef.startBack). That stretch is the run-up to every lap, the
-  // first one from the start spot and each later one at the end of the lap before: going off the track there (all
-  // four wheels out) gains speed for the lap that follows, so that lap is deleted too, as well as the lap under way.
-  // A race sets it to 0: there every lap counts, and going off before the line costs only the lap under way.
-  // pitLaneInvalid: a lap that goes into the pit lane is deleted (PIT LANE); a race turns it off.
+  // runup: how far before the line the car starts (TrackDef.startBack).
   pitLaneInvalid = true;
   // persist: false keeps the best times in memory only, starting empty (another driver's timing: an AI car's)
   constructor(private readonly track: Track, storeKey: string, public runup = 0, readonly persist = true) {
@@ -99,14 +89,12 @@ export class Timing {
     this.reset();
     this.lapStart = t; this.sectorStart = t; this.next = 0; this.standing = true;
   }
-  // Deletes the lap under way, and with `next` the one after it too.
   invalidate(reason: string, next = false) {
     const now = this.lapStart != null && this.valid, later = next && !this.nextInvalid;
     if (now) { this.valid = false; this.invalidReason = reason; }
     if (later) this.nextInvalid = reason;
     if (now || later) this.events.push({ type: 'invalid', reason, laps: now && later ? 'both' : now ? 'this' : 'next' });
   }
-  // Called once per physics tick. t0 = sim time at start of tick.
   tick(prev: { x: number; z: number }, curr: { x: number; z: number }, t0: number, dt: number, car: Vehicle) {
     const rx = curr.x - prev.x, rz = curr.z - prev.z;
     this.rec.tick(car);
@@ -124,7 +112,6 @@ export class Timing {
     // the pit lane: a lap through it is no lap for the best times (in the time trial it would be a shortcut at full
     // speed); a race times it as any other (the limiter makes it slow)
     if (this.pitLaneInvalid && inPitLane(this.track, curr.x, curr.z, car.proj.i)) this.invalidate('PIT LANE');
-    // track limits
     if (car.wheels.every((w) => w.out)) {
       // in the run-up: on the out lap, or in the last sector at most `runup` m before the line
       const runup = (this.lapStart == null || this.next === 0) && car.proj.s > this.track.L - this.runup;
@@ -139,7 +126,6 @@ export class Timing {
       }
     }
   }
-  // tc: when the line was crossed; tStart, tEnd: sim time at the start and end of this tick
   private cross(k: number, tc: number, tStart: number, tEnd: number, car: Vehicle) {
     if (k === 0) {
       if (this.standing && this.next === 0) { this.standing = false; this.next = 1; return; }
@@ -189,7 +175,7 @@ export class Timing {
       }
       if (this.persist) saveStore(this.storeKey, this.store);   // first: the times must not depend on the recording fitting
       if (pb && this.persist) {
-        this.ghost = packed && unpackGhost(packed);   // as it will load next time
+        this.ghost = packed && unpackGhost(packed);
         this.ghostSaved = saveGhost(this.storeKey, packed);
       }
     }
@@ -224,13 +210,12 @@ export function lapTrace(track: Track, g: GhostLap): number[] {
   }
   return trace;
 }
-// Saved best times, or empty ones if there are none or they're unreadable (corrupt, or from an incompatible version).
 const emptyStore = (): BestStore => ({ bestLap: null, bestSectors: [null, null, null], bestTrace: null, bestLapSectors: null });
 export function loadStore(key: string): BestStore {
   const empty = emptyStore();
   try {
     const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    const store = s && typeof s === 'object' ? { ...empty, ...s } : null;   // fields added later default to empty
+    const store = s && typeof s === 'object' ? { ...empty, ...s } : null;
     if (isBestStore(store)) return store;
   } catch { /* storage unavailable or corrupt */ }
   return empty;
@@ -244,7 +229,6 @@ function isBestStore(s: object | null): s is BestStore {
     && (b.bestTrace === null || (Array.isArray(b.bestTrace) && b.bestTrace.every((t) => t === null || Number.isFinite(t))))
     && (b.bestLapSectors === null || isSectors(b.bestLapSectors));
 }
-// Deletes the best times and ghost saved for a key ("Reset best times"); useStore(key) then starts afresh.
 export function clearStore(key: string) {
   try { localStorage.removeItem(key); localStorage.removeItem(key + GHOST_SUFFIX); } catch { /* storage unavailable */ }
 }

@@ -8,11 +8,9 @@ import { LANE, laneAt, pitFootprint, type LanePos } from './pitLane';
 import type { Track } from './track';
 import type { TrackDef } from './tracks';
 
-// ============================================================================
 // Scenery: sky, terrain, grandstands, pit building, gantry, and the clearance test everything placed round the
-// circuit goes through (trees, buildings, hills and the rest: trackside.ts)
-// ============================================================================
-// The ground's colours by the kind of place (three, blended by large-scale noise) and whether it is sand.
+// circuit goes through (trees, buildings, hills and the rest: trackside.ts) The ground's colours by the kind of place
+// (three, blended by large-scale noise) and whether it is sand.
 const GROUND: Record<SceneKind, { c: [number, number, number]; sand?: boolean }> = {
   forest: { c: [0x86ad58, 0x5f8a3e, 0x9aa35c] },
   park: { c: [0x8fb35a, 0x6f9a45, 0xb3ad6a] },
@@ -28,25 +26,23 @@ export function buildScenery(tr: Track, scene: THREE.Scene, def: TrackDef, glow:
   for (let i = 0; i < tr.N; i++) { minX = Math.min(minX, tr.X[i]); maxX = Math.max(maxX, tr.X[i]); minZ = Math.min(minZ, tr.Z[i]); maxZ = Math.max(maxZ, tr.Z[i]); }
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
 
-  // Terrain
   const ground = GROUND[def.scene];
   const grassTex = canvasTex(256, 256, (g, w, h) => {
     if (ground.sand) {
       noiseFill(g, w, h, [226, 214, 190], 26, 0.03);
       g.globalAlpha = 0.07; g.fillStyle = '#5a4a30';
-      for (let y = 0; y < h; y += 16) g.fillRect(0, y + ((y * 7) % 5), w, 3);   // wind ripples
+      for (let y = 0; y < h; y += 16) g.fillRect(0, y + ((y * 7) % 5), w, 3);
       return;
     }
     noiseFill(g, w, h, [92, 128, 58], 34);
     g.globalAlpha = 0.08; g.fillStyle = '#000';
-    for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 32, h);      // mowing stripes
+    for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 32, h);
   });
   grassTex.repeat.set(700, 700);
   const tg = new THREE.PlaneGeometry(7000, 7000, 140, 140);
   tg.rotateX(-Math.PI / 2);
   const cols = new Float32Array(tg.attributes.position.count * 3), p = tg.attributes.position;
   const [c1, c2, c3] = ground.c.map((c) => new THREE.Color(c)), tmp = new THREE.Color();
-  // under the woods of a forest or park the ground is darker (woodland floor seen from afar)
   const woods = def.scene === 'forest' || def.scene === 'park' ? woodsOf(def) : null, under = new THREE.Color(ground.c[1]).multiplyScalar(0.62);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) + cx, z = p.getZ(i) + cz;
@@ -65,7 +61,6 @@ export function buildScenery(tr: Track, scene: THREE.Scene, def: TrackDef, glow:
 
   const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
 
-  // Pit building on def.pitSide of the main straight, grandstands along the other side
   const standMats = {
     concrete: new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.9 }),
     // One row of seated spectators per tier front (24 m x 1.2 m, so the texels are roughly square)
@@ -75,20 +70,19 @@ export function buildScenery(tr: Track, scene: THREE.Scene, def: TrackDef, glow:
       const shirts = ['#d8d4cc', '#2f5fa8', '#c23b30', '#e0b03a', '#3d7a48', '#1e2228', '#e8e8e8', '#7c4f8f', '#f07a2a', '#5d6873'];
       const skins = ['#f1c6a4', '#d9a27c', '#b77b55', '#8a5a3c', '#f5d2b8'];
       for (let x = 4; x < w - 18; x += 20 + Math.random() * 4) {
-        if (Math.random() < 0.12) continue;                                     // empty seat
-        const dx = x + Math.random() * 3, dy = Math.random() * 4 - (Math.random() < 0.1 ? 8 : 0);   // a few stand up
+        if (Math.random() < 0.12) continue;
+        const dx = x + Math.random() * 3, dy = Math.random() * 4 - (Math.random() < 0.1 ? 8 : 0);
         g.fillStyle = shirts[Math.floor(Math.random() * shirts.length)];
-        g.fillRect(dx, 26 + dy, 15, 40);                                        // torso
+        g.fillRect(dx, 26 + dy, 15, 40);
         g.fillStyle = skins[Math.floor(Math.random() * skins.length)];
-        g.beginPath(); g.arc(dx + 7.5, 19 + dy, 6, 0, Math.PI * 2); g.fill();   // head
-        if (Math.random() < 0.4) { g.fillStyle = Math.random() < 0.5 ? '#2a2420' : '#c9b48a'; g.fillRect(dx + 1, 11 + dy, 13, 5); }   // hair / cap
+        g.beginPath(); g.arc(dx + 7.5, 19 + dy, 6, 0, Math.PI * 2); g.fill();
+        if (Math.random() < 0.4) { g.fillStyle = Math.random() < 0.5 ? '#2a2420' : '#c9b48a'; g.fillRect(dx + 1, 11 + dy, 13, 5); }
       }
     }), roughness: 1 }),
     roof: new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.6, metalness: 0.3 }),
     // the strip of lamps under each roof's front edge (lit at dusk and night)
     lights: glow.add(new THREE.MeshStandardMaterial({ color: 0x55585c, emissive: 0xfff2dc, emissiveIntensity: 0, roughness: 0.5 }), 2.4),
   };
-  // Every stand, the pit building and the gantry are merged into one mesh per material (a few draw calls in all).
   const batch = new Batch(), M = new THREE.Matrix4(), L = new THREE.Matrix4(), e = new THREE.Euler();
   const part = (geo: THREE.BufferGeometry, x: number, y: number, z: number, mat: THREE.Material | THREE.Material[]) =>
     batch.add(geo, L.multiplyMatrices(M, L.makeTranslation(x, y, z)), mat);
@@ -96,7 +90,6 @@ export function buildScenery(tr: Track, scene: THREE.Scene, def: TrackDef, glow:
   const roofGeo = new THREE.BoxGeometry(25, 0.3, 13), postGeo = new THREE.BoxGeometry(0.4, 9, 0.4), stripGeo = new THREE.BoxGeometry(23, 0.12, 0.5);
   const tierMats = [standMats.concrete, standMats.concrete, standMats.concrete, standMats.concrete, standMats.crowd, standMats.concrete];
   for (const { x, z, yaw } of standBays(tr, def)) {
-    // local +z points to the track centre
     M.compose(pos.set(x, 0, z), q.setFromEuler(e.set(0, yaw, 0)), sc.set(1, 1, 1));
     for (let t = 0; t < 5; t++) part(tierGeo, 0, 0.6 + t * 1.2, -t * 2.2, tierMats);
     part(backGeo, 0, 4.5, -10.2, standMats.concrete);
@@ -104,11 +97,9 @@ export function buildScenery(tr: Track, scene: THREE.Scene, def: TrackDef, glow:
     for (const x of [-11.5, 11.5]) part(postGeo, x, 4.5, 1.5, standMats.concrete);
     part(stripGeo, 0, 8.98, 1.3, standMats.lights);
   }
-  // Pit building
   const pit = pitBuilding(tr);
   if (pit) {
     M.compose(pos.set(pit.x, 4, pit.z), q.setFromEuler(e.set(0, pit.yaw, 0)), sc.set(1, 1, 1));
-    // garages along the track-facing face (its u runs along the building)
     const front = pitTexture(), pitFront = glow.add(new THREE.MeshStandardMaterial({ map: front.map, emissive: 0xffffff, emissiveMap: front.lit, emissiveIntensity: 0, roughness: 0.8 }), 1.2);
     for (const t of [front.map, front.lit]) t.repeat.set(Math.max(1, Math.round(pit.len / 32)), 1);
     part(new THREE.BoxGeometry(12, 8, pit.len), 0, 0, 0, [standMats.concrete, pitFront, standMats.roof, standMats.concrete, standMats.concrete, standMats.concrete]);
@@ -133,31 +124,20 @@ export function buildScenery(tr: Track, scene: THREE.Scene, def: TrackDef, glow:
 // track's edge, except on the pit lane's side: on top of the pit wall where the lane runs beside the line (the
 // track's barrier there is the pit wall's track face: pitLane.ts), else 2 m off the edge if that is clear of the lane
 // and its walls, else just beyond the lane's far wall.
-export const GANTRY_POST = 0.5;   // m square
-export function gantryPosts(tr: Track, def: Pick<TrackDef, 'pitSide'>): { wl: number; wr: number } {
+const GANTRY_POST = 0.5;   // m square
+function gantryPosts(tr: Track, def: Pick<TrackDef, 'pitSide'>): { wl: number; wr: number } {
   const side = def.pitSide, edge = side > 0 ? tr.WL[0] : tr.WR[0], bar = side > 0 ? tr.barL[0] : tr.barR[0], valid = side > 0 ? tr.barLValid[0] : tr.barRValid[0];
   const at = (o: number) => [tr.X[0] + tr.NX[0] * side * o, tr.Z[0] + tr.NZ[0] * side * o] as const;
   const lane = tr.pit, free = (o: number) => !lane || !pitFootprint(lane, ...at(o), GANTRY_POST / 2 + 0.1);
   let post = edge + 2;
   const p: LanePos = { d: 0, off: 0, k: 0 }, onLane = (o: number) => !!lane && laneAt(lane, ...at(o), p);
-  if (lane && valid && !onLane(bar + LANE.wall / 2) && onLane(bar + LANE.wall + 1)) post = bar + LANE.wall / 2;   // (on the pit wall)
+  if (lane && valid && !onLane(bar + LANE.wall / 2) && onLane(bar + LANE.wall + 1)) post = bar + LANE.wall / 2;
   else while (!free(post) && post < edge + 200) post += 0.5;
   return side > 0 ? { wl: post, wr: tr.WR[0] + 2 } : { wl: tr.WL[0] + 2, wr: post };
 }
 
-// ---------------------------------------------------------------------------- the clearance test
-// Everything placed round the circuit (stands, the pit building, trees, buildings, masts, bridges: trackside.ts)
-// goes through clearOf. A thing may not reach any part of the circuit: no point of its footprint may lie inside any
-// stretch's walls (at the side of a centreline sample, closer than its barrier offset + `margin`). `skip`: samples
-// (counted from the line, may be negative) of the stretch it stands beside, whose walls it may reach (and 100 m
-// either side), as a building placed off its own straight's walls, or a bridge's deck over its straight. Nothing
-// may stand on the circuit's pit lane, its walls, its openings or its building, nor within `margin` of them
-// (pitFootprint, pitLane.ts: the real lane wherever it runs, a cut across the infield included). `reserve`: keep
-// PIT_RESERVE m more round the lane (trees, buildings, masts and bridge legs: room to see and walk round it).
-// `buildings`: also keep `margin` clear of the grandstands and the pit building. A stand bay that would intrude is
-// left out.
-export const PIT_RESERVE = 6;   // m round the pit lane's footprint kept clear by `reserve`
-export interface Keep { margin?: number; skip?: readonly [from: number, to: number]; reserve?: boolean; buildings?: boolean }
+const PIT_RESERVE = 6;   // m round the pit lane's footprint kept clear by `reserve`
+interface Keep { margin?: number; skip?: readonly [from: number, to: number]; reserve?: boolean; buildings?: boolean }
 type ClearDef = Pick<TrackDef, 'pitSide'> & Partial<Pick<TrackDef, 'pit' | 'stands'>>;
 export function clearOf(tr: Track, def: ClearDef, pts: readonly (readonly [number, number])[], keep: Keep = {}): boolean {
   const ds = tr.L / tr.N, m = Math.round(100 / ds), margin = keep.margin ?? 0.5, grid = gridOf(tr);
@@ -177,7 +157,6 @@ export function clearOf(tr: Track, def: ClearDef, pts: readonly (readonly [numbe
   }
   return true;
 }
-// The grandstands and pit building as circles (x, z, radius) covering their footprints (made once per track).
 const builtCache = new WeakMap<Track, { x: number; z: number; r: number }[]>();
 function buildingsOf(tr: Track, def: ClearDef) {
   let out = builtCache.get(tr);
@@ -232,8 +211,7 @@ export function nearestSample(tr: Track, x: number, z: number): { i: number; d: 
   return { i: best, d: Math.sqrt(bd), lat: (x - tr.X[best]) * tr.NX[best] + (z - tr.Z[best]) * tr.NZ[best] };
 }
 type Footprint = { x: number; z: number; yaw: number };
-// The points of a box (local width w across, depth d with +z towards the track from `front`, length along) to test.
-export function boxPoints(cx: number, cz: number, ax: number, az: number, halfLen: number, nx: number, nz: number, d0: number, d1: number) {
+function boxPoints(cx: number, cz: number, ax: number, az: number, halfLen: number, nx: number, nz: number, d0: number, d1: number) {
   const pts: [number, number][] = [];
   for (let u = -halfLen; u <= halfLen + 1e-6; u += Math.max(1, halfLen / 8)) {
     for (const d of [d0, (d0 + d1) / 2, d1]) pts.push([cx + ax * u + nx * d, cz + az * u + nz * d]);
@@ -257,7 +235,7 @@ export function standBays(tr: Track, def: TrackDef): Footprint[] {
 }
 
 // The pit building (12 m deep, 8 m high) beside the pit lane's working stretch, beyond its far wall (pitLane.ts
-// places it, shortened or left out where it would reach the circuit). Its local -x (the garages) faces the lane.
+// places it, shortened or left out where it would reach the circuit).
 export function pitBuilding(tr: Track): (Footprint & { len: number }) | null {
   const b = tr.pit?.building;
   return b ? { x: b.x, z: b.z, len: 2 * b.halfLen, yaw: Math.atan2(b.nz, -b.nx) } : null;
@@ -274,15 +252,15 @@ function pitTexture() {
   });
   const map = canvasTex(512, 128, (g, w, h) => {
     noiseFill(g, w, h, [196, 194, 188], 10);
-    g.fillStyle = '#1f2630'; g.fillRect(0, 0, w, 12);                                  // roof band
-    g.fillStyle = '#5d7f9e'; g.fillRect(0, 22, w, 26);                                 // upper-floor glazing
+    g.fillStyle = '#1f2630'; g.fillRect(0, 0, w, 12);
+    g.fillStyle = '#5d7f9e'; g.fillRect(0, 22, w, 26);
     g.fillStyle = 'rgba(255,255,255,0.22)'; for (let x = 0; x < w; x += 32) g.fillRect(x + 4, 24, 9, 22);
-    g.fillStyle = '#9aa1a8'; for (let x = 0; x < w; x += 32) g.fillRect(x, 22, 3, 26);   // mullions
+    g.fillStyle = '#9aa1a8'; for (let x = 0; x < w; x += 32) g.fillRect(x, 22, 3, 26);
     for (let k = 0; k < 4; k++) {
       const x0 = k * 128 + 12;
-      g.fillStyle = ['#d8262b', '#1d4f9e', '#f0b323', '#2b8a4a'][k]; g.fillRect(x0, 54, 104, 6);   // team colour strip
-      g.fillStyle = '#1b1f24'; g.fillRect(x0, 62, 104, 66);                            // garage opening
-      g.fillStyle = '#3a4048'; g.fillRect(x0 + 4, 62, 96, 30);                         // half-open shutter
+      g.fillStyle = ['#d8262b', '#1d4f9e', '#f0b323', '#2b8a4a'][k]; g.fillRect(x0, 54, 104, 6);
+      g.fillStyle = '#1b1f24'; g.fillRect(x0, 62, 104, 66);
+      g.fillStyle = '#3a4048'; g.fillRect(x0 + 4, 62, 96, 30);
       g.fillStyle = '#4a515a'; for (let y = 64; y < 92; y += 4) g.fillRect(x0 + 4, y, 96, 1);
     }
   });
@@ -293,12 +271,6 @@ export function mulberry32(a: number): () => number {
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-// The sky dome. Its colours are uniforms the time of day sets (timeOfDay.ts skyUniforms; display space, matching the
-// fog's colour at the horizon): zenith and horizon, the sun's disc and halo (the moon's at night), a warm band along
-// the horizon towards a low sun (dusk), a glow low all round (a city's lights at night), cloud cover and colours,
-// stars. The defaults are the plain day's. With the WEATHER define (weather.ts sets it only while it is overcast, so a
-// dry sky's shader is the plain one) the uniforms uOvercast (0..1), uRain (0..1) and uFog (the fog colour, display
-// space) turn it grey: the horizon is the fog's colour, the cloud closes over and the sun, moon and stars go behind it.
 export function buildSky(scene: THREE.Scene, sunDir: THREE.Vector3) {
   const C = (r: number, g: number, b: number) => ({ value: new THREE.Color(r, g, b) });
   const mat = new THREE.ShaderMaterial({
@@ -310,7 +282,7 @@ export function buildSky(scene: THREE.Scene, sunDir: THREE.Vector3) {
     },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position = p.xyww; }`,
     // Clouds: value-noise fbm on a flat layer (direction projected onto a plane overhead), thinned out towards the
-    // horizon so it stays hazy there. Stars: one in a few hundred cells of a grid on the direction, twinkle-free.
+    // horizon so it stays hazy there.
     fragmentShader: `varying vec3 vDir; uniform vec3 sunDir;
       uniform vec3 uZenith, uHorizon, uSunCol, uGlow, uCloudLit, uCloudShade; uniform float uSunGlow, uSunSize, uBand, uClouds, uStars;
       #ifdef WEATHER

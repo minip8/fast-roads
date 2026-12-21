@@ -2,13 +2,6 @@ import type { CarId } from './cars';
 import type { LightId } from './timeOfDay';
 import type { Buildings, Flora, SceneKind } from './trackside';
 
-// ============================================================================
-// Circuits: the 2026 Formula 1 calendar. Each is a CSV in tracks/ (centreline + widths, starting at the start/finish
-// line and running in the racing direction: TUM racetrack-database files, or bacinger/f1-circuits centrelines
-// converted by scripts/tracks/convert.mjs) plus the few things that differ between venues. Everything else (kerbs,
-// gravel, barriers, timing lines, brake boards, the autopilot's speed plan) is derived from the centreline by track.ts
-// and friends. Only the chosen circuit's CSV is loaded (loadTrackCsv).
-// ============================================================================
 export type TrackId =
   | 'melbourne' | 'shanghai' | 'suzuka' | 'miami' | 'montreal' | 'monaco' | 'barcelona' | 'spielberg' | 'silverstone'
   | 'spa' | 'hungaroring' | 'zandvoort' | 'monza' | 'madrid' | 'baku' | 'singapore' | 'austin' | 'mexico' | 'saopaulo'
@@ -16,38 +9,31 @@ export type TrackId =
 
 export interface TrackDef {
   id: TrackId;
-  name: string; place: string;      // "Albert Park", "Melbourne"
-  // for display (the circuit picker)
+  name: string; place: string;
   country: string;
   lengthKm: number;                 // official lap length (the CSV's own is within about 1%: test/tracks.test.ts)
-  round?: number;                   // round of the 2026 championship; none for the two rounds cancelled that year
-  storeKey: string;                 // localStorage key for best times here (each car adds its own suffix)
-  // Where the car starts (and every restart puts it), m before the start/finish line: on the straight before the
-  // last corner or corners, so the run-up to the line drives them, as on a real flying lap. Found by the rule in
-  // test/flying.test.ts (npm run tracks:flying), unless startManual says why it was chosen by hand.
+  round?: number;
+  storeKey: string;
+  // Where the car starts (and every restart puts it), m before the start/finish line: on the straight before the last
+  // corner or corners, so the run-up to the line drives them, as on a real flying lap.
   startBack: number;
   startManual?: string;             // where a start chosen by hand is (tracks:flying prints the rule's spot beside it)
   // The car starts already on a flying lap: each car's speed (km/h) at the start spot, taken from the autopilot
   // passing there at the end of a lap (npm run tracks:flying; the lap tests check they still agree).
   flying: Record<CarId, number>;
-  // scenery, placed relative to the start/finish line
-  // The pit lane is the real one (tracks/pits/<id>.csv, pitLane.ts); these say how it is used. pit: its working
-  // stretch beside the garages (the box, the waiting spots, the pit building), from/to this many metres after the line
-  // along the lap (negative = before), from the data's working stretch (tracks/pits/index.json).
   pit: [from: number, to: number];
   stands: [back: number, fwd: number];   // grandstand bays (26 m each) before and after the line
-  skyline: boolean;                 // a city on the horizon
-  trees: number;                    // how many trees to scatter round the circuit
+  skyline: boolean;
+  trees: number;
   pitSide: 1 | -1;                  // the pit lane's side of the track, left (1) or right (-1) (the data's); stands opposite
   // Where the real lane is unusable here: keep it to `at` m along, then merge onto the track over `merge` m
   pitCut?: { at: number; merge: number };
   street?: boolean;                 // a street circuit: walls close in, no gravel traps (buildTrack's option)
-  // the place and its light (trackside.ts, timeOfDay.ts)
-  scene: SceneKind;                 // the kind of place: the ground, how the trees stand, the hills' colour, city blocks
-  flora?: Flora;                    // the trees (broadleaf if not given)
+  scene: SceneKind;
+  flora?: Flora;
   hills: number;                    // the hills on the horizon: their greatest height (m)
-  buildings?: Buildings;            // city blocks and skyline: heights, towers, façade colours, lit signs
-  light: LightId;                   // the light its Grand Prix is raced in (timeOfDay.ts LOOKS)
+  buildings?: Buildings;
+  light: LightId;
   sunAz: number;                    // the sun's compass bearing then (deg; 180 = south)
 }
 
@@ -120,8 +106,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
     scene: 'forest', flora: 'conifer', hills: 700, light: 'clear', sunAz: 225,
   }),
   // Grand Prix layout, the line on the Hamilton Straight just after Club: only ~75 m of straight before it, so the
-  // buildings sit further forward. A former airfield in open country: no skyline, fewer trees,
-  // and the pit complex on the inside (right) of the straight.
+  // buildings sit further forward.
   silverstone: def('silverstone', {
     name: 'Silverstone', place: 'England', country: 'United Kingdom', lengthKm: 5.891, round: 9,
     startBack: 542, flying: { drift: 183, lcgt3: 189, lcf1: 218, lc25: 251 },
@@ -230,7 +215,6 @@ export const TRACKS: Record<TrackId, TrackDef> = {
     skyline: false, trees: 500, pitSide: -1,
     scene: 'desert', flora: 'palm', hills: 10, light: 'dusk', sunAz: 245,
   }),
-  // On the 2026 calendar as published, then cancelled (no round).
   bahrain: def('bahrain', {
     name: 'Bahrain International Circuit', place: 'Sakhir', country: 'Bahrain', lengthKm: 5.412,
     startBack: 700, flying: { drift: 208, lcgt3: 229, lcf1: 262, lc25: 297 },

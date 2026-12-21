@@ -12,17 +12,13 @@ import { buildTrackColliders, pointAt, type Track } from './track';
 import type { TrackDef } from './tracks';
 import type { DriveInput, Vehicle } from './vehicle';
 
-// ============================================================================
-// Simulation: one physics tick, and the session that owns the world, car and timing. The game loop and the tests
-// both drive a Session, so they simulate exactly the same thing (rendering, input and sound stay in main.ts).
-// ============================================================================
 const STUCK_SECS = 3;     // the autopilot below 1 m/s for this long (against a wall) is put back on track
 
 type XZ = { x: number; z: number };
 const prevXZ: XZ = { x: 0, z: 0 }, currXZ: XZ = { x: 0, z: 0 };
 
-// A NaN or infinity reaching Rapier poisons the body for the rest of the session, so a bad input (a driver bug, an odd
-// gamepad) is replaced by a neutral one. Valid input is passed through untouched.
+// A NaN or infinity reaching Rapier poisons the body for the rest of the session, so a bad input (a driver bug, an
+// odd gamepad) is replaced by a neutral one.
 const neutral: DriveInput = { throttle: 0, brake: 0, steer: 0, analog: false, steerAngle: null };
 let warned = false;
 function finiteInput(inp: DriveInput): DriveInput {
@@ -44,11 +40,10 @@ export function stepPhysics(world: RAPIER.World, car: Vehicle, timing: Timing, i
   timing.tick(prevXZ, currXZ, simTime, DT, car);
 }
 
-// The car needs putting back on track: fell through the world, flipped and stopped, or stuck on its side.
 export const needsReset = (car: Vehicle) => car.pos.y < -5 || (car.up.y < -0.3 && car.speedF < 2) || car.tipped > 1.5;
 
-// The car for a spec, on the engine the spec names. Every engine gets the Rapier world (with the track's walls) and is
-// stepped by stepPhysics, whether or not it uses the world. A new engine is a case here and a member of AnyCarSpec.
+// The car for a spec, on the engine the spec names. Every engine gets the Rapier world (with the track's walls) and
+// is stepped by stepPhysics, whether or not it uses the world.
 export function createVehicle(world: RAPIER.World, track: Track, scene: THREE.Scene, spec: AnyCarSpec): Vehicle {
   switch (spec.physics) {
     case 'rapier': return new Car(world, track, scene, spec);
@@ -57,9 +52,7 @@ export function createVehicle(world: RAPIER.World, track: Track, scene: THREE.Sc
   }
 }
 
-// Another car in the session (an opponent), driven by its own driver; it has no timing. Placed at `start` (s, lat in
-// track coordinates, rolling at speed m/s) when added and on every restart or reset of its own.
-export interface ExtraCar {
+interface ExtraCar {
   readonly car: Vehicle;
   driver: (car: Vehicle, simTime: number) => DriveInput;
   readonly start: { readonly s: number; readonly lat: number; readonly speed: number };
@@ -67,25 +60,24 @@ export interface ExtraCar {
 }
 
 // A car-to-car contact in the last tick: two of the session's cars (both got their side), or one of them against a
-// proxy body (only `a` got its side). The contact holds the closing speed, point and normal (from a to b).
+// proxy body (only `a` got its side).
 export interface CarContact {
   readonly a: Vehicle;
   readonly b: Vehicle | ContactBody;
   readonly contact: Contact;
 }
 
-// Physics world with the track's walls, one car at the start spot, and its lap timing. RAPIER.init() must have resolved.
-// Other cars can be added (addCar) and bodies simulated elsewhere put in `proxies`: with either, every tick resolves
-// the contacts between all of them (collide.ts) after the cars have moved; with neither, a tick is stepPhysics alone.
+// Physics world with the track's walls, one car at the start spot, and its lap timing. RAPIER.init() must have
+// resolved.
 export class Session {
   readonly world: RAPIER.World;
   readonly timing: Timing;
   readonly wallCount: number;
   car: Vehicle;                 // replaced by setCar: read it at call time, never keep a reference
   simTime = 0;
-  onReset = () => {};           // after the car is moved (restart, new car): the game snaps its camera
+  onReset = () => {};
   resets = 0;                   // +1 each time the car is put at the start spot (multiplayer.ts watches it)
-  readonly others: ExtraCar[] = [];   // the cars besides `car` (addCar / removeCar)
+  readonly others: ExtraCar[] = [];
   // Bodies simulated elsewhere (another player's car), as of this tick: the caller keeps them up to date. The session's
   // cars are pushed off them; they are never moved here.
   readonly proxies: ContactBody[] = [];
@@ -95,8 +87,7 @@ export class Session {
   // Added to every best-times key (TrackDef.storeKey + the car's), so laps in other conditions (a race, a dev URL
   // flag) do not become the time trial's best times: setStoreTag.
   storeTag = '';
-  // What a car that needs putting back gets (stuck autopilot, on its roof): restart() unless set. A race sets its own
-  // (a recovery where the car is: multiplayer.ts), since a race has no start spot to go back to.
+  // What a car that needs putting back gets (stuck autopilot, on its roof): restart() unless set.
   autoReset: (() => void) | null = null;
   private readonly inputs: DriveInput[] = [];
   private readonly bodyA: ContactBody = newBody({ front: 0, rear: 0, halfWidth: 0, mass: 0, yawInertia: 0 });
@@ -105,10 +96,7 @@ export class Session {
   private stuck = 0;
 
   // def: the circuit's start spot (which is also the run-up timing watches for track limits), each car's flying-lap
-  // speed there, and its localStorage key for best times (each car adds its own suffix). Without `flying` the car
-  // starts at rest (tests of manoeuvres from a standstill, which put the start spot on the start straight).
-  // opt (an AI car's own session in Race vs AI, offline.ts): `persist` false keeps its best times out of storage;
-  // `walls` false builds no Rapier walls, which only cars on our physics meet (a LibreCorsa car has its own: lc/ground.ts).
+  // speed there, and its localStorage key for best times (each car adds its own suffix).
   constructor(readonly track: Track, private readonly scene: THREE.Scene, spec: AnyCarSpec,
     private readonly def: Pick<TrackDef, 'storeKey' | 'startBack'> & Partial<Pick<TrackDef, 'flying'>>,
     opt: { persist?: boolean; walls?: boolean } = {}) {
@@ -163,7 +151,6 @@ export class Session {
   }
 
   // Every pair of the session's cars (both sides applied), then each of them against every proxy (its side only).
-  // One pass a tick, in a fixed order; a car shoved by one contact meets the next with its new state.
   private resolveContacts() {
     this.contacts.length = 0;
     const n = this.others.length + 1, at = (k: number) => k === 0 ? this.car : this.others[k - 1].car;
@@ -185,7 +172,7 @@ export class Session {
   }
 
   // Another car (its own driver: the autopilot unless given), at (s, lat) rolling at `speed` m/s (by default the
-  // car's flying speed at the start spot). Not timed. Its mesh is in the scene; the game renders it each frame.
+  // car's flying speed at the start spot). Not timed.
   addCar(spec: AnyCarSpec, { s = this.startS, lat = 0, speed = (this.def.flying?.[spec.id] ?? 0) / 3.6,
     driver = (c: Vehicle) => autopilot(c, this.track) }: { s?: number; lat?: number; speed?: number; driver?: ExtraCar['driver'] } = {}): ExtraCar {
     const o: ExtraCar = { car: this.newCar(spec), driver, start: { s: ((s % this.track.L) + this.track.L) % this.track.L, lat, speed }, stuck: 0 };
@@ -202,8 +189,7 @@ export class Session {
   }
 
   // Back to the start of the lap, which is every reset there is (the player's, a stuck autopilot, a car on its roof):
-  // on the straight before the last corner or corners, already at the speed of a flying lap. The lap under way is
-  // dropped and the next starts at the line, after the run-up through those corners.
+  // on the straight before the last corner or corners, already at the speed of a flying lap.
   restart() {
     this.place();
     this.timing.reset();
@@ -221,9 +207,9 @@ export class Session {
     for (const o of this.others) this.placeExtra(o);
   }
 
-  // The car put at (s, lat), stopped or rolling at speed m/s (a grid slot, a recovery, the pit box), `heading` rad off
-  // the track's direction (the pit lane's own, raceGeometry.ts lanePlacement): counted as a reset
-  // (resets, onReset) like a restart. The lap under way is dropped unless keepLap (a recovery: the lap goes on).
+  // The car put at (s, lat), stopped or rolling at speed m/s (a grid slot, a recovery, the pit box), `heading` rad
+  // off the track's direction (the pit lane's own, raceGeometry.ts lanePlacement): counted as a reset (resets,
+  // onReset) like a restart.
   placeCar(s: number, lat: number, speed = 0, keepLap = false, heading = 0) {
     this.car.placeAt(s, lat, speed, heading);
     if (!keepLap) this.timing.reset();
@@ -232,7 +218,6 @@ export class Session {
     this.onReset();
   }
 
-  // Swap in another car (with default driver settings: the caller applies its own) at the start, with its best times.
   setCar(spec: AnyCarSpec) {
     this.car.destroy();
     this.car = this.newCar(spec);
@@ -240,8 +225,6 @@ export class Session {
     this.restart();
   }
 
-  // Change the conditions (any of them; the rest stay), from the next tick, for every car: rain arriving mid-race is
-  // a call a second or so with the new wetness. Out-of-range or non-finite numbers are clamped or ignored.
   setConditions(c: Partial<Conditions>) {
     const next = normalizeConditions(c, this.conditions);
     if (sameConditions(next, this.conditions)) return;
@@ -263,8 +246,7 @@ export class Session {
   }
 
   // The flying speed is for dry, fresh tyres: with less grip (Vehicle.gripPlan) it is scaled by how much slower the
-  // autopilot's plan is there, so a wet run-up does not start at the dry speed into its last corners. (The plan is
-  // the car's before it is placed, which is the one after: a placement keeps the tyres while they wear.)
+  // autopilot's plan is there, so a wet run-up does not start at the dry speed into its last corners.
   flyingSpeed(car: Vehicle, s: number, v = (this.def.flying?.[car.spec.id] ?? 0) / 3.6) {
     if (v === 0 || !car.gripPlan()) return v;
     // the most the plan slows the car over the next 400 m: the start spots are on straights, where both plans are flat out

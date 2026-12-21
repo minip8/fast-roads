@@ -1,13 +1,10 @@
 import type { RoomSettings } from './net/race';
 
-// ============================================================================
 // Race vs AI's choices, without the race itself (main.ts and menu.ts import this; offline.ts, the relay and the AI
 // load only when a race is set up): how many AI drivers, how quick, and the weekend last set up, kept in localStorage
-// (`fastroads.offline`). The page's address carries ?race=ai while the player is in one, so a reload (and the circuit
-// changing, which reloads the page) sets it up again.
-// ============================================================================
+// (`fastroads.offline`).
 export const MAX_OPPONENTS = 19;
-export const DEFAULT_OPPONENTS = 5;
+const DEFAULT_OPPONENTS = 5;
 
 // The difficulty: the quickest AI driver's pace (racer.ts: 1 is the autopilot's own lap, safe up to MAX_PACE 1.04).
 export type Skill = 'easy' | 'medium' | 'hard' | 'expert';
@@ -17,17 +14,17 @@ export const SKILLS: readonly { id: Skill; name: string; pace: number; hint: str
   { id: 'hard', name: 'Hard', pace: 1, hint: 'As quick as the autopilot.' },
   { id: 'expert', name: 'Expert', pace: 1.04, hint: 'Later braking and faster corners than the autopilot.' },
 ];
-export const DEFAULT_SKILL: Skill = 'medium';
+const DEFAULT_SKILL: Skill = 'medium';
 export const skillPace = (s: Skill) => (SKILLS.find((k) => k.id === s) ?? SKILLS[1]).pace;
 
 export interface OfflinePrefs {
-  opponents: number;            // 1..MAX_OPPONENTS
+  opponents: number;
   skill: Skill;
-  settings: Partial<RoomSettings> | null;   // the weekend last set up (circuit and car aside), or null: the default format
+  settings: Partial<RoomSettings> | null;
 }
 
 const KEY = 'fastroads.offline';
-export const OFFLINE_PARAM = 'race', OFFLINE_VALUE = 'ai';
+const OFFLINE_PARAM = 'race', OFFLINE_VALUE = 'ai';
 
 export const clampOpponents = (n: number) => Math.max(1, Math.min(MAX_OPPONENTS, Math.round(Number.isFinite(n) ? n : DEFAULT_OPPONENTS)));
 

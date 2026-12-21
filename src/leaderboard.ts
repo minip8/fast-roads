@@ -1,7 +1,6 @@
 import { boardPath, type BoardView, type Submission, type SubmitReply } from './net/leaderboard';
 
-// ============================================================================
-// The online time-trial leaderboard, the game's side (docs/net.md, **Leaderboard**): the relay's boards fetched for
+// The online time-trial leaderboard, the game's side (docs/net.md): the relay's boards fetched for
 // the menu, and the player's own laps sent to them. Small and static (no WebSocket code): the relay's address is the
 // multiplayer one (netPrefs.ts), over http(s) instead of ws(s).
 // - Which laps: `LapGate` passes a finished lap that is valid and was driven by the player alone, from its start to
@@ -11,7 +10,6 @@ import { boardPath, type BoardView, type Submission, type SubmitReply } from './
 //   localStorage `fastroads.board`); a lap that could not be sent (offline, rate-limited) is kept and sent again at
 //   the next refresh.
 // - Identity: a random id per browser (`fastroads.player`), not a secret: it only keeps one entry per player.
-// ============================================================================
 declare const __GAME_BUILD__: string;
 export const GAME_BUILD: string = typeof __GAME_BUILD__ === 'string' ? __GAME_BUILD__ : 'dev';
 
@@ -41,11 +39,9 @@ export function playerId(store: Store | null = localStore()): string {
   return id;
 }
 
-// ---------------------------------------------------------------------------- which laps
 export interface GateLap { time: number; sectors: readonly (number | null)[]; valid: boolean }
-export interface GateTiming { readonly lastLap: GateLap | null; readonly lapStart: number | null }
+interface GateTiming { readonly lastLap: GateLap | null; readonly lapStart: number | null }
 
-// Watches the ticks (afterTick after each one) and hands out each finished lap the player drove alone, valid.
 export class LapGate {
   private botAt = -Infinity;          // sim time at the end of the last tick anything else drove
   private seen: GateLap | null = null;
@@ -65,14 +61,13 @@ export class LapGate {
   taint(simTime: number) { this.botAt = Math.max(this.botAt, simTime); }
 }
 
-// ---------------------------------------------------------------------------- the boards
-export type BoardStatus = 'loading' | 'ok' | 'offline';
+type BoardStatus = 'loading' | 'ok' | 'offline';
 export interface BoardState { status: BoardStatus; view: BoardView | null; error: string; at: number }
 interface Saved { sent: Record<string, number>; pending: Record<string, { time: number; sectors: [number, number, number] }> }
 const SAVE_KEY = 'fastroads.board';
 const TIMEOUT_MS = 8000;
 
-export interface LeaderboardOptions {
+interface LeaderboardOptions {
   base: () => string | null;          // the relay's HTTP address (null: none)
   name: () => string;
   player?: string;
@@ -132,7 +127,6 @@ export class Leaderboard {
     return reply;
   }
 
-  // POST the lap; settles `pending` and `sent` by the answer. null: not reached (kept pending).
   private async post(circuit: string, carKey: string, lap: { time: number; sectors: [number, number, number] }): Promise<SubmitReply | null> {
     const k = this.key(circuit, carKey), base = this.o.base();
     if (!base) return null;
