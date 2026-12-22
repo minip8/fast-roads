@@ -1,4 +1,4 @@
-import { CARS, type CarId } from './cars';
+import { CAR_LIST, type CarId } from './carList';
 import type { BoardState } from './leaderboard';
 import type { ResultRow, RoomField, RoomLog, RoomValue } from './lobby';
 import type { Menu } from './menu';
@@ -12,7 +12,7 @@ export interface AiChoices { opponents(): number; setOpponents(n: number): void;
 // A race weekend being set up: a room's (through the relay) or the next Race vs AI's (saved choices).
 export interface RaceModel { kit: LobbyKit; get(): RoomSettings; set(s: Partial<RoomSettings>): void; ai: AiChoices | null }
 
-export const carLabel = (id: string) => (id in CARS ? CARS[id as CarId].name : id);
+export const carLabel = (id: string) => (id in CAR_LIST ? CAR_LIST[id as CarId].name : id);
 
 export function buildRaceEditor(m: Menu, c: HTMLElement, r: RaceModel) {
   const { kit } = r;

@@ -9,7 +9,7 @@ export { loadPolicyFor } from './policy';
 
 // A trained policy driving the game's car: the DriveInput for every physics tick, exactly as the RL environment would
 // give it (RaceEnv.step through the same Controller): every ticksPerAction ticks the car is observed and the policy
-// asked, and each tick the commands slew towards its action. main.ts loads this module only for ?autopilot=rl (a
+// asked, and each tick the commands slew towards its action. game.ts loads this module only for ?autopilot=rl (a
 // dynamic import), so the game's own bundle does not carry it.
 interface PolicyCarSource {
   readonly car: Vehicle;

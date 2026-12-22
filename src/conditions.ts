@@ -48,7 +48,7 @@ export function waterMm(wetness: number): number {
   return MAX_WATER_MM * w * w;
 }
 
-// The development URL flags (main.ts): ?wear= (wearScale), wet= (wetness), rain=, airc=, trackc= (deg C), ers= (1:
+// The development URL flags (game.ts): ?wear= (wearScale), wet= (wetness), rain=, airc=, trackc= (deg C), ers= (1:
 // the hybrid deploys, as in a race; 0: not), heat= (live or optimal: tyreHeat) and compound= (a CompoundId, fitted
 // where the car has it).
 export function conditionsFromUrl(params: URLSearchParams): { conditions: Partial<Conditions>; compound?: CompoundId } | null {

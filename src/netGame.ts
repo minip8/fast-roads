@@ -2,7 +2,7 @@ import { ERROR, type HelloMode, NetClient, relayUrl, WebSocketTransport } from '
 import { joinErrorText, type JoinOffer } from './lobby';
 import { newRoomCode } from './netPrefs';
 
-// Multiplayer in the game: what main.ts imports dynamically when a room is joined or created (so a single-player page
+// Multiplayer in the game: what the menu and game.ts import dynamically when a room is joined or created (so a single-player page
 // never downloads src/net or the rest of it).
 export { Multiplayer } from './multiplayer';
 export { NetHud } from './netHud';

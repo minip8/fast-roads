@@ -31,8 +31,9 @@ function rapierWasmFile(): Plugin {
   };
 }
 
-// boot.ts loads the game with a dynamic import (so a failed download can be reported): preload its chunks and the .wasm
-// from index.html, so they are fetched alongside the boot module instead of after it.
+// boot.ts loads the menu (main.ts) with a dynamic import (so a failed download can be reported), and the menu loads the
+// game (game.ts) when something is launched. index.html preloads the menu's chunks, alongside the boot module, and
+// prefetches the game's and the .wasm: fetched when the page is idle, so they are ready by then.
 function preloadGame(): Plugin {
   return {
     name: 'preload-game',
@@ -42,17 +43,21 @@ function preloadGame(): Plugin {
       handler(_html, { bundle, chunk: entry }) {
         if (!bundle || !entry) return;
         if (!entry.dynamicImports.length) throw new Error('preload-game: the entry no longer imports the game dynamically; update this plugin');
-        const files = new Set<string>();
-        const add = (f: string) => {
+        const game = Object.values(bundle).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/src/game.ts'));
+        if (!game) throw new Error('preload-game: no chunk for src/game.ts; update this plugin');
+        const seen = new Set([entry.fileName, ...entry.imports]);
+        const withImports = (f: string): string[] => {
           const c = bundle[f];
-          if (c?.type !== 'chunk' || files.has(f) || f === entry.fileName || entry.imports.includes(f)) return;
-          files.add(f); c.imports.forEach(add);
+          if (c?.type !== 'chunk' || seen.has(f)) return [];
+          seen.add(f);
+          return [f, ...c.imports.flatMap(withImports)];
         };
-        entry.dynamicImports.forEach(add);
+        const menuFiles = entry.dynamicImports.flatMap(withImports), gameFiles = withImports(game.fileName);
         const wasm = Object.values(bundle).filter((a) => a.type === 'asset' && a.fileName.endsWith('.wasm'));
         return [
-          ...[...files].map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `./${f}` }, injectTo: 'head' as const })),
-          ...wasm.map((a) => ({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: true, href: `./${a.fileName}` }, injectTo: 'head' as const })),
+          ...menuFiles.map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `./${f}` }, injectTo: 'head' as const })),
+          ...gameFiles.map((f) => ({ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: `./${f}` }, injectTo: 'head' as const })),
+          ...wasm.map((a) => ({ tag: 'link', attrs: { rel: 'prefetch', as: 'fetch', crossorigin: true, href: `./${a.fileName}` }, injectTo: 'head' as const })),
         ];
       },
     },
@@ -111,6 +116,12 @@ export default defineConfig({
   base: './',   // so the built dist/ folder works from any path
   define: { __CAR_MODELS__: JSON.stringify(CAR_MODELS), __GAME_BUILD__: JSON.stringify(GAME_BUILD) },
   plugins: [rapierWasmFile(), preloadGame(), serviceWorker()],
+  server: {
+    // Not the page's, and tens of thousands of files (training runs, a Python environment): watching them holds the dev
+    // server up for seconds after it starts.
+    watch: { ignored: ['**/ai/rl/**', '**/dist/**', '**/build/**', '**/.claude/**', '**/.wrangler/**'] },
+    warmup: { clientFiles: ['./src/boot.ts', './src/main.ts'] },
+  },
   build: {
     chunkSizeWarningLimit: 600,   // the three.js chunk is ~530 kB minified
     rolldownOptions: {

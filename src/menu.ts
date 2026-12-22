@@ -1,5 +1,5 @@
 import { allCircuits, circuitInfo } from './catalog';
-import { CARS, type CarId } from './cars';
+import { CAR_LIST, type CarId } from './carList';
 import { $ } from './dom';
 import { MENU_KEY, type Action, type Bindings, type Slot } from './keys';
 import type { BoardState } from './leaderboard';
@@ -137,7 +137,7 @@ export class Menu implements MenuBuilder {
   loading(track: TrackId | null, text: string) {
     this.isOpen = true;
     this.overlay.classList.remove('hidden');
-    this.menuEl.hidden = true; $('loading').hidden = false;
+    this.menuEl.hidden = true; $('loading').hidden = false; $('loading').className = '';
     this.overlay.classList.add('front');
     $('loadState').textContent = text;
     if (!track) return;
@@ -181,7 +181,7 @@ export class Menu implements MenuBuilder {
   refresh() { if (this.shown) this.update(); }
   rebuild() { if (this.shown) this.build(); }
 
-  // A room event (main.ts passes them all): the host's settings coming back, and what changes the page's structure
+  // A room event (game.ts passes them all): the host's settings coming back, and what changes the page's structure
   // (the host role, a session starting or ending) rebuilds it; the rest only updates.
   roomEvent(e: { type: string; session?: { phase: string; stage: string }; before?: unknown }) {
     if (e.type === 'settings' && --this.pendingN <= 0) { this.pending = {}; this.pendingN = 0; }
@@ -367,7 +367,7 @@ export class Menu implements MenuBuilder {
     this.add({ el: hero, run });
 
     const nav = h('nav', 'navlist'); c.append(nav);
-    this.navRow(nav, 'car', 'Car', () => CARS[this.draft.car].name);
+    this.navRow(nav, 'car', 'Car', () => CAR_LIST[this.draft.car].name);
     if (this.mode === 'trial') this.navRow(nav, 'times', 'Times', () => { const t = host.bestLap(this.draft.track, this.draft.car); return t != null ? `Your best ${fmtTime(t)}` : 'No lap yet'; });
     if (this.mode === 'race') this.navRow(nav, 'race', 'Race', () => {
       const p = host.net.offline.prefs(), ai = `${p.opponents} AI, ${SKILLS.find((k) => k.id === p.skill)?.name.toLowerCase()}`;
@@ -389,7 +389,7 @@ export class Menu implements MenuBuilder {
     top.append(h('span', 'small', host.started() ? 'Paused' : 'Ready'), h('h1', '', TRACKS[at.track].name));
     const acts = h('div', 'actions'); c.append(acts);
     if (changed) {
-      this.action(acts, moved ? `Drive ${TRACKS[d.track].name}` : `Drive the ${CARS[d.car].name}`, () => this.launch({ kind: 'trial' }), true);
+      this.action(acts, moved ? `Drive ${TRACKS[d.track].name}` : `Drive the ${CAR_LIST[d.car].name}`, () => this.launch({ kind: 'trial' }), true);
       this.action(acts, 'Resume without changing', () => this.close());
     } else {
       this.action(acts, 'Resume', () => this.close(), true);
@@ -397,7 +397,7 @@ export class Menu implements MenuBuilder {
     }
     const nav = h('nav', 'navlist'); c.append(nav);
     this.navRow(nav, 'circuit', 'Circuit', () => TRACKS[d.track].name);
-    this.navRow(nav, 'car', 'Car', () => CARS[d.car].name);
+    this.navRow(nav, 'car', 'Car', () => CAR_LIST[d.car].name);
     this.navRow(nav, 'times', 'Times', () => { const t = host.bestLap(d.track, d.car); return t != null ? `Your best ${fmtTime(t)}` : 'No lap yet'; });
     this.settingsRow(nav);
     const foot = h('div', 'colfoot'); c.append(foot);
@@ -464,13 +464,13 @@ export class Menu implements MenuBuilder {
     const pick = (id: CarId) => {
       if (lock(id)) return;
       if (!room) this.setDraft({ car: id });
-      else if (this.roomSettings(room).car && this.roomSettings(room).car !== id) this.setRoom(room, { car: id });   // (main.ts then switches to it)
+      else if (this.roomSettings(room).car && this.roomSettings(room).car !== id) this.setRoom(room, { car: id });   // (game.ts then switches to it)
       else host.setSetting('car', id);
     };
-    for (const spec of Object.values(CARS)) {
+    for (const spec of Object.values(CAR_LIST)) {
       const bt = button('car'), best = h('span', 'best');
       const facts = h('span', 'facts');
-      facts.innerHTML = `<b>${Math.round(spec.powerKw * 1.341).toLocaleString('en')}</b> hp <b>${Math.round(spec.mass).toLocaleString('en')}</b> kg`;
+      facts.innerHTML = `<b>${Math.round(spec.powerKw * 1.341).toLocaleString('en')}</b> hp <b>${Math.round(spec.kg).toLocaleString('en')}</b> kg`;
       bt.append(h('b', 'name', spec.name), h('span', '', spec.blurb), facts, best);
       bt.addEventListener('click', () => pick(spec.id));
       grid.append(bt);
@@ -482,7 +482,7 @@ export class Menu implements MenuBuilder {
     }
     if (!room) return;
     const why = h('p', 'note'); c.append(why);
-    this.onUpdate(() => { why.textContent = Object.values(CARS).map((s) => (s.id === cur() ? null : lock(s.id))).find((x) => x) ?? ''; });
+    this.onUpdate(() => { why.textContent = Object.values(CAR_LIST).map((s) => (s.id === cur() ? null : lock(s.id))).find((x) => x) ?? ''; });
     const tyre = host.net.tyre, options = tyre?.options() ?? [];
     if (!tyre || options.length < 2) return;
     const rows = h('div', 'rows'); c.append(rows);
@@ -492,7 +492,7 @@ export class Menu implements MenuBuilder {
 
   private buildTimes(c: HTMLElement) {
     const { host } = this, pick = { ...this.draft }, body = h('div', 'times');
-    c.append(h('p', 'note', `${CARS[pick.car].name} at ${TRACKS[pick.track].name}. Every valid lap you drive counts.`), body);
+    c.append(h('p', 'note', `${CAR_LIST[pick.car].name} at ${TRACKS[pick.track].name}. Every valid lap you drive counts.`), body);
     host.board.refresh(pick, 30_000);
     let html = '';
     this.onUpdate(() => { const now = boardHtml(host.board.state(pick)); if (now !== html) body.innerHTML = html = now; });

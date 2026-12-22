@@ -6,7 +6,7 @@ import { laneAt, laneLapS, type LanePos, type PitLane } from './pitLane';
 import { brakeCue, gridSlots, lanePlacement, PIT, type GridSlot } from './raceGeometry';
 import type { Session } from './sim';
 import { Strikes } from './strikes';
-import { clearStore } from './timing';
+import { clearStore } from './bestTimes';
 import { inPitLane, locate, pointAt, projectOnTrack, type TrackPos } from './track';
 import type { TrackDef } from './tracks';
 import { fmtTime } from './util';

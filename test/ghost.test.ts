@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DT } from '../src/config';
-import { GHOST_SUFFIX, GHOST_TICKS, ghostPose, loadGhost, unpackGhost, type GhostLap, type GhostPose } from '../src/ghost';
-import { clearStore, lapTrace, loadStore, Timing } from '../src/timing';
+import { clearStore, GHOST_SUFFIX, loadStore } from '../src/bestTimes';
+import { GHOST_TICKS, ghostPose, loadGhost, unpackGhost, type GhostLap, type GhostPose } from '../src/ghost';
+import { lapTrace, Timing } from '../src/timing';
 import { pointAt, projectOnTrack, type Track } from '../src/track';
 import type { Vehicle } from '../src/vehicle';
 import { session, trackFor } from './harness';

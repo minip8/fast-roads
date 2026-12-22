@@ -235,11 +235,11 @@ describe('ids and bundling', () => {
     for (const f of files) {
       let text = readFileSync(f, 'utf8');
       // src/offline.ts runs the relay in the page: it may import server/relay.ts (which imports only src/net), and
-      // nothing imports it but main.ts, dynamically (so the site's own bundle has no relay in it)
+      // nothing imports it but game.ts, dynamically (so the site's own bundle has no relay in it)
       if (f === join('src', 'offline.ts')) text = text.replace(/from '\.\.\/server\/relay'/, '');
       expect(text, f).not.toMatch(/from ['"](ws|wrangler|cloudflare:[a-z_]+|node:[a-z_]+|\.\.\/(\.\.\/)?server\/[^'"]*)['"]/);
       expect(text, f).not.toMatch(/^import (?!type )[^;]*from ['"]\.\/offline['"]/m);
     }
-    expect(readFileSync(join('src', 'main.ts'), 'utf8')).toMatch(/import\('\.\/offline'\)/);
+    expect(readFileSync(join('src', 'game.ts'), 'utf8')).toMatch(/import\('\.\/offline'\)/);
   });
 });

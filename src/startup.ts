@@ -31,7 +31,8 @@ export function showStartupError(err: unknown) {
     : 'Something went wrong while starting the game: ' + detail;
   const ls = document.getElementById('loadState');
   if (!ls) return;
-  document.getElementById('loading')!.hidden = false;
+  const loading = document.getElementById('loading')!;
+  loading.hidden = false; loading.className = '';
   document.getElementById('menu')!.hidden = true;
   document.getElementById('overlay')!.className = 'front';
   ls.className = 'err';

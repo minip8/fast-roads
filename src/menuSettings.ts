@@ -1,4 +1,4 @@
-import { CARS, hasAssist } from './cars';
+import { CAR_LIST } from './carList';
 import { ACTION_KEYS, ACTIONS, keyLabel, keysFor, MENU_KEY, type Action } from './keys';
 import type { Menu } from './menu';
 import { button, choiceRow, h, sliderRow, textField, type ChoiceRow } from './menuUi';
@@ -77,7 +77,7 @@ function settingRow<K extends SettingKey>(m: Menu, parent: HTMLElement, key: K, 
       text: () => optionText(key, host.settings[key]) });
   } else {
     const row: ChoiceRow<typeof host.settings[K]> = { label: d.label, hint, options: d.options, cycle, get: () => host.settings[key], set: (v) => host.setSetting(key, v),
-      dim: () => (key === 'assist' && !hasAssist(CARS[host.settings.car])) || (key === 'halo' && !CARS[host.settings.car].halo) };
+      dim: () => (key === 'assist' && !CAR_LIST[host.settings.car].assist) || (key === 'halo' && !CAR_LIST[host.settings.car].halo) };
     choiceRow(m, parent, row);
   }
   if (d.mouse) {

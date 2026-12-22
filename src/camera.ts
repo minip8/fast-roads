@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { S_ASPHALT, S_GRAVEL } from './config';
+import type { CamMode } from './settings';
 import type { Stage } from './stage';
 import { clamp } from './util';
 import type { Vehicle } from './vehicle';
 
 // Camera rig: onboard or the driver's eyes (fixed to the car), or a smoothed chase camera
-export const CAM_MODES = ['onboard', 'driver', 'chase', 'far'] as const;   // C cycles in this order
-export type CamMode = (typeof CAM_MODES)[number];
 
 const _shake = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _box = new THREE.Box3();

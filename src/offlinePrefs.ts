@@ -44,6 +44,7 @@ export function loadOfflinePrefs(store: Pick<Storage, 'getItem'> | null = storag
 export function saveOfflinePrefs(p: OfflinePrefs, store: Pick<Storage, 'setItem'> | null = storage()) {
   try { store?.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
 }
+export const patchOfflinePrefs = (p: Partial<OfflinePrefs>) => saveOfflinePrefs({ ...loadOfflinePrefs(), ...p });
 
 // Whether the page's address asks for Race vs AI (?race=ai).
 export const offlineFromUrl = (params: URLSearchParams) => params.get(OFFLINE_PARAM) === OFFLINE_VALUE;

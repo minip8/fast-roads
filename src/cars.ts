@@ -1,4 +1,5 @@
 import type { EngineVoice } from './audioGraph';
+import { CAR_LIST, type CarEntry, type CarId } from './carList';
 import { buildCarMesh, buildDriftMesh, buildGt3Mesh, type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, type Paint } from './carMeshes';
 import type { EngineDriverFactory } from './lc/engineDriver';
 import { f1Driver, gt3Driver } from './lc/driver';
@@ -18,15 +19,10 @@ type PhysicsId = 'rapier' | 'lc';
 
 // What the rest of the game reads from a car's spec, whichever engine drives it: the menu and best times, the body
 // for the meshes and autopilot, the engine for the HUD and sound, the cameras, and what the autopilot plans with.
-export interface CarInfo {
-  id: CarId; name: string;
+export interface CarInfo extends CarEntry {
   hint?: string;
-  blurb: string;                            // what it is, in a few words (the menu's car card)
-  powerKw: number;                          // peak power (the menu's car card)
-  storeKey: string;                         // this car's suffix on the circuit's localStorage key for best times
   physics: PhysicsId;
   mesh: (spec: CarInfo) => CarMesh;
-  halo?: boolean;                           // its body has a halo the F1 halo setting hides (the menu dims the row without)
   mass: number;
   comHeight: number; wheelRadius: number; trackHalf: number;
   zFront: number; zRear: number;            // axle positions relative to the centre of mass (m)
@@ -108,9 +104,7 @@ type Band3 = [inner: number, middle: number, outer: number];
 // A spec for any engine: a union of each engine's spec type, told apart by `physics`.
 export type AnyCarSpec = CarSpec | LcSpec;
 
-export type CarId = 'drift' | 'lcgt3' | 'lcf1' | 'lc25';
-
-export const hasAssist = (spec: AnyCarSpec) => spec.physics === 'rapier' && spec.counterSteer[0] !== 0;
+export type { CarId };
 
 // The F1 2026 is voiced, by choice, as a V8-era F1 (the 2.4 l flat-plane V8s of 2006-2013, screaming to 18,000 rpm);
 // its engine physics stay the 2026 car's.
@@ -202,8 +196,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid and flaps that open on every
   // straight.
   lcf1: {
-    id: 'lcf1', name: 'F1 2026', storeKey: '.lcf1v3', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL), halo: true,
-    blurb: 'Single-seater with active aero', powerKw: 421,   // the engine (Lc26Tune); a race adds the MGU-K's 350 kW
+    ...CAR_LIST.lcf1, physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL),
     hint: 'LibreCorsa physics: flaps work themselves · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
     config: LC26_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: F1_COMPOUND_WEAR, ersOff: 'LIC',
     // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
@@ -227,8 +220,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2025 ground-effect F1 car (LC25 Prototype) on their engine: 800 kg, 608 kW ICE + 120 kW MGU-K + 75
   // kW MGU-H, rear-wing DRS on straights.
   lc25: {
-    id: 'lc25', name: 'F1 2025', storeKey: '.lc25', physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC25_PAINT, LC25_MODEL), halo: true,
-    blurb: 'Ground-effect F1 with DRS', powerKw: 608,   // the engine (Lc25Config); a race adds the MGU-K's 120 kW
+    ...CAR_LIST.lc25, physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC25_PAINT, LC25_MODEL),
     hint: 'LibreCorsa physics: DRS works itself on straights · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
     config: LC25_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: {}, ersOff: 'LIC',
     // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
@@ -251,8 +243,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   },
   // LibreCorsa's Mercedes-AMG GT3 on their engine (src/lc/vendor).
   lcgt3: {
-    id: 'lcgt3', name: 'GT3', storeKey: '.lcgt3v2', physics: 'lc', mesh: (spec) => buildGt3Mesh(spec, LC_GT3_PAINT, LC_GT3_MODEL),
-    blurb: 'Front-engined V8 GT racer', powerKw: 385,   // AmgGt3Config's crank power under its endurance trim (354 kW at the driveshafts)
+    ...CAR_LIST.lcgt3, physics: 'lc', mesh: (spec) => buildGt3Mesh(spec, LC_GT3_PAINT, LC_GT3_MODEL),
     hint: 'LibreCorsa physics: tyre heat and pressure change the grip · ABS always on · with TC off the throttle steers it',
     config: AMG_GT3_CONFIG, driver: gt3Driver, fuelKg: 50, turbo: false, straightMode: false,
     compoundWear: {},                         // each compound has its own wear curve in the car's data
@@ -278,8 +269,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     cam: { up: 0.58, back: -0.8, down: 0.3 },
   },
   drift: {
-    id: 'drift', name: 'Drift car', storeKey: '.drift', physics: 'rapier', mesh: buildDriftMesh,
-    blurb: 'Rear-drive V8 coupe built to slide', powerKw: 361,   // the torque curve's peak: 460 Nm at 7,500 rpm
+    ...CAR_LIST.drift, physics: 'rapier', mesh: buildDriftMesh,
     hint: 'The throttle slides it: turn in on the power and the tail swings out and holds · lift off to straighten',
     mass: 1000,
     inertia: { x: 1360, y: 1700, z: 384 },

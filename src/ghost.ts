@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GHOST_SUFFIX } from './bestTimes';
 import { DT } from './config';
 import type { Vehicle } from './vehicle';
 
@@ -10,7 +11,6 @@ import type { Vehicle } from './vehicle';
 //   then n samples of 11 bytes: i16 dx, dy, dz (cm, from the sample before; 0 for sample 0), i16 yaw (2^15 per pi),
 //   i8 pitch, i8 roll (0.25 deg), i8 steer (0.01 rad).
 export const GHOST_TICKS = 12;                   // physics ticks per sample (10 Hz)
-export const GHOST_SUFFIX = '.ghost';
 const VERSION = 1, HEADER = 49, SAMPLE = 11;
 const MAX_SAMPLES = Math.round((30 * 60) / (GHOST_TICKS * DT));
 const POS_Q = 100, YAW_Q = 32768 / Math.PI, TILT_Q = 180 / Math.PI / 0.25, STEER_Q = 100;

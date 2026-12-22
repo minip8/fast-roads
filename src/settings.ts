@@ -1,5 +1,4 @@
-import { CAM_MODES, type CamMode } from './camera';
-import { CARS, type CarId } from './cars';
+import { CAR_LIST, type CarId } from './carList';
 import type { MouseDeadzone, MouseSensitivity, PadDeadzone } from './input';
 import type { MirrorMode } from './mirror';
 import { TRACKS, type TrackId } from './tracks';
@@ -39,6 +38,8 @@ interface SettingDef<K extends SettingKey> {
   slider?: boolean;                             // a slider over the options (in order) instead of buttons; ← → stop at the ends
 }
 
+const CAM_MODES = ['onboard', 'driver', 'chase', 'far'] as const;   // C cycles in this order
+export type CamMode = (typeof CAM_MODES)[number];
 const CAM_LABELS: Record<CamMode, string> = { onboard: 'Onboard', driver: 'Driver', chase: 'Chase', far: 'Far' };
 const onOff = (): [OnOff, string][] => [['off', 'Off'], ['on', 'On']];
 const steps = (from: number, to: number, step: number, text: (v: number) => string): [number, string][] => {
@@ -51,7 +52,7 @@ const pct = (v: number) => v + '%';
 // Menu rows, in display order within each section.
 export const SETTING_DEFS: { [K in SettingKey]: SettingDef<K> } = {
   track: { label: 'Circuit', section: 'setup', options: Object.values(TRACKS).map((t) => [t.id, t.name]) },
-  car: { label: 'Car', section: 'setup', options: Object.values(CARS).map((c) => [c.id, c.name]) },
+  car: { label: 'Car', section: 'setup', options: Object.values(CAR_LIST).map((c) => [c.id, c.name]) },
 
   units: { label: 'Speed units', section: 'general', words: 'speedometer kmh kph miles', options: [['kmh', 'km/h'], ['mph', 'mph']] },
   sound: { label: 'Sound', section: 'general', words: 'audio mute', hint: '{mute} toggles it while driving', options: onOff() },

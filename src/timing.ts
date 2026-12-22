@@ -1,18 +1,10 @@
+import { type BestStore, emptyStore, loadStore, saveStore, type SectorTimes } from './bestTimes';
 import { DT } from './config';
-import { GhostRecorder, GHOST_SUFFIX, ghostPose, loadGhost, saveGhost, unpackGhost, type GhostLap } from './ghost';
+import { GhostRecorder, ghostPose, loadGhost, saveGhost, unpackGhost, type GhostLap } from './ghost';
 import { laneGate } from './pitLane';
 import { inPitLane, projectOnTrack, type Track } from './track';
 import { lerp } from './util';
 import type { Vehicle } from './vehicle';
-
-type SectorTimes = (number | null)[];
-
-interface BestStore {
-  bestLap: number | null;
-  bestSectors: SectorTimes;
-  bestTrace: number[] | null;                    // elapsed time at every 10 m of the best lap (for the live delta)
-  bestLapSectors: SectorTimes | null;
-}
 
 export interface Lap { time: number; sectors: SectorTimes; classes: string[]; valid: boolean; pb: boolean; reason: string }
 
@@ -47,7 +39,7 @@ export class Timing {
   ghostSaved = true;                             // whether the last new best lap's recording fitted in storage
   lastRecording: Uint8Array | null = null;       // the last finished lap's recording, packed (valid or not; null: none)
   // The lap the delta counts against (the live delta, and a finished lap's) when it is not the best lap: the ghost
-  // car's, when that drives another lap (the autopilot's: main.ts sets it).
+  // car's, when that drives another lap (the autopilot's: game.ts sets it).
   reference: DeltaLap | null = null;
   private readonly rec = new GhostRecorder();
 
@@ -210,26 +202,3 @@ export function lapTrace(track: Track, g: GhostLap): number[] {
   }
   return trace;
 }
-const emptyStore = (): BestStore => ({ bestLap: null, bestSectors: [null, null, null], bestTrace: null, bestLapSectors: null });
-export function loadStore(key: string): BestStore {
-  const empty = emptyStore();
-  try {
-    const s: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    const store = s && typeof s === 'object' ? { ...empty, ...s } : null;
-    if (isBestStore(store)) return store;
-  } catch { /* storage unavailable or corrupt */ }
-  return empty;
-}
-const isTime = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
-const isSectors = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((t) => t === null || isTime(t));
-function isBestStore(s: object | null): s is BestStore {
-  if (!s) return false;
-  const b = s as Record<keyof BestStore, unknown>;
-  return (b.bestLap === null || isTime(b.bestLap)) && isSectors(b.bestSectors)
-    && (b.bestTrace === null || (Array.isArray(b.bestTrace) && b.bestTrace.every((t) => t === null || Number.isFinite(t))))
-    && (b.bestLapSectors === null || isSectors(b.bestLapSectors));
-}
-export function clearStore(key: string) {
-  try { localStorage.removeItem(key); localStorage.removeItem(key + GHOST_SUFFIX); } catch { /* storage unavailable */ }
-}
-function saveStore(key: string, s: BestStore) { try { localStorage.setItem(key, JSON.stringify(s)); } catch { /* storage unavailable */ } }

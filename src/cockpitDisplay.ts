@@ -131,7 +131,7 @@ function painter(screen: CockpitScreen): Painter | null {
   return p;
 }
 
-// Updates the current car's instruments; main.ts calls it every frame.
+// Updates the current car's instruments; game.ts calls it every frame.
 export class CockpitDisplay {
   unit: SpeedUnit = 'kmh';   // the display's speed unit: set it from the speed-unit setting when there is one
   private readonly cur = blankValues();

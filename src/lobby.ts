@@ -1,4 +1,4 @@
-import { CARS, type CarId } from './cars';
+import { CAR_LIST, type CarId } from './carList';
 import {
   type BoardEntry, CAR_REASON, defaultSettings, emptySample, ERROR, GRID_ORDERS, LIMITER_PENALTY_SECS, NET_CARS, type NetClient, type NetEvent, normaliseSettings,
   type Phase, QUALIFYING, type RemoteSample, type RoomSettings, type SessionInfo, SETTING_RANGES, type Standing, STATE_FLAG, TYRE_WEAR,
@@ -46,7 +46,7 @@ const fmtSecs = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 6) / 10} 
 const QUALIFYING_TEXT: Record<RoomSettings['qualifying'], string> = { none: 'None', timed: 'Timed', oneShot: 'One shot' };
 const GRID_TEXT: Record<RoomSettings['grid'], string> = { qualifying: 'Qualifying', random: 'Random', reversed: 'Reversed', joinOrder: 'Join order' };
 const WEATHER_TEXT: Record<RoomSettings['weather'], string> = { dry: 'Dry', damp: 'Damp', wet: 'Wet', changeable: 'Changeable', random: 'Random' };
-const carName = (id: string) => (id in CARS ? CARS[id as CarId].name : id);
+const carName = (id: string) => (id in CAR_LIST ? CAR_LIST[id as CarId].name : id);
 
 // About how many laps a fresh set lasts: the F1's at Melbourne (5.278 km) at wear rate 1, per km.
 const MELBOURNE_KM = 5.278;
@@ -58,7 +58,7 @@ export function tyreLaps(tyre: LifeTyre, wear: number, circuit: string): number 
 }
 const fmtLaps = (v: number) => (v >= 20 ? `${Math.round(v / 5) * 5}` : v >= 3 ? `${Math.round(v)}` : v.toFixed(1));
 // The tyres a room's settings are about: the drift car's one tyre, wets in the wet, else the slicks.
-const oneTyre = (s: RoomSettings) => !!s.car && s.car in CARS && CARS[s.car as CarId].physics === 'rapier';
+const oneTyre = (s: RoomSettings) => !!s.car && s.car in CAR_LIST && CAR_LIST[s.car as CarId].oneTyre;
 function mainTyre(s: RoomSettings): [LifeTyre, string] {
   if (oneTyre(s)) return ['allweather', 'Tyres'];
   return s.weather === 'wet' ? ['wet', 'Wets'] : ['soft', 'Softs'];

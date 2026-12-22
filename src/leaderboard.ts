@@ -4,7 +4,7 @@ import { boardPath, type BoardView, type Submission, type SubmitReply } from './
 // the menu, and the player's own laps sent to them. Small and static (no WebSocket code): the relay's address is the
 // multiplayer one (netPrefs.ts), over http(s) instead of ws(s).
 // - Which laps: `LapGate` passes a finished lap that is valid and was driven by the player alone, from its start to
-//   its end (no autopilot, trained policy, lead-in or test-hook tick in it). main.ts calls it only in the time trial
+//   its end (no autopilot, trained policy, lead-in or test-hook tick in it). game.ts calls it only in the time trial
 //   proper: not in a room, not with the dev URL flags that change the conditions or add cars.
 // - `Leaderboard.submit` sends such a lap when it beats the best this browser has sent to that board (kept in
 //   localStorage `fastroads.board`); a lap that could not be sent (offline, rate-limited) is kept and sent again at

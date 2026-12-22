@@ -27,18 +27,20 @@ one for the area you are changing.
 
 ## Map
 
-- `boot.ts` checks the browser, then imports `main.ts`, which wires everything and owns game state.
+- `boot.ts` imports `main.ts`, the menu's page: it must open at once, so it imports no physics or 3D code
+  (`test/menuBundle.test.ts`). On a launch it imports `game.ts`, which builds the circuit, wires everything and owns game
+  state. `carList.ts` and `bestTimes.ts` are the parts of the cars and timing that the menu needs.
 - `menu.ts` is the menu's shell, navigation and setup pages; `menuSettings.ts`, `menuRace.ts` and `menuRoom.ts` fill its
-  panes from `menuUi.ts`'s rows. Choosing a circuit or car there only changes `Menu.draft`: `main.ts` builds the game when
+  panes from `menuUi.ts`'s rows. Choosing a circuit or car there only changes `Menu.draft`: `game.ts` builds the game when
   something is launched, once per page, so another circuit leaves its launch in sessionStorage and reloads.
 - `sim.ts` `Session` is the simulation (world, car, timing) shared by the game, the tests and the RL environment.
   `restart` puts the car at the circuit's flying start; with extra cars or proxies, `tick` switches to `stepAll`.
-- `cars.ts` holds every per-car number. `car.ts` is our physics (the drift car); `lc/` is LibreCorsa's (the F1s, the GT3).
+- `cars.ts` holds every per-car number (its menu entry is in `carList.ts`). `car.ts` is our physics (the drift car); `lc/` is LibreCorsa's (the F1s, the GT3).
 - `tracks.ts` lists circuits, `track.ts` builds them, `pitLane.ts` adds the real pit lane, `circuit.ts` does both.
 - `conditions.ts`: tyre wear, water, tyre heat, hybrid. `TIME_TRIAL` must stay bit-identical to no conditions at all.
 - `stage.ts` owns the scene; `timeOfDay.ts` the light; `weather.ts` layers on it and must restore every value it changed.
 - `multiplayer.ts` / `weekend.ts` (rooms, races), `offline.ts` / `racer.ts` (Race vs AI), `leaderboard.ts`.
-- `window.__game` (`GameHook` in `main.ts`) drives the page from a browser: `simulate(seconds, driver)`, `setSetting`...
+- `window.__game` (`GameHook` in `game.ts`) drives the page from a browser: `simulate(seconds, driver)`, `setSetting`...
   It exists once a session is launched (`?autopilot` launches one at once).
 
 ## Bundle boundaries
@@ -50,11 +52,11 @@ one for the area you are changing.
 ## Recipes
 
 - **Setting**: the `Settings` type, `SETTING_DEFS` and `DEFAULT_SETTINGS` in `settings.ts`, and `applySetting` in
-  `main.ts`. The compiler flags any you miss.
+  `game.ts`. The compiler flags any you miss.
 - **Circuit**: a CSV in `tracks/` (first row on the line, in racing direction; check both against a real map, the sources
   are often wrong), a pit lane in `tracks/pits/`, a `TRACKS` entry, `NET_CIRCUITS`. Then `npm run tracks:outlines`, and
   `FLYING=<id> npm run tracks:flying` for its `startBack` and `flying` speeds.
-- **Car**: a spec in `cars.ts`, `NET_CARS`, and `flying` speeds at every circuit.
+- **Car**: an entry in `carList.ts`, a spec in `cars.ts`, `NET_CARS`, and `flying` speeds at every circuit.
 - **Physics change that moves lap times on purpose**: check the handling, update the pins (`test/laps.ts`,
   `test/ai-env.test.ts`), rewrite the ghost laps (`GHOSTS=write npm test && GHOSTS=write npm run test:laps`), and bump the
   car's `storeKey` so old best times and leaderboards do not mix with new ones.

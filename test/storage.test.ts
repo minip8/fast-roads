@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_BINDINGS, loadBindings, saveBindings } from '../src/keys';
 import { DEFAULT_SETTINGS, loadSettings } from '../src/settings';
-import { loadStore } from '../src/timing';
+import { loadStore } from '../src/bestTimes';
 
 afterEach(() => localStorage.clear());
 

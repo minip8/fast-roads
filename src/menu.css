@@ -26,6 +26,9 @@
 
 /* Loading */
 #loading { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+/* (before the menu: shown only if that takes a while) */
+#loading.starting { animation: late .2s .6s both; }
+@keyframes late { from { opacity: 0; } }
 #loadMap:empty { display: none; }
 #loadMap .cmap { width: min(420px, 80vw); height: min(300px, 42vh); }
 #loadName { font-size: 52px; }
