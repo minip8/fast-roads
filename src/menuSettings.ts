@@ -95,10 +95,12 @@ function general(m: Menu, c: HTMLElement) {
   serverRow(m, rows, 'Address');
   const foot = h('div', 'foot'); c.append(foot);
   resetSettings(m, foot);
-  const src = h('a', 'link', 'Source code (AGPL-3.0)');
-  src.href = 'https://github.com/minip8/fast-roads'; src.target = '_blank'; src.rel = 'noopener';
-  foot.append(src);
-  m.add({ el: src, run: () => src.click() });
+  for (const [text, href] of [['Source code (AGPL-3.0)', 'https://github.com/minip8/fast-roads'], ['Powered by LibreCorsa', 'https://librecorsa.org']]) {
+    const a = h('a', 'link', text);
+    a.href = href; a.target = '_blank'; a.rel = 'noopener';
+    foot.append(a);
+    m.add({ el: a, run: () => a.click() });
+  }
 }
 
 function serverRow(m: Menu, rows: HTMLElement, label: string) {

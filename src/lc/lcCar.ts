@@ -9,6 +9,7 @@ import type { DriveInput, TyreState, Vehicle, VehicleTyres, VehicleWheel } from 
 import type { EngineDriver } from './engineDriver';
 import { trackGround, trackWalls } from './ground';
 import { wearGripMultiplier } from './vendor/sim/ac-tyre';
+import { CLEAN_AIR_WAKE_STATE } from './vendor/sim/aero-wake';
 import { resetBrakeDiscState } from './vendor/sim/brake-physics';
 import { compoundData, type BaseCompoundSlot, type CarPhysicsConfig, type TyresCompoundData } from './vendor/sim/f12026-car/F12026CarConfig';
 import { createTyreRuntime, defaultColdPressurePsi, VehiclePhysics, type TyreRuntime, type VehicleInputs, type WheelState } from './vendor/sim/f12026-car/VehiclePhysics';
@@ -72,6 +73,13 @@ function copyTyre(from: WheelState, to: WheelState) {
 // evaluateWlfGripMultiplier, down to 0.84).
 const WET_PLAN_MARGIN = 0.2;
 
+// An AI car far from the player takes one substep instead of two, as upstream's do since (their aiFarDetail). On the
+// prototype: an accessor of each car's own would cost it V8's fast properties.
+class Engine extends VehiclePhysics { aiFar = false; }
+Object.defineProperty(Engine.prototype, 'activeSubsteps', {
+  get(this: Engine) { return !this.aiLitePhysics ? VehiclePhysics.SUBSTEPS : this.aiFar ? 1 : 2; },
+});
+
 class LcWheel implements VehicleWheel {
   grounded = false; surf = S_ASPHALT; out = false; slip = 0;
   readonly contact = new THREE.Vector3();
@@ -91,11 +99,13 @@ export class LcCar implements Vehicle {
   // The engine's tyre temperatures, pressures and brake discs; the windows are the compound's (set in build)
   readonly tyres: VehicleTyres & { wheels: LcTyre[]; windowC: [number, number][]; optimalPsi: number[] } =
     { wheels: [new LcTyre(), new LcTyre(), new LcTyre(), new LcTyre()], windowC: [[0, 0], [0, 0]], optimalPsi: [0, 0] };
-  vehicle!: VehiclePhysics;
+  vehicle!: Engine;
   private driver!: EngineDriver;
   gear = 1; rpm = 0; steer = 0; throttle = 0; brake = 0;
   tcActive = false; absActive = false;
   private ersOn = true;
+  get far() { return this.vehicle.aiFar; }
+  set far(on: boolean) { this.vehicle.aiFar = on; }
   tc = true; manual = false;
   pendingShift = 0; shiftDenied = false;
   forceSurface?: number;
@@ -149,7 +159,7 @@ export class LcCar implements Vehicle {
   // tyres, in their blankets here, are warmed on placement: warmTyres). Not yet placed.
   private build() {
     const sp = this.spec, tr = this.track;
-    const v = new VehiclePhysics({
+    const v = new Engine({
       ground: trackGround(tr, this.forceSurface), walls: this.barriers ? trackWalls(tr) : undefined,
       config: structuredClone(sp.config), compound: sp.config.compoundSlots[this.compound.id as BaseCompoundSlot], performanceMode: 'RAC',
       airDensity: sp.rho, ambientC: 27,
@@ -338,6 +348,8 @@ export class LcCar implements Vehicle {
     this.warmTyres();
     this.refresh();
   }
+
+  setTow(drag: number) { this.vehicle.setAeroWakeState(drag < 1 ? { ...CLEAN_AIR_WAKE_STATE, dragMultiplier: drag } : null); }
 
   // A car-to-car contact: the engine's body state is public, so it is written straight in (its next step starts from
   // it; the barrier sweep runs from the last step's position, so a shove through a wall is still caught).

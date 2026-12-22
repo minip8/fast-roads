@@ -19,6 +19,7 @@ const CHUNK_SECS = 0.1;        // s of contact summed into one contact event
 const MAX_EVENT_AGE = 1;       // s: a contact event later than this is dropped
 const MAX_DV = 20, MAX_DYAW = 3;      // m/s, rad/s: caps on what one event can do to our car
 const HISTORY = 128;
+const SPARSE_TICKS = 24, SPARSE_FROM = 150;   // ticks; m: further than two cars close in that time
 const HIT_KEEP = 3;                   // s of local contact times kept per player
 
 // The contact window W (s) for a link of this round trip and jitter.
@@ -59,6 +60,10 @@ export class Multiplayer {
   // Testing: false keeps every proxy out of the Session, so this client's simulation misses every hit and its half
   // can only come from the other client's events.
   localCollisions = true;
+  // An AI driver's client: it looks at cars out of its sight only now and then (19 of them watching each other cost as
+  // much as a third of their physics).
+  sparse = false;
+  private ticks = 0;
   // The race weekend as our car lives it (weekend.ts): sessions, grid, pit lane, recoveries, running order.
   readonly weekend: Weekend;
   private clearFor = 0;
@@ -138,8 +143,11 @@ export class Multiplayer {
     this.sync();
     const T = this.net.serverTime(tickAt), proxies = this.session.proxies, seen = this.weekend.mpSamples;
     proxies.length = 0;
-    seen.clear();
+    if (!this.sparse) seen.clear();
+    this.ticks++;
+    const me = this.session.car.pos;
     for (const p of this.players.values()) {
+      if (this.sparse && p.hasSample && (this.ticks + p.id) % SPARSE_TICKS && Math.hypot(p.sample.x - me.x, p.sample.z - me.z) > SPARSE_FROM) { p.collidable = false; continue; }
       const s = this.net.remotes.get(p.id)?.sample(T, p.sample, true) ?? null;
       p.hasSample = s != null;
       p.collidable = false;
@@ -344,6 +352,7 @@ export class Multiplayer {
     const p = this.players.get(id);
     if (!p) return;
     this.players.delete(id);
+    this.weekend.mpSamples.delete(id);
     this.bodyOwner.delete(p.body);
     const k = this.session.proxies.indexOf(p.body);
     if (k >= 0) this.session.proxies.splice(k, 1);

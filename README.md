@@ -131,7 +131,9 @@ game's own. Remove the file and both F1s fall back to their built bodies.
   (`OFL.txt` beside it).
 - **LibreCorsa** (github.com/KhazP/librecorsa, AGPL-3.0-or-later; code released before 15 Nov 2026 was MIT): the
   physics engine and car data in `src/lc/vendor/` (licence
-  and provenance in its README) and the ports of its driver aids in `src/lc/`.
+  and provenance in its README), the ports of its driver aids in `src/lc/`, and for the AI drivers its measured grip
+  limits (`src/cars.ts`), and its steering and racecraft rules, reworked (`src/racer.ts`). Its terms ask for the
+  "Powered by LibreCorsa" notice in the menu (Settings, General).
 - **Keyboard steering assist** (`src/lc/steering.ts`): ported from LibreCorsa's, which is adapted from
   [AC-Advanced-Gamepad-Assist](https://github.com/adam10603/AC-Advanced-Gamepad-Assist) v1.5.5 by Adam D.
   (@adam10603), under the MIT licence:

@@ -10,6 +10,11 @@ import { LC26_TUNED_CONFIG } from './lc/vendor/sim/f12026-car/Lc26Tune';
 import { LC26_TYRES } from './lc/vendor/sim/lc26-data';
 import { AMG_GT3_CONFIG } from './lc/vendor/sim/gt3/AmgGt3Config';
 
+// What the car can do on level ground at a speed (m/s), in g: cornering and braking, warm tyres. LibreCorsa's
+// measurements on this engine (their src/lib/sim/ai/ggv.ts, commit 0c8c1a1d, AGPL-3.0-or-later).
+interface GripLimits { speeds: readonly number[]; lat: readonly number[]; brake: readonly number[] }
+const LIMIT_SPEEDS = [15, 25, 35, 45, 55, 65, 75, 85];
+
 // What the rest of the game reads from a car's spec, the menu and best times, the body
 // for the meshes and autopilot, the engine for the HUD and sound, the cameras, and what the autopilot plans with.
 export interface CarInfo extends CarEntry {
@@ -24,6 +29,7 @@ export interface CarInfo extends CarEntry {
   redline: number; idle: number;
   shiftPoint: number; shiftLightsFrom: number;
   sound: EngineVoice;
+  limits: GripLimits;                       // the AI drivers' plan (raceLine.ts)
   autoGrip: number; autoLong: number;
   autoUndersteer: number;                   // extra lock the autopilot adds per m/s2 of cornering (rad), for a car that understeers
   // race weekends (multiplayer): s stationary for a set of tyres at a pit stop, and the wear scale that makes one
@@ -157,6 +163,7 @@ export const CARS: Record<CarId, LcSpec> = {
     rho: 1.225,
     ClA: 5.0,                                 // measured on the engine, flaps shut: 2.75 N per (m/s)^2 at 108 km/h, 3.19 from 180
     gripFront: 1.63 / 1.65, gripRear: 1.63 / 1.65,   // their autopilot's cornering mu 1.63 (Lc26Sim)
+    limits: { speeds: LIMIT_SPEEDS, lat: [1.799, 2.11, 2.456, 2.931, 3.482, 4.069, 4.676, 5.118], brake: [2.027, 2.201, 2.482, 2.941, 3.318, 3.755, 4.252, 4.645] },
     autoGrip: 0.85, autoLong: 1.2,            // 0.85 of their envelope's 1.6 g low-speed braking
     autoUndersteer: 0,
     redline: 12500, idle: 4000, shiftPoint: 12200, shiftLightsFrom: 10800,
@@ -180,6 +187,7 @@ export const CARS: Record<CarId, LcSpec> = {
     rho: 1.225,
     ClA: 5.8,
     gripFront: 1.68 / 1.65, gripRear: 1.68 / 1.65,
+    limits: { speeds: LIMIT_SPEEDS, lat: [1.83, 2.18, 2.58, 3.11, 3.74, 4.42, 5.13, 5.64], brake: [2.08, 2.28, 2.6, 3.05, 3.61, 4.1, 4.6, 5.08] },
     autoGrip: 0.85, autoLong: 1.2,
     autoUndersteer: 0,
     redline: 13000, idle: 4000, shiftPoint: 11950, shiftLightsFrom: 10500,
@@ -204,6 +212,7 @@ export const CARS: Record<CarId, LcSpec> = {
     // Their autopilot's cornering mu 1.52 (AmgGt3Sim since the endurance trim), over our asphalt's 1.65 that the plan
     // multiplies by
     gripFront: 1.52 / 1.65, gripRear: 1.52 / 1.65,
+    limits: { speeds: LIMIT_SPEEDS, lat: [1.63, 1.711, 1.803, 1.937, 2.083, 2.247, 2.408, 2.487], brake: [1.68, 1.757, 1.86, 1.985, 2.129, 2.266, 2.337, 2.411] },
     autoGrip: 0.85, autoLong: 1.2,            // 0.85 of their envelope's 1.7 g low-speed braking, as their plan takes it
     autoUndersteer: 0.0027,                   // the 1.54 deg/g their reference manoeuvre measures on this engine
     redline: 7450, idle: 2100, shiftPoint: 7250, shiftLightsFrom: 5850,

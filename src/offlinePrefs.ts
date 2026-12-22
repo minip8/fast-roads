@@ -6,13 +6,13 @@ import type { RoomSettings } from './net/race';
 export const MAX_OPPONENTS = 19;
 const DEFAULT_OPPONENTS = 5;
 
-// The difficulty: the quickest AI driver's pace (racer.ts: 1 is the autopilot's own lap, safe up to MAX_PACE 1.04).
+// The difficulty: the share of its car's grip the quickest AI driver uses (racer.ts: clean alone up to 1).
 export type Skill = 'easy' | 'medium' | 'hard' | 'expert';
 export const SKILLS: readonly { id: Skill; name: string; pace: number; hint: string }[] = [
-  { id: 'easy', name: 'Easy', pace: 0.9, hint: 'Brake early and take the corners gently.' },
-  { id: 'medium', name: 'Medium', pace: 0.95, hint: 'Quick, with some time left on the table.' },
-  { id: 'hard', name: 'Hard', pace: 1, hint: 'As quick as the autopilot.' },
-  { id: 'expert', name: 'Expert', pace: 1.04, hint: 'Later braking and faster corners than the autopilot.' },
+  { id: 'easy', name: 'Easy', pace: 0.62, hint: 'Brake early and take the corners gently.' },
+  { id: 'medium', name: 'Medium', pace: 0.78, hint: 'Quick, with some time left on the table.' },
+  { id: 'hard', name: 'Hard', pace: 0.92, hint: 'Close to the limit, with few openings.' },
+  { id: 'expert', name: 'Expert', pace: 1, hint: 'Everything the car has.' },
 ];
 const DEFAULT_SKILL: Skill = 'medium';
 export const skillPace = (s: Skill) => (SKILLS.find((k) => k.id === s) ?? SKILLS[1]).pace;

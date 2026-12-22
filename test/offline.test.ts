@@ -69,7 +69,7 @@ describe('Race vs AI', () => {
     for (const b of field.bots) {
       expect(b.session.timing.persist).toBe(false);
       expect(b.racer.pace).toBeLessThanOrEqual(skillPace('hard') + 1e-9);
-      expect(b.racer.pace).toBeGreaterThanOrEqual(skillPace('hard') * 0.96 - 1e-9);
+      expect(b.racer.pace).toBeGreaterThanOrEqual(skillPace('hard') * 0.92 - 1e-9);
     }
   }, 120_000);
 

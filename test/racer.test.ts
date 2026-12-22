@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CARS, type CarId } from '../src/cars';
 import { DT } from '../src/config';
 import { gridSlots } from '../src/raceGeometry';
-import { MAX_PACE, Racer, trafficOf, type Traffic } from '../src/racer';
+import { MAX_PACE, Racer, towOf, trafficOf, type Traffic } from '../src/racer';
 import type { TrackId } from '../src/tracks';
 import type { Vehicle } from '../src/vehicle';
 import { session } from './harness';
@@ -15,7 +15,7 @@ async function field(car: CarId, track: TrackId, starts: { s: number; lat: numbe
   let resets = 0;
   s.autoReset = () => { resets++; };
   const racers = starts.map((p) => new Racer(p.pace));
-  const traffic: Traffic[] = starts.map((_, k) => ({ id: k + 1, s: 0, lat: 0, v: 0, front: 0, rear: 0, half: 0, solid: true }));
+  const traffic: Traffic[] = starts.map((_, k) => ({ id: k + 1, s: 0, off: 0, v: 0, front: 0, rear: 0, half: 0, solid: true }));
   const cars: Vehicle[] = [];
   s.car.placeAt(starts[0].s, starts[0].lat, starts[0].speed);
   cars.push(s.car);
@@ -28,6 +28,7 @@ async function field(car: CarId, track: TrackId, starts: { s: number; lat: numbe
   const run = (seconds: number, each?: () => void) => {
     for (let t = 0, n = Math.round(seconds / DT); t < n; t++) {
       cars.forEach((c, k) => trafficOf(c, tr, k + 1, true, traffic[k]));
+      cars.forEach((c, k) => c.setTow?.(towOf(traffic[k], traffic, tr)));
       s.tick(racers[0].input(s.car, tr, traffic[0], traffic), true);
       if (s.contacts.length) contactTicks++;
       cars.forEach((c, k) => {
@@ -47,7 +48,7 @@ describe('racer', () => {
     // a quick car 25 m behind a slow one at Melbourne's start spot (the straight before the last corners)
     const h = await session('lcgt3', { flying: true });
     const s0 = h.session.startS;
-    const f = await field('lcgt3', 'melbourne', [{ s: s0, lat: 0, speed: 45, pace: MAX_PACE }, { s: s0 + 25, lat: 0, speed: 45, pace: 0.85 }]);
+    const f = await field('lcgt3', 'melbourne', [{ s: s0, lat: 0, speed: 45, pace: MAX_PACE }, { s: s0 + 25, lat: 0, speed: 45, pace: 0.7 }]);
     let passed = -1;
     f.run(60, () => { if (passed < 0 && f.dist[0] > f.dist[1] + 25 + 10) passed = f.s.simTime; });
     expect(passed, 'never got by').toBeGreaterThan(0);
@@ -62,7 +63,7 @@ describe('racer', () => {
     const s0 = h.session.startS;
     const f = await field('lcf1', 'melbourne', [{ s: s0, lat: 2, speed: 50, pace: 1 }, { s: s0, lat: -2, speed: 50, pace: 1 }]);
     let sep = Infinity;
-    f.run(6, () => { if (Math.abs(f.dist[0] - f.dist[1]) < 6) sep = Math.min(sep, Math.abs(f.traffic[0].lat - f.traffic[1].lat)); });
+    f.run(6, () => { if (Math.abs(f.dist[0] - f.dist[1]) < 6) sep = Math.min(sep, Math.abs(f.traffic[0].off - f.traffic[1].off)); });
     expect(f.contactTicks).toBe(0);
     expect(sep).toBeGreaterThan(2 * f.traffic[0].half + 0.4);
   }, 60_000);

@@ -6,8 +6,9 @@ import { Multiplayer } from './multiplayer';
 import { MAX_OPPONENTS, type Skill, skillPace } from './offlinePrefs';
 import { CAR_REASON, NetClient, STATE_FLAG } from './net';
 import { LoopbackNet, PERFECT_LINK } from './net/loopback';
+import { raceLine } from './raceLine';
 import { seededRandom } from './net/weather';
-import { fieldPaces, Racer, trafficOf, type Traffic } from './racer';
+import { fieldPaces, Racer, towOf, trafficOf, type Traffic } from './racer';
 import { Session } from './sim';
 import { DT } from './config';
 import type { Transport, TransportState } from './net/transport';
@@ -16,8 +17,10 @@ import type { TrackDef } from './tracks';
 import type { DriveInput } from './vehicle';
 
 const OFFLINE_ROOM = 'AI';
-const MAX_CATCH_UP = 30;       // ticks in one step: a field that cannot keep up runs slow instead of falling ever further behind
-const SPREAD = 0.04;          // the field's paces: from the difficulty's down to this share below it
+const MAX_CATCH_UP = 12;       // ticks in one step: a field that cannot keep up runs slow instead of falling ever further behind
+const BOT_SEND_HZ = 20;
+const FAR = 300, NEAR = 250;  // m along the lap from the player: coarser physics past FAR, fine again within NEAR
+const SPREAD = 0.08;          // the field's paces: from the difficulty's down to this share below it
 
 const AI_NAMES = [
   'Ines Varga', 'Tomas Rudd', 'Mika Solberg', 'Ada Kwame', 'Luca Ferro', 'June Hartley', 'Ravi Menon', 'Odile Brandt',
@@ -60,7 +63,7 @@ export class AiField {
   private readonly scene = new THREE.Scene();
   private readonly rand: () => number;
   private readonly traffic: Traffic[] = [];
-  private readonly player: Traffic = { id: 0, s: 0, lat: 0, v: 0, front: 0, rear: 0, half: 0, solid: false };
+  private readonly player: Traffic = { id: 0, s: 0, off: 0, v: 0, front: 0, rear: 0, half: 0, solid: false };
   private readonly playerAt = { i: -1, s: 0, lat: 0 };
   private readonly names: string[];
 
@@ -109,10 +112,14 @@ export class AiField {
   private tick(tickAt: number) {
     const tr = this.o.track, all = this.traffic;
     all.length = 0;
-    if (this.seePlayer(tr)) all.push(this.player);
+    const watched = this.seePlayer(tr);
+    if (watched) all.push(this.player);
     for (const b of this.bots) all.push(trafficOf(b.session.car, tr, b.mp.net.selfId, solid(b.mp), b.me));
     for (const b of this.bots) {
       const s = b.session, w = b.mp.weekend;
+      s.car.setTow?.(towOf(b.me, all, tr));
+      const d = Math.abs(b.me.s - this.player.s), gap = Math.min(d, tr.L - d);
+      s.car.far = watched && gap > (s.car.far ? NEAR : FAR);
       if (s.resets !== b.resets) { b.resets = s.resets; b.racer.reset(); }
       this.strategy(b);
       const inp: DriveInput = b.racer.input(s.car, tr, b.me, all, w.pitPlan, w.pit.inLane);
@@ -126,7 +133,7 @@ export class AiField {
     for (const p of this.bots[0].mp.players.values()) {
       if (!p.hasSample || this.bots.some((b) => b.mp.net.selfId === p.id)) continue;
       const s = p.sample, t = this.player, at = projectOnTrack(tr, s.x, s.z, this.playerAt.i, this.playerAt), sh = p.body.shape;
-      t.id = p.id; t.s = at.s; t.lat = at.lat;
+      t.id = p.id; t.s = at.s; t.off = at.lat - raceLine(tr).lat[at.i];
       t.v = s.vx * tr.TX[at.i] + s.vz * tr.TZ[at.i];
       t.front = sh.front; t.rear = sh.rear; t.half = sh.halfWidth;
       t.solid = s.reason === CAR_REASON.none && !(s.flags & STATE_FLAG.paused);
@@ -138,7 +145,7 @@ export class AiField {
   private client(name: string, car: CarId) {
     const pair = this.net.pair(PERFECT_LINK);
     this.relay.accept(pair.server);
-    return new NetClient(pair.client, { room: OFFLINE_ROOM, name, car, mode: 'join', circuit: this.o.def.id, clock: () => this.t, timeout: 1e9 });
+    return new NetClient(pair.client, { room: OFFLINE_ROOM, name, car, mode: 'join', circuit: this.o.def.id, sendHz: BOT_SEND_HZ, clock: () => this.t, timeout: 1e9 });
   }
 
   private pump() {
@@ -163,7 +170,8 @@ export class AiField {
     this.settle(() => net.status === 'joined' || net.status === 'closed', net);
     if (net.status !== 'joined') { session.car.destroy(); return; }
     const mp = new Multiplayer(net, session, this.o.def);
-    const me: Traffic = { id: net.selfId, s: 0, lat: 0, v: 0, front: 0, rear: 0, half: 0, solid: false };
+    mp.sparse = true;
+    const me: Traffic = { id: net.selfId, s: 0, off: 0, v: 0, front: 0, rear: 0, half: 0, solid: false };
     this.bots.push({ name, session, mp, racer: new Racer(1), me, resets: session.resets, plan: [], planKey: '' });
   }
 

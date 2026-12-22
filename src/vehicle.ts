@@ -84,6 +84,9 @@ export interface Vehicle {
   // (the lead-in's handover: tyres at the heat of a lap, kept while they wear; a full battery). Cars without tyre
   // heat have none.
   freshStart?(): void;
+  // The air drag left in the tow of the cars ahead (1: clean air), until set again.
+  setTow?(drag: number): void;
+  far?: boolean;                     // an AI driver's car nobody is near: its physics may take coarser steps
   applyContact(d: ContactDelta): void;
   destroy(): void;
   render(alpha: number, dt: number): void;
