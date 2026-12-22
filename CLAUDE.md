@@ -10,8 +10,12 @@ one for the area you are changing.
 - Before committing: `npm run typecheck` and `npm test`. Also `npm run test:laps` after a change to physics, tuning, the
   autopilot or track building (`src/track.ts`, `tracks/`).
 - Keep `README.md` in sync when controls, cars or commands change.
-- Comments only for what the code cannot say: units, sign conventions, why. No file banners, no narration, no
-  restating docs. Do not add tests for wording, looks or tuning numbers.
+- No comments by default. Write one only for why something exists or is done that way, when reading the code would not
+  tell you (a unit or sign convention the code cannot show also counts). Never say what the code does: no narration, doc
+  comments that repeat a signature, section labels or file banners.
+- Keep documentation minimal, because it drifts: do not write down what the code already shows, or restate it in a second
+  place. When a change makes a comment or doc stale, fix or delete it in the same commit.
+- Do not add tests for wording, looks or tuning numbers.
 - Judge menu, HUD and scenery changes by screenshots at a desktop and a phone width.
 
 ## Conventions
