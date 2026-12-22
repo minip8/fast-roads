@@ -116,6 +116,8 @@ export async function main() {
     },
   };
   let setBindings = (b: typeof bindings) => { bindings = b; saveBindings(b); };
+  // Before the menu: its key listener must run first, or a key that closes the menu (Esc, Enter) is the game's as well.
+  const input = new Input();
   const menu = new Menu(frontHost);
 
   // What to launch: a room in the link (?room=CODE), what the last page left for this one (another circuit means a new
@@ -175,7 +177,6 @@ export async function main() {
   for (const [k, id] of opponentCars(params.get('opponents'), settings.car).entries()) {
     fitDevCompound(session.addCar(CARS[id], { s: track.L - def.startBack + 30 * (k + 1) }).car);
   }
-  const input = new Input();
   input.bindings = bindings;
   const audio = new EngineAudio();
   const dust = new Dust(scene);
@@ -512,8 +513,7 @@ export async function main() {
     onClose: () => {
       if (!started && leadInWanted() && !leadIn.active) startLap();
       started = true; paused = false; hud.hidden = false; audio.start();
-      input.pressed.clear();
-      input.mouse.lmb = input.mouse.rmb = false;
+      input.resume();
     },
   };
   for (const k of SETTING_KEYS) setSetting(k, settings[k]);
@@ -612,7 +612,7 @@ export async function main() {
     const padMenu = input.pollMenuPad();   // every frame, so a button held when the menu opens doesn't count
     if (menu.isOpen) for (const code of padMenu) menu.press(code);
     handleHotkeys();
-    input.mouse.active = started && !paused && !menu.isOpen && !autoOn;
+    input.mouse.active = live && !autoOn;   // (with the frame's ticks: the one that opens the menu still drives, so nothing held eases off)
 
     if (running) {
       acc += fdt;

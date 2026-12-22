@@ -77,7 +77,7 @@ The default keys (all but Esc can be changed in Settings, Controls):
 | M | Automatic / manual gears (also in the menu) |
 | E / Q | Shift up / down (manual): reverse, neutral, first... A downshift that would over-rev is refused, and reverse is selected only at a standstill. In R the throttle drives backwards and the brake brakes |
 | T | Traction control on/off |
-| Esc / P | Open the menu (pauses, except a multiplayer race you are in) |
+| Esc / P | Open the menu (pauses, except a multiplayer race you are in); Esc again resumes, with whatever you are holding still held |
 | B / H | Mute / show or hide the key help |
 
 Gamepad: RT throttle, LT brake, left stick steer, RB/LB shift up/down, Y camera, right stick click (hold) look behind,

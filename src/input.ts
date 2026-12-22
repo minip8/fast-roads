@@ -14,7 +14,7 @@ const PAD_BUTTONS: readonly [button: number, action: Action][] = [[3, 'camera'],
 // Gamepad button held to look behind: right stick click.
 const PAD_LOOK_BACK = 11;
 const PAD_MENU: readonly [button: number, code: string][] = [[12, 'ArrowUp'], [13, 'ArrowDown'], [14, 'ArrowLeft'], [15, 'ArrowRight'],
-  [0, 'Enter'], [1, 'Escape'], [9, 'Escape'], [4, 'TabPrev'], [5, 'TabNext']];
+  [0, 'Enter'], [1, 'Back'], [9, 'Escape'], [4, 'TabPrev'], [5, 'TabNext']];
 
 export type MouseSensitivity = keyof typeof MOUSE_RANGE;
 export type MouseDeadzone = keyof typeof MOUSE_DEADZONE;
@@ -38,17 +38,18 @@ export class Input {
   private readonly menuPadPrev: boolean[] = [];
 
   constructor() {
+    // The buttons are followed whether or not the mouse is driving, as the keys are: one held through a pause still
+    // counts on resuming. (poll ignores them while it is not driving.)
+    const buttons = (e: MouseEvent) => { this.mouse.lmb = (e.buttons & 1) !== 0; this.mouse.rmb = (e.buttons & 2) !== 0; };
     addEventListener('mousedown', (e) => {
-      const m = this.mouse;
-      if (!m.enabled || !m.active) return;
-      if (e.button === 0) m.lmb = true;
-      else if (e.button === 2) m.rmb = true;
-      else if (e.button === 1) e.preventDefault();
+      buttons(e);
+      if (e.button === 1 && this.mouse.enabled && this.mouse.active) e.preventDefault();
     });
     addEventListener('dragstart', (e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.lmb = false; else if (e.button === 2) this.mouse.rmb = false; });
-    addEventListener('contextmenu', (e) => { if (this.mouse.enabled && this.mouse.active) e.preventDefault(); });
-    addEventListener('mousemove', (e) => { this.mouse.x = e.clientX; });
+    addEventListener('mouseup', buttons);
+    // (also in the menu: the brake let go of there would open the browser's)
+    addEventListener('contextmenu', (e) => { if (this.mouse.enabled && !(e.target instanceof HTMLInputElement)) e.preventDefault(); });
+    addEventListener('mousemove', (e) => { this.mouse.x = e.clientX; buttons(e); });
     addEventListener('wheel', (e) => {
       if (!this.mouse.enabled || !this.mouse.active) return;
       e.preventDefault();
@@ -79,7 +80,13 @@ export class Input {
     const p = (navigator.getGamepads ? navigator.getGamepads() : []).find((g) => g);
     return !!p?.buttons[PAD_LOOK_BACK]?.pressed;
   }
-  setMouse(on: boolean) { this.mouse.enabled = on; this.mouse.steer = 0; this.mouse.lmb = this.mouse.rmb = false; }
+  setMouse(on: boolean) { this.mouse.enabled = on; this.mouse.steer = 0; }
+  // Back to driving: presses made in the menu are not the game's, but whatever is held carries on.
+  resume() {
+    this.pressed.clear();
+    const p = (navigator.getGamepads ? navigator.getGamepads() : []).find((g) => g);
+    for (const [bi] of PAD_BUTTONS) this.padPrev[bi] = !!p?.buttons[bi]?.pressed;
+  }
   mouseSteer() {
     const m = this.mouse;
     if (m.x == null) return 0;

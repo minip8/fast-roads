@@ -603,7 +603,7 @@ export class Menu implements MenuBuilder {
       else if (this.pauseSettings) { this.section = SECTIONS[wrapI(SECTIONS.findIndex(([s]) => s === this.section) + dir, SECTIONS.length)][0]; this.query = ''; this.build(); }
       return;
     }
-    if (this.capture) { if (code === 'Escape') { this.capture = null; this.build(); } return; }
+    if (this.capture) { if (code === 'Escape' || code === 'Back') { this.capture = null; this.build(); } return; }
     this.handle(code, false, true);
   }
 
@@ -627,7 +627,13 @@ export class Menu implements MenuBuilder {
   private handle(code: string, repeat: boolean, pad = false): boolean {
     const it = this.focus, active = document.activeElement, hasFocus = this.hasFocus();
     const typing = active instanceof HTMLInputElement && active.type === 'text';
-    if (code === 'Escape') { if (!repeat) this.back(); return true; }
+    if (code === 'Back') { this.back(); return true; }
+    // Esc (Start on a gamepad) goes straight back to driving, however deep in the pause menu; a search is cleared first.
+    if (code === 'Escape') {
+      if (repeat) return true;
+      if (this.page === 'pause' && this.host.started() && !(active === this.searchBox && this.searching)) this.close(); else this.back();
+      return true;
+    }
     if (code === 'ArrowUp' || code === 'ArrowDown') { this.move(code); return true; }
     if (typing && !pad) return false;
     if (code === 'ArrowLeft' || code === 'ArrowRight') {
