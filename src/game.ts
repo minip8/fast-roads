@@ -268,8 +268,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     startNet(r.mod, r.net, server);
     if (l.kind === 'create') setUpRoom(r.mod, r.net);
   };
-  // Race vs AI (offline.ts, loaded only then): the room in the page, the player its host, the AI drivers joining one
-  // a frame (OfflineRace.fill, from the frame loop), and the race started once they are all in (raceOnFill).
+  // Race vs AI (offline.ts, loaded only then): the room in a worker, the player its host, and the race started once they are all in (raceOnFill).
   const enterOffline = async () => {
     if (netRt || live.netStatus.state === 'connecting') return;
     lastAttempt = () => { void enterOffline(); };
@@ -278,7 +277,8 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     const [mod, off] = await Promise.all([import('./netGame'), import('./offline')]).catch(() => [null, null] as const);
     if (!mod || !off) { live.netStatus = { state: 'error', text: 'The race failed to load.', offer: 'reload' }; menu.showFront('race'); return; }
     const prefs = loadOfflinePrefs(), car = session.car.spec.id;
-    const race = off.OfflineRace.open({ track, def, name: netName(), car, opponents: prefs.opponents, skill: prefs.skill });
+    const race = await off.OfflineRace.open({ def, name: netName(), car, opponents: prefs.opponents, skill: prefs.skill }).catch((err: unknown) => { console.error(err); return null; });
+    if (!race) { live.netStatus = { state: 'error', text: 'The race failed to load.', offer: 'reload' }; menu.showFront('race'); return; }
     raceOnFill = true;
     startNet(mod, race.player, '', race);
     race.player.setSettings(mod.lobby.raceSettings(prefs.settings, def.id, car));
@@ -521,8 +521,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     requestAnimationFrame(frame);
     const fdt = clamp((now - last) / 1000, 0, 0.1); last = now;   // (never negative: a timestamp that steps back would send the camera's easing off to infinity)
     const off = netRt?.offline ?? null, live = started && !paused, running = live || (!!netRt?.mp.weekend.keepsRunning && !off);
-    if (off) { off.frame(fdt, running); if (!off.filled) off.fill();
-      else if (raceOnFill) { raceOnFill = false; netRt!.mp.net.startWeekend(); menu.close(); } }
+    if (off) { off.frame(fdt, running); if (off.filled && raceOnFill) { raceOnFill = false; netRt!.mp.net.startWeekend(); menu.close(); } }
     const nowS = off ? off.t : now / 1000;
     if (netRt) {
       let fatal: { code: number; message: string } | null = null;
@@ -554,7 +553,6 @@ export async function startGame({ params, settings, live, menu, frontHost, input
         if (netRt) {
           const tickAt = nowS - (acc - DT);   // (the local time this tick's state is for)
           netRt.mp.tick(inp, autoOn && live, tickAt, !live);
-          netRt.offline?.tick(tickAt);
           gate.taint(session.simTime);
         }
         else {
@@ -566,6 +564,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
       }
       if (steps === MAX_STEPS_PER_FRAME) acc = 0;
     } else netRt?.mp.idle(nowS);
+    netRt?.offline?.post();
     const alpha = clamp(acc / DT, 0, 1), car = session.car, simDt = running ? fdt : 0;
     car.render(alpha, simDt);
     for (const o of session.others) o.car.render(alpha, simDt);

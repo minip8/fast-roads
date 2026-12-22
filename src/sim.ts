@@ -83,7 +83,7 @@ export class Session {
   // speed there, and its localStorage key for best times (each car adds its own suffix).
   constructor(readonly track: Track, private readonly scene: THREE.Scene, spec: LcSpec,
     private readonly def: Pick<TrackDef, 'storeKey' | 'startBack'> & Partial<Pick<TrackDef, 'flying'>>,
-    opt: { persist?: boolean } = {}) {
+    private readonly opt: { persist?: boolean; ai?: boolean } = {}) {
     this.startS = track.L - def.startBack;
     this.car = this.newCar(spec);
     this.place();
@@ -218,7 +218,7 @@ export class Session {
   }
 
   private newCar(spec: LcSpec) {
-    const car = new LcCar(this.track, this.scene, spec);
+    const car = new LcCar(this.track, this.scene, spec, this.opt.ai);
     car.setConditions(this.conditions);
     return car;
   }

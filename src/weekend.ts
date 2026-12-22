@@ -625,7 +625,7 @@ export class Weekend {
     }
     const passed = (r: Runner, dist: number) => {
       const b = Math.floor(dist / GAP_BUCKET), n = r.ids.length, j = ((b % n) + n) % n;
-      return r.ids[j] === b ? r.times[j] : null;
+      return r.ids[j] === b && r.times[j] === r.times[j] ? r.times[j] : null;
     };
     const live = standings.filter((st) => st.status !== 'dnf');
     const fin = live.filter((st) => st.status !== 'racing'), racing = live.filter((st) => st.status === 'racing');

@@ -86,7 +86,7 @@ class LcTyre implements TyreState {
 
 export class LcCar implements Vehicle {
   readonly wheels = [new LcWheel(), new LcWheel(), new LcWheel(), new LcWheel()];
-  readonly mesh: CarMesh;
+  readonly mesh!: CarMesh;                 // (an AI driver's car has none: it is drawn from the network, as a player's is)
   readonly shape: ContactShape;            // the barrier probes' outline (nose, tail, widest), the engine's mass and yaw inertia
   // The engine's tyre temperatures, pressures and brake discs; the windows are the compound's (set in build)
   readonly tyres: VehicleTyres & { wheels: LcTyre[]; windowC: [number, number][]; optimalPsi: number[] } =
@@ -129,7 +129,8 @@ export class LcCar implements Vehicle {
   prevPos = new THREE.Vector3(); prevQuat = new THREE.Quaternion();
   speedF = 0;
 
-  constructor(readonly track: Track, readonly scene: THREE.Scene, readonly spec: LcSpec) {
+  // ai: an AI driver's car: the engine's cheaper physics (within 0.1% of the full one's lap time), its tyres' heat held.
+  constructor(readonly track: Track, readonly scene: THREE.Scene, readonly spec: LcSpec, private readonly ai = false) {
     this.compounds = lcCompounds(spec.config);
     this.useCompound(this.compounds[0].id);
     this.build();
@@ -139,6 +140,7 @@ export class LcCar implements Vehicle {
       halfWidth: Math.max(...probes.map((p) => Math.abs(p.x))),
       mass: v.totalMassKg, yawInertia: ch.inertia.yaw * v.totalMassKg / ch.totalMassKg,
     };
+    if (ai) return;
     this.mesh = spec.mesh(spec);
     scene.add(this.mesh.root);
   }
@@ -158,6 +160,7 @@ export class LcCar implements Vehicle {
         return this.progress.s / tr.L;
       },
     });
+    v.aiLitePhysics = this.ai;
     v.turbocharged = sp.turbo;
     v.drsFitted = sp.straightMode;
     v.drsFlaps = 'front-rear';
@@ -210,7 +213,7 @@ export class LcCar implements Vehicle {
       w.pressurePsi = T.optimalPsi[a];
     }
   }
-  private get heldHeat() { return this.conditions.tyreHeat === 'optimal'; }
+  private get heldHeat() { return this.ai || this.conditions.tyreHeat === 'optimal'; }
 
   // The fitted compound's data and runtimes, and what is derived from them (peakSlip, warmTyres, the plan).
   private useCompound(id: CompoundId) {
@@ -291,6 +294,7 @@ export class LcCar implements Vehicle {
   }
 
   destroy() {
+    if (this.ai) return;
     this.scene.remove(this.mesh.root);
     this.mesh.dispose();
   }

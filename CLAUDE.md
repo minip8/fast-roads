@@ -43,7 +43,8 @@ one for the area you are changing.
 - `tracks.ts` lists circuits, `track.ts` builds them, `pitLane.ts` adds the real pit lane, `circuit.ts` does both.
 - `conditions.ts`: tyre wear, water, tyre heat, hybrid. `TIME_TRIAL` must stay bit-identical to no conditions at all.
 - `stage.ts` owns the scene; `timeOfDay.ts` the light; `weather.ts` layers on it and must restore every value it changed.
-- `multiplayer.ts` / `weekend.ts` (rooms, races), `offline.ts` / `racer.ts` (Race vs AI), `leaderboard.ts`.
+- `multiplayer.ts` / `weekend.ts` (rooms, races), `offline.ts` (Race vs AI, the page's side) / `aiField.ts` (its relay and AI
+  drivers, in a worker) / `racer.ts`, `leaderboard.ts`.
 - `window.__game` (`GameHook` in `game.ts`) drives the page from a browser: `simulate(seconds, driver)`, `setSetting`...
   It exists once a session is launched (`?autopilot` launches one at once).
 
@@ -52,6 +53,7 @@ one for the area you are changing.
 - `src/net/` is also bundled into the relay: no DOM, Node or game imports.
 - A single-player page must not download multiplayer, `src/ai/` or the relay: `netGame.ts`, `offline.ts` and
   `ai/policyDriver.ts` are only ever imported dynamically (`lobby.ts` too: Race AI's options fetch it).
+- `aiField.ts` runs in a worker (`aiWorker.ts`): nothing it imports may need the page, and AI cars have no `mesh`.
 
 ## Recipes
 

@@ -367,7 +367,7 @@ const shapes = new Map<string, ContactShape>();
 function shapeOf(session: Session, spec: CarInfo): ContactShape {
   let s = shapes.get(spec.id);
   if (!s) {
-    const v = new LcCar(session.track, new THREE.Scene(), CARS[spec.id as CarId]);
+    const v = new LcCar(session.track, new THREE.Scene(), CARS[spec.id as CarId], true);
     s = v.shape;
     v.destroy();
     shapes.set(spec.id, s);

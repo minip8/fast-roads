@@ -94,6 +94,7 @@ export default defineConfig({
     watch: { ignored: ['**/ai/rl/**', '**/dist/**', '**/build/**', '**/.claude/**', '**/.wrangler/**'] },
     warmup: { clientFiles: ['./src/boot.ts', './src/main.ts'] },
   },
+  worker: { format: 'es' },
   build: {
     chunkSizeWarningLimit: 600,   // the three.js chunk is ~530 kB minified
     rolldownOptions: {
