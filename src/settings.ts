@@ -13,7 +13,7 @@ type GhostChoice = 'best' | 'auto' | 'off';   // whose lap the ghost car drives:
 export interface Settings {
   // what to drive next: loaded when a session starts, not when chosen
   track: TrackId; car: CarId;
-  gearbox: 'auto' | 'manual'; tc: OnOff; assist: OnOff; ghost: GhostChoice; leadIn: OnOff;
+  gearbox: 'auto' | 'manual'; tc: OnOff; ghost: GhostChoice; leadIn: OnOff;
   steering: 'keyboard' | 'mouse'; mouseSens: MouseSensitivity; mouseDeadzone: MouseDeadzone; padDeadzone: PadDeadzone;
   camera: CamMode; fov: number; speedFov: OnOff; shake: OnOff; hands: OnOff; halo: OnOff;
   units: 'kmh' | 'mph'; timingPanel: 'full' | 'compact' | 'off'; delta: OnOff; minimap: 'off' | 'small' | 'medium' | 'large';
@@ -60,7 +60,6 @@ export const SETTING_DEFS: { [K in SettingKey]: SettingDef<K> } = {
 
   gearbox: { label: 'Gears', section: 'driving', words: 'gearbox transmission shifting', hint: 'Manual: {shiftUp} up, {shiftDown} down', options: [['auto', 'Automatic'], ['manual', 'Manual']] },
   tc: { label: 'Traction control', section: 'driving', words: 'tcs assist wheelspin', hint: 'Limits wheelspin on the throttle', options: onOff() },
-  assist: { label: 'Countersteer assist', section: 'driving', words: 'drift slide spin', hint: 'Catches slides for you. Drift car only', options: onOff() },
   ghost: { label: 'Ghost car', section: 'driving', words: 'replay', hint: 'The lap you chase in time trial', options: [['best', 'My best lap'], ['auto', 'Autopilot'], ['off', 'None']] },
   leadIn: { label: 'Start lights', section: 'driving', words: 'countdown lead in', hint: 'The autopilot rolls you up to speed, and you take over when the lights go out', options: onOff() },
 
@@ -97,7 +96,7 @@ export const SETTING_DEFS: { [K in SettingKey]: SettingDef<K> } = {
 export const SETTING_KEYS = Object.keys(SETTING_DEFS) as SettingKey[];
 export const DEFAULT_SETTINGS: Settings = {
   track: 'melbourne', car: 'lcf1',
-  gearbox: 'auto', tc: 'on', assist: 'off', ghost: 'best', leadIn: 'on',
+  gearbox: 'auto', tc: 'on', ghost: 'best', leadIn: 'on',
   steering: 'keyboard', mouseSens: 'medium', mouseDeadzone: 'small', padDeadzone: 'medium',
   camera: 'onboard', fov: 0, speedFov: 'on', shake: 'on', hands: 'off', halo: 'on',
   units: 'kmh', timingPanel: 'full', delta: 'on', minimap: 'medium', tyres: 'on', mirror: 'on', mouseBar: 'on', help: 'auto', fps: 'off', hudScale: 100, hudOpacity: 70,
@@ -117,9 +116,9 @@ export function loadSettings(): Settings {
     if (saved && typeof saved === 'object') {
       for (const k of SETTING_KEYS) if (k in saved) (settings as Record<SettingKey, unknown>)[k] = (saved as Record<string, unknown>)[k];
     }
-    // cars since removed: their twins on LibreCorsa's engine take their place
+    // cars since removed, by the one nearest them
     const car: unknown = settings.car;
-    if (car === 'f1' || car === 'gt3') settings.car = car === 'f1' ? 'lcf1' : 'lcgt3';
+    if (car === 'f1' || car === 'gt3' || car === 'drift') settings.car = car === 'f1' ? 'lcf1' : 'lcgt3';
     // the ghost car was shown or hidden before it had a choice of laps
     if ((settings.ghost as string) === 'on') settings.ghost = 'best';
   } catch { /* storage unavailable or corrupt */ }

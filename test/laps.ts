@@ -8,8 +8,6 @@ import { session } from './harness';
 
 // Autopilot lap times from the game's flying start, pinned to the millisecond.
 const EXPECTED = {
-  drift: { track: 'melbourne', car: 'drift', tc: true, time: '157.515', limit: 200 },
-  silverstoneDrift: { track: 'silverstone', car: 'drift', tc: true, time: '169.787', limit: 220 },
   // on LibreCorsa's engine (src/lc)
   lcGt3: { track: 'melbourne', car: 'lcgt3', tc: true, time: '137.744', limit: 170 },
   silverstoneLcGt3: { track: 'silverstone', car: 'lcgt3', tc: true, time: '148.465', limit: 190 },
@@ -26,42 +24,37 @@ export function lapTest(lap: keyof typeof EXPECTED) {
 
 type Times = Record<CarId, string>;
 const CALENDAR: Record<Exclude<TrackId, 'melbourne' | 'silverstone'>, Times> = {
-  shanghai: { lcf1: '124.033', lc25: '114.743', lcgt3: '143.282', drift: '165.785' },
-  suzuka: { lcf1: '122.241', lc25: '111.033', lcgt3: '141.879', drift: '167.857' },
-  miami: { lcf1: '117.033', lc25: '107.095', lcgt3: '132.887', drift: '154.793' },
-  montreal: { lcf1: '97.148', lc25: '89.483', lcgt3: '109.738', drift: '125.142' },
-  monaco: { lcf1: '98.634', lc25: '93.372', lcgt3: '110.934', drift: '129.083' },
-  barcelona: { lcf1: '101.498', lc25: '92.850', lcgt3: '117.856', drift: '139.399' },
-  spielberg: { lcf1: '87.888', lc25: '79.944', lcgt3: '101.851', drift: '116.288' },
-  spa: { lcf1: '142.099', lc25: '128.353', lcgt3: '163.806', drift: '193.451' },
-  hungaroring: { lcf1: '106.683', lc25: '99.029', lcgt3: '121.956', drift: '141.232' },
-  zandvoort: { lcf1: '100.095', lc25: '92.305', lcgt3: '114.984', drift: '134.713' },
-  monza: { lcf1: '109.626', lc25: '99.082', lcgt3: '123.585', drift: '139.617' },
-  madrid: { lcf1: '132.329', lc25: '122.708', lcgt3: '152.025', drift: '177.288' },
-  baku: { lcf1: '137.596', lc25: '127.506', lcgt3: '157.099', drift: '174.202' },
-  singapore: { lcf1: '122.072', lc25: '114.072', lcgt3: '139.531', drift: '159.087' },
-  austin: { lcf1: '133.013', lc25: '123.883', lcgt3: '152.793', drift: '174.846' },
-  mexico: { lcf1: '105.375', lc25: '98.550', lcgt3: '119.428', drift: '135.949' },
-  saopaulo: { lcf1: '96.749', lc25: '88.905', lcgt3: '111.456', drift: '131.180' },
-  lasvegas: { lcf1: '121.956', lc25: '110.708', lcgt3: '139.014', drift: '158.490' },
-  lusail: { lcf1: '117.696', lc25: '107.275', lcgt3: '136.130', drift: '158.021' },
-  yasmarina: { lcf1: '117.418', lc25: '108.019', lcgt3: '133.470', drift: '152.470' },
-  bahrain: { lcf1: '121.674', lc25: '112.658', lcgt3: '139.167', drift: '156.183' },
-  jeddah: { lcf1: '128.450', lc25: '116.638', lcgt3: '148.043', drift: '175.161' },
+  shanghai: { lcf1: '124.033', lc25: '114.743', lcgt3: '143.282' },
+  suzuka: { lcf1: '122.241', lc25: '111.033', lcgt3: '141.879' },
+  miami: { lcf1: '117.033', lc25: '107.095', lcgt3: '132.887' },
+  montreal: { lcf1: '97.148', lc25: '89.483', lcgt3: '109.738' },
+  monaco: { lcf1: '98.634', lc25: '93.372', lcgt3: '110.934' },
+  barcelona: { lcf1: '101.498', lc25: '92.850', lcgt3: '117.856' },
+  spielberg: { lcf1: '87.888', lc25: '79.944', lcgt3: '101.851' },
+  spa: { lcf1: '142.099', lc25: '128.353', lcgt3: '163.806' },
+  hungaroring: { lcf1: '106.683', lc25: '99.029', lcgt3: '121.956' },
+  zandvoort: { lcf1: '100.095', lc25: '92.305', lcgt3: '114.984' },
+  monza: { lcf1: '109.626', lc25: '99.082', lcgt3: '123.585' },
+  madrid: { lcf1: '132.329', lc25: '122.708', lcgt3: '152.025' },
+  baku: { lcf1: '137.596', lc25: '127.506', lcgt3: '157.099' },
+  singapore: { lcf1: '122.072', lc25: '114.072', lcgt3: '139.531' },
+  austin: { lcf1: '133.013', lc25: '123.883', lcgt3: '152.793' },
+  mexico: { lcf1: '105.375', lc25: '98.550', lcgt3: '119.428' },
+  saopaulo: { lcf1: '96.749', lc25: '88.905', lcgt3: '111.456' },
+  lasvegas: { lcf1: '121.956', lc25: '110.708', lcgt3: '139.014' },
+  lusail: { lcf1: '117.696', lc25: '107.275', lcgt3: '136.130' },
+  yasmarina: { lcf1: '117.418', lc25: '108.019', lcgt3: '133.470' },
+  bahrain: { lcf1: '121.674', lc25: '112.658', lcgt3: '139.167' },
+  jeddah: { lcf1: '128.450', lc25: '116.638', lcgt3: '148.043' },
 };
-
-// Laps pinned as they are although not clean: the drift car slides wide in Spa's fast sweepers (Blanchimont, then
-// into the Bus Stop) and has the lap deleted. Its time is still pinned, so a change shows up.
-const NOT_CLEAN: Partial<Record<TrackId, CarId[]>> = { spa: ['drift'] };
 
 export function calendarLaps(track: keyof typeof CALENDAR) {
   for (const [car, time] of Object.entries(CALENDAR[track]) as [CarId, string][]) {
-    const clean = !NOT_CLEAN[track]?.includes(car);
-    it(`${car} laps ${track} ${clean ? 'cleanly ' : ''}in ${time} s`, () => lapCheck(track, car, true, time, 240, clean));
+    it(`${car} laps ${track} cleanly in ${time} s`, () => lapCheck(track, car, true, time, 240));
   }
 }
 
-async function lapCheck(track: TrackId, car: CarId, tc: boolean, time: string, limit: number, clean = true) {
+async function lapCheck(track: TrackId, car: CarId, tc: boolean, time: string, limit: number) {
   const { timing, drive, car: c, track: tr, session: s } = await session(car, { tc, track, flying: true });
   const startS = tr.L - TRACKS[track].startBack, flying = TRACKS[track].flying[car];
   expect(c.speedF * 3.6).toBeCloseTo(flying, 0);
@@ -76,9 +69,9 @@ async function lapCheck(track: TrackId, car: CarId, tc: boolean, time: string, l
     if (atStart < 0 && timing.lapStart != null && timing.next === 0 && p.s >= startS && p.s < tr.L - 1) atStart = c.speedF * 3.6;
     return timing.laps.length > 0;
   });
-  expect.soft(timing.laps.map((l) => [l.time.toFixed(3), l.valid])).toEqual([[time, clean]]);
+  expect.soft(timing.laps.map((l) => [l.time.toFixed(3), l.valid])).toEqual([[time, true]]);
   expect(resets).toBe(0);
-  if (clean) expect(nearWall).toBeGreaterThan(2);   // never within reach of a wall (the cars are about 2 m wide)
+  expect(nearWall).toBeGreaterThan(2);   // never within reach of a wall (the cars are about 2 m wide)
   expect(atStart).toBeGreaterThan(flying - 2);
   expect(atStart).toBeLessThan(flying + 2);
   checkAutoGhost(car, track, timing.lastRecording);

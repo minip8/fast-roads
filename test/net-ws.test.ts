@@ -42,7 +42,7 @@ function raw(path = '') {
 describe('WebSocket relay', () => {
   it('joins two clients and relays their cars, roster and laps', async () => {
     const mk = (name: string, car: string) => new NetClient(new WebSocketTransport(url), { room: 'WS1', name, car, circuit: 'spa', clock: now });
-    const a = mk('Ann', 'lcf1'), b = mk('Ben', 'drift');
+    const a = mk('Ann', 'lcf1'), b = mk('Ben', 'lc25');
     const timer = setInterval(() => {
       for (const [k, c] of [a, b].entries()) {
         c.update(now());

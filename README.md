@@ -1,8 +1,7 @@
 # Fast Roads
 
-A browser time-trial racer on the 24 circuits of the 2026 Formula 1 calendar as published, with four cars: the 2026 and
-2025 F1 cars and a GT3 on [LibreCorsa](https://github.com/KhazP/librecorsa)'s physics engine, and a drift car on the game's
-own. Race weekends run against the AI offline, or against other people online.
+A browser time-trial racer on the 24 circuits of the 2026 Formula 1 calendar as published, with three cars, the 2026 and
+2025 F1 cars and a GT3, on [LibreCorsa](https://github.com/KhazP/librecorsa)'s physics engine. Race weekends run against the AI offline, or against other people online.
 
 ## Run
 
@@ -18,7 +17,7 @@ Needs Node.js 22.12 or later.
     npm run relay:cf       # the same relay as a Cloudflare Worker, run locally
     npm run build:env      # RL environment worker (docs/ai-env.md)
 
-One file, or one test by name: `npx vitest run test/handling.test.ts -t reverse`.
+One file, or one test by name: `npx vitest run test/racer.test.ts -t alongside`.
 
 The relay reads `PORT`, `HOST`, `MAX_PLAYERS`, `BATCH_MS`, `MIN_LAP_SECS`, `WEEKEND_SCALE` and `LEADERBOARD_FILE` from the
 environment. `docs/net.md` covers deploying the relay and the site to Cloudflare.
@@ -35,7 +34,7 @@ Remaking assets (each script's header explains its sources):
 | Flag | |
 | --- | --- |
 | `?autopilot`, `?autopilot=rl` | skip the menu and let the built-in driver, or a trained policy, lap |
-| `?opponents=2`, `?opponents=lcgt3,drift` | autopilot cars on track |
+| `?opponents=2`, `?opponents=lcgt3,lcf1` | autopilot cars on track |
 | `?race=ai` | open the menu at Race AI |
 | `?room=CODE` | join a multiplayer room |
 | `?wear=3&wet=0.6&rain=0.5&compound=medium` | race conditions: wear rate, track wetness, rain, tyres |

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { session } from './harness';
-import { setWear, timedStretch } from './tyres';
+import { timedStretch } from './tyres';
 
 describe('wet track', () => {
   it('costs a slick grip; the wet tyre beats it in the wet and loses to it in the dry', async () => {
@@ -12,24 +11,5 @@ describe('wet track', () => {
     expect(wets.resets).toBe(0);
     expect(wets.time).toBeLessThan(softWet.time);
     expect(wetsDry).toBeGreaterThan(soft);
-  });
-});
-
-describe('drift car', () => {
-  it('loses grip on worn tyres and in the wet, simply, and wears its tyres while it slides', async () => {
-    const dry = (await timedStretch('drift')).time;
-    const worn = await timedStretch('drift', { before: (h) => setWear(h, 1) });
-    const wet = await timedStretch('drift', { conditions: { wetness: 0.8 } });
-    expect(worn.time).toBeGreaterThan(dry + 0.3);
-    expect(wet.resets).toBe(0);
-    expect(wet.time).toBeGreaterThan(worn.time);
-    const h = await session('drift', { flying: true });
-    h.session.setConditions({ wearScale: 10 });
-    h.drive(10);
-    expect(h.car.wearing).toBe(true);
-    for (const w of h.car.tyreWear) expect(w).toBeGreaterThan(0);
-    expect(h.car.tyreWear[2] + h.car.tyreWear[3]).toBeGreaterThan(h.car.tyreWear[0] + h.car.tyreWear[1]);
-    h.car.fitTyres('allweather');
-    expect(h.car.tyreWear).toEqual([0, 0, 0, 0]);
   });
 });

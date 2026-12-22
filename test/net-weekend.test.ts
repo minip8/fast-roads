@@ -162,7 +162,7 @@ describe('settings', () => {
     expect(errors(a).map((e) => e.code)).toEqual([ERROR.badCircuit, ERROR.badCar]);
     a.c.setSettings({ car: 'lcgt3' });
     w.run(0.3);
-    b.c.setPlayer({ car: 'drift' });
+    b.c.setPlayer({ car: 'lc25' });
     w.run(0.3);
     expect(lastError(b)).toMatchObject({ code: ERROR.badCar, fatal: false });
     expect(a.c.players.get(b.c.selfId)!.car).toBe('lcf1');

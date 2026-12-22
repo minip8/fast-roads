@@ -72,8 +72,8 @@ export function speedPlan(car: Vehicle, tr: Track, plan: GripPlan | null = car.g
   return prof;
 }
 
-// With a grip plan (worn tyres, a wet track): throttle lifted per radian of slide past 4 deg (as the drift car's
-// autoLift), and wheel angle per radian of it steered into the slide (the drift car's autoCounter is 0.9).
+// With a grip plan (worn tyres, a wet track): throttle lifted per radian of slide past 4 deg, and
+// wheel angle per radian of it steered into the slide.
 const PLAN_LIFT = 6, PLAN_COUNTER = 0.6;
 
 // The autopilot's part in a pit stop (a race weekend: Weekend.pitPlan): `stop`, it drives into the pit lane this lap
@@ -105,8 +105,7 @@ export function autopilot(car: Vehicle, tr: Track, lat = 0, pit: PitPlan | null 
   let vt = prof[ip];
   // (a corner's radius at lat is 1 / K - lat: v goes as its square root)
   if (race) vt = Math.min(vt * race.pace * Math.sqrt(clamp(1 - tr.KS[ip] * lat, 0.5, 1.1)), race.cap);
-  // Running out of road on the outside of a bend (the drift car sliding wide under power in a long fast curve, as in
-  // Monza's Curva Grande): lift, more the further out, so the tyres bring it back.
+  // Running out of road on the outside of a bend: lift, more the further out, so the tyres bring it back.
   const { i, lat: off } = car.proj;
   const wide = Math.abs(off) - ((off > 0 ? tr.WL[i] : tr.WR[i]) - 1.5);
   const lift = wide > 0 && Math.sign(off) !== Math.sign(tr.KS[i]) ? clamp(1 - wide, 0, 1) : 1;
@@ -122,8 +121,7 @@ function follow(car: Vehicle, x: number, z: number, Ld: number, vt: number, lift
   const wb = car.spec.zFront - car.spec.zRear;
   const beta = Math.atan2(car.vel.dot(car.left), Math.max(Math.abs(car.speedF), 3));
   const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.07);
-  const liftK = plan ? Math.max(car.spec.autoLift, PLAN_LIFT) : car.spec.autoLift;
-  const counter = plan ? Math.max(car.spec.autoCounter, PLAN_COUNTER) : car.spec.autoCounter;
+  const liftK = plan ? PLAN_LIFT : 0, counter = plan ? PLAN_COUNTER : 0;
   const steerAngle = Math.atan((2 * wb * Math.sin(a)) / Ld) + counter * slide + car.spec.autoUndersteer * v * v * (2 * Math.sin(a)) / Ld;
   return { throttle: clamp((vt - v) * 0.5, 0, 1) * clamp(1 - liftK * Math.abs(slide), 0, 1) * lift, brake: clamp((v - vt) * 0.4, 0, 1), steer: 0, analog: true, steerAngle, autoGears: true };
 }

@@ -183,7 +183,7 @@ describe('loadGhost', () => {
 
 describe('ghost playback', () => {
   it('follows an autopilot lap between its samples, from the line at 0 to the line at the lap time', async () => {
-    const { session: s, timing, track, car, drive } = await session('drift', { flying: true });
+    const { session: s, timing, track, car, drive } = await session('lcgt3', { flying: true });
     const t: number[] = [], x: number[] = [], z: number[] = [], yaw: number[] = [];
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
     drive(200, null, () => {
@@ -198,14 +198,14 @@ describe('ghost playback', () => {
     const p = pose();
     expect(Math.abs(pastLine(track, ghostPose(g, 0, p)))).toBeLessThan(0.05);
     expect(Math.abs(pastLine(track, ghostPose(g, g.lapTime, p)))).toBeLessThan(0.05);
-    // every tick of the lap, between the 10 Hz samples (1.0 cm and 0.14 deg at worst).
+    // every tick of the lap, between the 10 Hz samples (7 cm at worst, in the GT3).
     let pos = 0, ang = 0;
     for (let k = 0; k < t.length; k++) {
       ghostPose(g, t[k], p);
       pos = Math.max(pos, Math.hypot(p.x - x[k], p.z - z[k]));
       ang = Math.max(ang, Math.abs(wrap(p.yaw - yaw[k])));
     }
-    expect(pos).toBeLessThan(0.02);
+    expect(pos).toBeLessThan(0.1);
     expect(ang).toBeLessThan((0.25 * Math.PI) / 180);
     // the delta trace agrees with the ghost: where the ghost is t seconds into its lap, the best lap's trace says t,
     // so the live delta reads zero when the car is level with it

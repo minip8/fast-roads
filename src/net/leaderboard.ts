@@ -21,9 +21,9 @@ export const CIRCUIT_KM: Record<(typeof NET_CIRCUITS)[number], number> = {
   yasmarina: 5.281, bahrain: 5.412, jeddah: 6.174,
 };
 // The highest average lap speed (km/h) a board takes for each car: well above anything the cars do (the built-in
-// autopilot's fastest, at Monza, averages 190 km/h in the F1 2026, 211 in the F1 2025, 169 in the GT3, 149 in the
-// drift car; real F1 qualifying at Monza 264), so it only catches nonsense.
-export const MAX_AVG_KMH: Record<(typeof NET_CARS)[number], number> = { lcf1: 300, lc25: 300, lcgt3: 250, drift: 230 };
+// autopilot's fastest, at Monza, averages 190 km/h in the F1 2026, 211 in the F1 2025, 169 in the GT3;
+// real F1 qualifying at Monza 264), so it only catches nonsense.
+export const MAX_AVG_KMH: Record<(typeof NET_CARS)[number], number> = { lcf1: 300, lc25: 300, lcgt3: 250 };
 
 export interface BoardRow {
   rank: number;

@@ -1,4 +1,4 @@
-import type { AnyCarSpec, CarId, CarInfo } from '../cars';
+import type { LcSpec, CarInfo } from '../cars';
 import { inPitLane, type Track, type TrackPos } from '../track';
 import type { Vehicle } from '../vehicle';
 import type { ObsConfig } from './config';
@@ -7,7 +7,7 @@ import { pitOpen } from './pitOpen';
 // The RL observation: a flat Float32 vector, track-relative so that one policy can drive any circuit and car.
 export const OBS_VERSION = 3;
 export const OBS_CLIP = 10;
-export const CAR_IDS: readonly CarId[] = ['lcf1', 'lcgt3', 'drift'];   // the one-hot's order
+export const CAR_IDS: readonly string[] = ['lcf1', 'lcgt3', 'drift'];   // the one-hot's order (a removed car keeps its slot: OBS_VERSION)
 const CURV_REF_M = 50;   // look-ahead curvature: sign(k) sqrt(|k| x CURV_REF_M), so a 50 m radius reads 1
 const WALL_FAR_M = 50;
 const WHEELS = ['fl', 'fr', 'rl', 'rr'] as const;
@@ -30,10 +30,9 @@ export interface ObsControl {
   wallContact: boolean; wallHit: number;
 }
 
-// The car's full road-wheel lock (rad), on either engine.
+// The car's full road-wheel lock (rad).
 export function steerLockOf(info: CarInfo): number {
-  const spec = info as AnyCarSpec;
-  return spec.physics === 'lc' ? (spec.config.chassis.maxRoadWheelDeg * Math.PI) / 180 : spec.steerLock;
+  return ((info as LcSpec).config.chassis.maxRoadWheelDeg * Math.PI) / 180;
 }
 
 export function observationSpec(cfg: ObsConfig): ObsEntry[] {

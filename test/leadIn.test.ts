@@ -36,7 +36,7 @@ describe('lead-in', () => {
   });
 
   it('starts again on a restart during it, and is ended by any other placement', async () => {
-    const h = await session('drift', { flying: true }), s = h.session, lead = new LeadIn(s);
+    const h = await session('lcgt3', { flying: true }), s = h.session, lead = new LeadIn(s);
     lead.begin();
     const spot = pose(s.car);
     for (let k = 0; k < 3 / DT; k++) { s.tick(lead.input(PLAYER), true); lead.afterTick(); }

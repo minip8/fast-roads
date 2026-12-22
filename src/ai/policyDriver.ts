@@ -53,7 +53,7 @@ export class PolicyDriver {
       this.steps++;
     }
     if (++this.k === c.ticksPerAction) this.k = 0;
-    c.beforeTick(car);
+    c.beforeTick();
     this.time = src.simTime + DT;
     return c.input();
   }

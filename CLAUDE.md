@@ -1,6 +1,6 @@
 # Fast Roads
 
-Browser racing game: Vite + strict TypeScript, no framework, three.js, two physics engines. `README.md` has the
+Browser racing game: Vite + strict TypeScript, no framework, three.js, LibreCorsa's physics engine. `README.md` has the
 commands. Subsystem notes are in `src/lc/`, `src/net/`, `src/ai/` and `test/` (a `CLAUDE.md` in each); read the
 one for the area you are changing.
 
@@ -25,7 +25,7 @@ one for the area you are changing.
 - Most code works in track coordinates `(s, lat)`: `projectOnTrack` / `pointAt`; `locate` also knows the pit lane.
 - Physics ticks at a fixed 120 Hz (`DT`) and is deterministic: no `Math.random`, wall clock or frame time in anything
   that reaches it. Rendering interpolates between ticks.
-- Code outside `car.ts` uses `Vehicle` / `CarInfo`, never `Car` / `CarSpec`: a car may run on either engine.
+- Code outside `lc/` uses `Vehicle` / `CarInfo`, never `LcCar` / `LcSpec`.
 - `session.car` is replaced when the player switches car, and mesh parts are swapped when a 3D model loads. Read them at
   use, never keep them.
 
@@ -37,9 +37,9 @@ one for the area you are changing.
 - `menu.ts` is the menu's shell, navigation and setup pages; `menuSettings.ts`, `menuRace.ts` and `menuRoom.ts` fill its
   panes from `menuUi.ts`'s rows. Choosing a circuit or car there only changes `Menu.draft`: `game.ts` builds the game when
   something is launched, once per page, so another circuit leaves its launch in sessionStorage and reloads.
-- `sim.ts` `Session` is the simulation (world, car, timing) shared by the game, the tests and the RL environment.
+- `sim.ts` `Session` is the simulation (cars, timing) shared by the game, the tests and the RL environment.
   `restart` puts the car at the circuit's flying start; with extra cars or proxies, `tick` switches to `stepAll`.
-- `cars.ts` holds every per-car number (its menu entry is in `carList.ts`). `car.ts` is our physics (the drift car); `lc/` is LibreCorsa's (the F1s, the GT3).
+- `cars.ts` holds every per-car number (its menu entry is in `carList.ts`). `lc/` runs them on LibreCorsa's engine.
 - `tracks.ts` lists circuits, `track.ts` builds them, `pitLane.ts` adds the real pit lane, `circuit.ts` does both.
 - `conditions.ts`: tyre wear, water, tyre heat, hybrid. `TIME_TRIAL` must stay bit-identical to no conditions at all.
 - `stage.ts` owns the scene; `timeOfDay.ts` the light; `weather.ts` layers on it and must restore every value it changed.
@@ -67,17 +67,7 @@ one for the area you are changing.
 - Never reuse a removed car's id: `loadSettings` maps the old ones to their replacements.
 - Placing scenery: always go through `clearOf`, which keeps it off every stretch and the pit lane.
 
-## Drift car tuning
+## Archive
 
-The owner drives it with the mouse: check changes with an analog driver (`mouse()` in `test/handling.test.ts`), not only
-full-lock keys.
-
-- The rear must out-grip the front at speed by ~10% (`gripRear > gripFront`) or the car spins itself under braking at 200
-  km/h. Add looseness only at low speed (`rearLoose`) or while braking and steering (`brakeKick`).
-- Looseness is sideways only and eases in and out; stepping it felt snappy.
-- `rearCatch` settles a slide at about 30 deg. Without it, more looseness meant spins.
-- Spinning rears must keep cornering force (`spinLat`) and drive (`spinDrive`): without drive a held slide bogs down.
-- `yawCap` stops the tail whipping round on direction changes. That is yaw momentum: grip, inertia and `angDamp` do not
-  fix it.
-- The rear tyre curve must barely fall past its peak (`pac.C` 1.35; at 1.6 big slides were spins).
-- `counterLock` is for keys only. Scaling a mouse user's own countersteer felt wrong.
+The drift car and our own Rapier physics are at the git tag `archive/drift-car`: `src/car.ts`, its tuning notes in this
+file.

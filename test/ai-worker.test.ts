@@ -26,7 +26,7 @@ describe('worker', () => {
     expect(hello.protocol).toBe(PROTOCOL_VERSION);
     expect(hello.game.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(hello.tracks).toContain('monaco');
-    const config = { episodeSecs: 2, reset: { tracks: ['melbourne', 'monaco'] as TrackId[], cars: ['lcf1', 'lcgt3', 'drift'] as CarId[] } };
+    const config = { episodeSecs: 2, reset: { tracks: ['melbourne', 'monaco'] as TrackId[], cars: ['lcf1', 'lcgt3', 'lc25'] as CarId[] } };
     const ready = await w.init(3, 21, config);
     expect(ready.obsSpec.length).toBe(ready.obsSize);
 
@@ -57,7 +57,7 @@ describe('worker', () => {
 
     w.sendFrame(MSG.step, 2, new Uint8Array(16));
     await expect(w.expect(MSG.stepOk)).rejects.toThrow(/expected 3 environments/);
-    expect((await w.reset({ car: 'drift', start: 'flying' })).obs.length).toBe(3 * w.D);
+    expect((await w.reset({ car: 'lcf1', start: 'flying' })).obs.length).toBe(3 * w.D);
     expect(await w.close()).toBe(0);
   }, 60_000);
 });

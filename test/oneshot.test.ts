@@ -78,7 +78,7 @@ describe('one-shot qualifying', () => {
     expect(a.mp.net.session.grid.map((id) => a.mp.net.players.get(id)!.name)).toEqual(['Ann', 'Ben']);
     room.until(() => a.mp.weekend.raceStage === 'racing', 10, 'lights out');
     for (const x of [a, b]) expect(x.mp.takeNotices().filter((n) => /Drive-through/.test(n.text))).toEqual([]);
-    const c = await room.join('Cat', 'drift');
+    const c = await room.join('Cat', 'lc25');
     room.run(0.5);
     expect(c.mp.weekend.spectator).toBe(true);
     expect(c.mp.weekend.reason).toBe(CAR_REASON.spectator);

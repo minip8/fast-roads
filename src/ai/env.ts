@@ -1,9 +1,9 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { autopilot, buildSpeedProfile } from '../autopilot';
 import { CARS, type CarId } from '../cars';
 import { DT } from '../config';
-import { createVehicle, needsReset, Session, stepPhysics } from '../sim';
+import { LcCar } from '../lc/lcCar';
+import { needsReset, Session, stepPhysics } from '../sim';
 import { loadCircuit } from '../circuit';
 import { inPitLane, pointAt, type Track, type TrackPos } from '../track';
 import { TRACKS, type TrackId } from '../tracks';
@@ -108,7 +108,7 @@ export class RaceEnv {
   private lastS = 0;
   private done = true;
 
-  // RAPIER.init() must have resolved and the config's tracks be loaded (RaceEnv.create does both).
+  // The config's tracks must be loaded (RaceEnv.create does it).
   constructor(config?: DeepPartial<EnvConfig>, seed = 0, obs?: Float32Array, info?: Float64Array) {
     this.cfg = mergeConfig(DEFAULT_CONFIG, config);
     validateConfig(this.cfg);
@@ -122,7 +122,6 @@ export class RaceEnv {
   }
 
   static async create(config?: DeepPartial<EnvConfig>, seed = 0): Promise<RaceEnv> {
-    await RAPIER.init();
     const cfg = mergeConfig(DEFAULT_CONFIG, config);
     await loadTracks(cfg.reset.tracks);
     return new RaceEnv(config, seed);
@@ -150,7 +149,7 @@ export class RaceEnv {
     this.evalMode = opts.eval ?? rc.eval;
     const flying = this.evalMode || (opts.start ?? rc.start) === 'flying' || flyDraw < rc.flyingProb;
 
-    // A session (physics world with the circuit's walls, about 10 MB) per circuit, the most recently used
+    // A session per circuit, the most recently used
     // cacheSessions of them kept
     let sess = this.sessions.get(trackId);
     if (sess) this.sessions.delete(trackId);
@@ -158,15 +157,15 @@ export class RaceEnv {
       sess = new Session(tr, this.scene, spec, def);
       for (const [id, old] of this.sessions) {
         if (this.sessions.size < cfg.cacheSessions) break;
-        old.car.destroy(); old.world.free(); this.sessions.delete(id);
+        old.car.destroy(); this.sessions.delete(id);
       }
     }
     this.sessions.set(trackId, sess);
     this.session = sess; this.track = tr; this.trackId = trackId; this.carId = carId;
     sess.car.destroy();
-    const car = createVehicle(sess.world, tr, this.scene, spec);
+    const car = new LcCar(tr, this.scene, spec);
     sess.car = car;
-    car.tc = cfg.tc; car.manual = false; car.assist = false;
+    car.tc = cfg.tc; car.manual = false;
 
     if (flying) car.placeAt(tr.L - def.startBack, 0, def.flying[carId] / 3.6);
     else {
@@ -223,8 +222,8 @@ export class RaceEnv {
     for (const f of ['lap_time', 'lap_valid', 'sector1', 'sector2', 'sector3'] as const) info[INFO[f]] = Number.NaN;
     for (let k = 0; k < this.ticksPerAction && end === END.none; k++) {
       const car = sess.car;
-      control.beforeTick(car);
-      stepPhysics(sess.world, car, sess.timing, input(), sess.simTime);
+      control.beforeTick();
+      stepPhysics(car, sess.timing, input(), sess.simTime);
       control.afterTick(car, tr);
       sess.simTime += DT;
       this.t += DT;
@@ -302,7 +301,7 @@ export class RaceEnv {
   }
 
   dispose() {
-    for (const s of this.sessions.values()) { s.car.destroy(); s.world.free(); }
+    for (const s of this.sessions.values()) { s.car.destroy(); }
     this.sessions.clear();
   }
 }

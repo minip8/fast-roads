@@ -1,7 +1,7 @@
 """Evaluation laps: one evaluation episode (the game's flying start, ending when the first timed lap is complete) per
 (track, car), all run concurrently over an EnvPool, compared with the autopilot's pinned laps (test/laps.ts).
 
-    python evaluate.py --autopilot --tracks melbourne,silverstone --cars lcf1,lcgt3,drift
+    python evaluate.py --autopilot --tracks melbourne,silverstone --cars lcf1,lcgt3
     python evaluate.py --checkpoint runs/x/policy.pt --tracks all --cars lcf1
 """
 from __future__ import annotations
@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> None:
     pinned = pinned_laps()
     split = lambda s: [x for x in re.split(r'[,\s]+', s) if x]  # noqa: E731
     tracks = sorted({t for t, _ in pinned}) if args.tracks == 'all' else split(args.tracks)
-    cars = ['lcf1', 'lcgt3', 'drift'] if args.cars == 'all' else split(args.cars)
+    cars = ['lcf1', 'lcgt3'] if args.cars == 'all' else split(args.cars)
     act_fn = None if args.autopilot else load_policy(args.checkpoint)
     t0 = time.time()
     res = evaluate_laps(act_fn, [(t, c) for t in tracks for c in cars], num_workers=args.workers,

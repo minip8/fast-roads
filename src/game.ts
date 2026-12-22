@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import type { PolicyMeta } from './ai/policy';
 import { EngineAudio } from './audio';
 import { autopilot } from './autopilot';
@@ -87,7 +86,6 @@ export async function startGame({ params, settings, live, menu, frontHost, input
   await painted();
   const [track] = await Promise.all([
     loadCircuit(def).catch((err: unknown) => { throw new StartupError('download', `${def.name} failed to load`, { cause: err }); }),
-    RAPIER.init().catch((err: unknown) => { throw new StartupError('physics', 'Rapier failed to initialise', { cause: err }); }),
   ]);
   // ?time=night (or day, dusk, or a look's id: timeOfDay.ts) shows that time of day whatever the setting (a development tool)
   const devTime = timeFromUrl(params);
@@ -106,7 +104,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     fitDevCompound(session.car);
     session.restart();
   }
-  // ?opponents=N (that many of the player's car) or ?opponents=lcgt3,drift: autopilot cars starting 30 m apart ahead
+  // ?opponents=N (that many of the player's car) or ?opponents=lcgt3,lcf1: autopilot cars starting 30 m apart ahead
   // of the player, to see car-to-car contact.
   for (const [k, id] of opponentCars(params.get('opponents'), settings.car).entries()) {
     fitDevCompound(session.addCar(CARS[id], { s: track.L - def.startBack + 30 * (k + 1) }).car);
@@ -372,7 +370,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
       if (session.car.spec.id === id) return;
       session.setCar(CARS[id]);
       if (devRace?.compound) { fitDevCompound(session.car); session.restart(); }
-      applySetting.gearbox(settings.gearbox); applySetting.tc(settings.tc); applySetting.assist(settings.assist);
+      applySetting.gearbox(settings.gearbox); applySetting.tc(settings.tc);
       hud.clearLaps(); acc = 0;
       if (rlOn) void loadRl();
       if (settings.ghost === 'auto') loadAutoLap();
@@ -382,7 +380,6 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     },
     gearbox: (v) => { session.car.manual = v === 'manual'; },
     tc: (v) => { session.car.tc = v === 'on'; },
-    assist: (v) => { session.car.assist = v === 'on'; },
     ghost: (v) => { ghost.enabled = v !== 'off'; if (v === 'auto') loadAutoLap(); },
     leadIn: (v) => { if (v === 'off' && leadIn.active) { leadIn.cancel(); session.restart(); } },
     steering: (v) => { input.setMouse(v === 'mouse'); applySetting.mouseBar(settings.mouseBar); },

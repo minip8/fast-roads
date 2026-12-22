@@ -18,7 +18,7 @@ const state = (o: Partial<CarState> = {}): CarState => {
 };
 
 const board = [{ player: 2, name: 'Zoë', car: 'lcf1', best: 116.548123, sectors: [30.1, 40.2, 46.248123], laps: 3 },
-  { player: 0, name: 'Left Early', car: 'drift', best: 158.25, sectors: [null, null, null], laps: 1 }];
+  { player: 0, name: 'Left Early', car: 'lc25', best: 158.25, sectors: [null, null, null], laps: 1 }];
 const settings: RoomSettings = { ...defaultSettings('monza'), practice: 2, practiceMinutes: 15, qualifying: 'oneShot', raceLaps: 12,
   grid: 'reversed', pitStops: 1, tyreWear: 3, weather: 'changeable', trackLimits: true, finishSecs: 90 };
 const race: SessionInfo = { phase: 'race', index: 0, stage: 'finishing', collisions: true, oneShot: false, start: 100.25, end: 700,
@@ -26,14 +26,14 @@ const race: SessionInfo = { phase: 'race', index: 0, stage: 'finishing', collisi
 const weather: WeatherInfo = { origin: 100.25, kind: 'changeable', keys: weatherKeys('changeable', 77, 0, 64) };
 const standings: Standing[] = [
   { player: 3, name: 'Zoë', car: 'lcf1', status: 'finished', grid: 0, laps: 12, time: 540.123456, penalty: 60, best: 44.5, pits: 1, invalid: 1 },
-  { player: 0, name: 'Gone', car: 'drift', status: 'dnf', grid: null, laps: 0, time: null, penalty: 0, best: null, pits: 0, invalid: 0 },
+  { player: 0, name: 'Gone', car: 'lc25', status: 'dnf', grid: null, laps: 0, time: null, penalty: 0, best: null, pits: 0, invalid: 0 },
 ];
 const samples: NetMessage[] = [
   { type: 'hello', version: PROTOCOL_VERSION, mode: 'either', token: 0, room: 'AB12', name: 'Max Ü', car: 'lcgt3', circuit: 'monza' },
-  { type: 'hello', version: PROTOCOL_VERSION, mode: 'either', token: 0, room: 'Z', name: '', car: 'drift', circuit: '' },
+  { type: 'hello', version: PROTOCOL_VERSION, mode: 'either', token: 0, room: 'Z', name: '', car: 'lc25', circuit: '' },
   { type: 'hello', version: PROTOCOL_VERSION, mode: 'create', token: 4294967295, room: 'NEW1', name: 'Host', car: 'lcf1', circuit: 'spa' },
   { type: 'welcome', version: PROTOCOL_VERSION, you: 3, token: 123456789, room: 'AB12', serverTime: 1234.5678, maxPlayers: 8, stateHz: 60,
-    host: 1, players: [{ id: 1, name: 'A', car: 'lcf1' }, { id: 3, name: 'Bé', car: 'drift' }], board, settings, session: race,
+    host: 1, players: [{ id: 1, name: 'A', car: 'lcf1' }, { id: 3, name: 'Bé', car: 'lc25' }], board, settings, session: race,
     weather, final: false, standings },
   { type: 'welcome', version: PROTOCOL_VERSION, you: 1, token: 1, room: 'Q', serverTime: 0, maxPlayers: 1, stateHz: 1,
     host: 0, players: [], board: [], settings: defaultSettings('melbourne'), session: lobbySession(0),

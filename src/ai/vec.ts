@@ -1,4 +1,3 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import type { TrackId } from '../tracks';
 import { DEFAULT_CONFIG, mergeConfig, type DeepPartial, type EnvConfig } from './config';
 import { INFO_FIELDS, loadTracks, RaceEnv, type ResetOptions } from './env';
@@ -30,7 +29,6 @@ export class VecEnv {
   }
 
   static async create(n: number, config?: DeepPartial<EnvConfig>, seed = 0): Promise<VecEnv> {
-    await RAPIER.init();
     const cfg = mergeConfig(DEFAULT_CONFIG, config);
     await loadTracks(cfg.reset.tracks);
     return new VecEnv(n, cfg, seed);

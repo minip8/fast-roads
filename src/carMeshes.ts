@@ -302,59 +302,6 @@ function extrude(sh: THREE.Shape, width: number, bevel: number) {
   return g.rotateY(-Math.PI / 2).translate((width - 2 * bevel) / 2, 0, 0);
 }
 
-// Rear-drive coupe. Origin is the centre of mass (0.45 m above the road); wheel centres sit at y = -0.12.
-export function buildDriftMesh(spec: CarInfo): CarMesh {
-  const root = new THREE.Group(), bodyGroup = new THREE.Group();
-  root.add(bodyGroup);
-  const body = mat({ color: 0xf2f4f7, roughness: 0.3, metalness: 0.1 });
-  const dark = mat({ color: 0x16181c, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.35 });
-  const glass = mat({ color: 0x1b2633, roughness: 0.08, metalness: 0.6, envMapIntensity: 1, transparent: true, opacity: 0.45, depthWrite: false });
-  const accent = mat({ color: 0xff6a13, roughness: 0.35, metalness: 0.2 });
-  const { add, done } = parts(bodyGroup);
-
-  const lower = profile([[-2.16, -0.22], [-2.08, -0.3], [2.05, -0.3], [2.2, -0.15], [2.2, 0.05], [2.12, 0.2], [0.75, 0.36], [-1.5, 0.38], [-2.06, 0.36], [-2.18, 0.2]],
-    [spec.zRear, spec.zFront], { y: -0.12, r: 0.37, bottom: -0.3 });
-  add(extrude(lower, 1.64, 0.05), body, 0, 0, 0);
-  const cabin = new THREE.Shape([new THREE.Vector2(0.78, 0.35), new THREE.Vector2(-0.05, 0.74), new THREE.Vector2(-0.95, 0.74), new THREE.Vector2(-1.52, 0.37)]);
-  add(extrude(cabin, 1.38, 0.04), glass, 0, 0, 0);
-  add(B(1.3, 0.035, 0.92), body, 0, 0.755, -0.5);
-  for (const s of [-1, 1]) {
-    add(B(0.05, 0.05, 0.9), body, s * 0.66, 0.555, 0.36, 0.44);
-    add(B(0.06, 0.05, 0.66), body, s * 0.67, 0.56, -1.23, -0.58);
-    add(B(0.04, 0.08, 0.13), body, s * 0.8, 0.43, 0.62);
-  }
-  add(B(0.32, 0.012, 0.92), accent, 0, 0.776, -0.5);
-  add(B(1.3, 0.12, 0.5), dark, 0, 0.35, 0.35);
-  add(B(1.26, 0.01, 0.9), dark, 0, 0.732, -0.5);
-  add(B(0.3, 0.12, 0.1), dark, -0.36, 0.45, 0.22);
-  add(B(0.32, 0.018, 0.13), dark, -0.36, 0.52, 0.225);
-  add(B(0.13, 0.03, 0.02), dark, -0.36, 0.544, 0.175);
-  add(B(0.24, 0.03, 0.5), dark, 0, 0.3, -0.2);
-  // right-hand drive (x is left)
-  const cockpit = addDriver(bodyGroup, add, { x: -0.36, head: [0.6, -0.45], helmet: 0xff6a13, suit: 0x23272e, shoulder: [-0.2, 0.02],
-    wheel: { y: 0.38, z: -0.03, rake: 0.4, r: 0.18, kind: 'round' }, ratio: 9, look: 0.35 });
-  // the shift light is a pod on top of the hood, where it shows over the wheel's rim
-  cockpit.screen = buildScreen('cluster', { x: -0.36, y: 0.452, z: 0.16, w: 0.23, h: 0.09, tilt: 0.15 }, { x: -0.36, y: 0.553, z: 0.1645, w: 0.12, h: 0.0094 });
-  bodyGroup.add(cockpit.screen.mesh);
-  add(B(0.32, 0.012, 1.3), accent, 0, 0.29, 1.44, 0.116);
-  add(B(1.74, 0.04, 0.26), dark, 0, -0.3, 2.08);
-  add(B(0.9, 0.09, 0.02), dark, 0, -0.05, 2.205);
-  add(B(1.6, 0.1, 0.16), dark, 0, -0.26, -2.12);
-  for (const s of [-1, 1]) add(B(0.06, 0.07, 1.8), dark, s * 0.83, -0.28, 0);
-  add(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), dark, 0.5, -0.24, -2.2, Math.PI / 2);
-  add(B(1.54, 0.05, 0.32), body, 0, 0.41, -2.0, 0.28);
-  const headMat = new THREE.MeshStandardMaterial({ color: 0x777766, emissive: 0xfff4d0, emissiveIntensity: 0.6 });
-  for (const s of [-1, 1]) add(B(0.34, 0.07, 0.03), headMat, s * 0.56, 0.135, 2.172, -0.49);
-  done();
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 0.4 });
-  const tails = [-1, 1].map((s) => {
-    const t = new THREE.Mesh(B(0.4, 0.08, 0.03), tailMat); t.position.set(s * 0.54, 0.1, -2.185); bodyGroup.add(t); return t;
-  });
-  const brakeLight = tails[1];   // both lights share tailMat, so lighting one lights both
-  const wheels = buildWheels(root, spec, { rim: 0xb8bec6 });
-  return carMesh(root, wheels, brakeLight, cockpit);
-}
-
 export function buildGt3Mesh(spec: CarInfo, paint: Paint, model?: CarModelDef): CarMesh {
   const root = new THREE.Group(), bodyGroup = new THREE.Group();
   root.add(bodyGroup);

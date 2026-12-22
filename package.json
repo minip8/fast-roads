@@ -19,7 +19,6 @@
     "tracks:flying": "vitest run --project unit test/flying.test.ts"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "0.19.3",
     "three": "0.185.1",
     "ws": "8.22.1"
   },

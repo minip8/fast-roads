@@ -6,7 +6,7 @@ import { tyreBand } from '../src/tyreHud';
 
 describe('time trial', () => {
   it('is the default, wears nothing and plans with the dry grip', async () => {
-    for (const id of ['lcf1', 'lcgt3', 'drift'] as const) {
+    for (const id of ['lcf1', 'lcgt3'] as const) {
       const h = await session(id, { flying: true });
       expect(h.session.conditions).toEqual(TIME_TRIAL);
       expect(h.car.compound).toBe(h.car.compounds[0]);

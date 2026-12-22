@@ -1,18 +1,12 @@
-import * as THREE from 'three';
-import { Car } from '../car';
-import { G_WALL } from '../config';
 import { LcCar } from '../lc/lcCar';
 import type { VehicleInputs } from '../lc/vendor/sim/f12026-car/VehiclePhysics';
 import type { Vehicle } from '../vehicle';
 
-// Barrier contact per physics tick, for the RL environment's reward and observation, read from whichever engine
-// drives the car and never acted on.
-const _v = new THREE.Vector3(), _r = new THREE.Vector3();
+// Barrier contact per physics tick, for the RL environment's reward and observation, never acted on.
 const owner = new WeakMap<object, WallSensor>();
 
 export class WallSensor {
   contact = false; hit = 0;
-  private readonly preVel = new THREE.Vector3(); private readonly preAngv = new THREE.Vector3();
   private lcContact = false; private lcHit = 0;
 
   // After a placement: hook a LibreCorsa engine's steps.
@@ -31,40 +25,9 @@ export class WallSensor {
     };
   }
 
-  beforeTick(car: Vehicle) {
+  beforeTick() {
     this.lcContact = false; this.lcHit = 0;
-    this.preVel.copy(car.vel); this.preAngv.copy(car.angv);
   }
 
-  afterTick(car: Vehicle) {
-    if (car instanceof Car) this.readRapier(car);
-    else { this.contact = this.lcContact; this.hit = this.lcHit; }
-  }
-
-  private readRapier(car: Car) {
-    let touch = false, hit = 0;
-    const b = car.body, w = car.world, pos = car.pos;
-    for (let k = 0, n = b.numColliders(); k < n; k++) {
-      const c = b.collider(k);
-      w.contactPairsWith(c, (o) => {
-        if (!((o.collisionGroups() >>> 16) & G_WALL)) return;
-        w.contactPair(c, o, (m) => {
-          let pushed = false;
-          for (let i = 0, nc = m.numContacts(); i < nc; i++) if (m.contactImpulse(i) > 0) pushed = true;
-          if (!pushed) return;
-          touch = true;
-          // the normal into the wall: the wall cuboid's centre lies behind its face
-          const nm = m.normal(), wc = o.translation();
-          const sgn = (wc.x - pos.x) * nm.x + (wc.z - pos.z) * nm.z < 0 ? -1 : 1;
-          const ns = m.numSolverContacts();
-          for (let i = 0; i < Math.max(1, ns); i++) {
-            const p = ns > 0 ? m.solverContactPoint(i) : pos;
-            _v.copy(this.preAngv).cross(_r.set(p.x - pos.x, p.y - pos.y, p.z - pos.z)).add(this.preVel);
-            hit = Math.max(hit, sgn * (_v.x * nm.x + _v.y * nm.y + _v.z * nm.z));
-          }
-        });
-      });
-    }
-    this.contact = touch; this.hit = hit;
-  }
+  afterTick() { this.contact = this.lcContact; this.hit = this.lcHit; }
 }

@@ -7,7 +7,7 @@ import { VecEnv } from '../src/ai/vec';
 import { inPitLane, pointAt } from '../src/track';
 import { TRACKS } from '../src/tracks';
 
-const ALL: CarId[] = ['lcf1', 'lcgt3', 'drift'];
+const ALL: CarId[] = ['lcf1', 'lcgt3'];
 const env = (config: DeepPartial<EnvConfig> = {}, seed = 1) => RaceEnv.create(config, seed);
 const at = (e: RaceEnv, name: string) => e.obs[e.spec.findIndex((s) => s.name === name)];
 const actions = (seed: number) => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 31 - 1; }; };
@@ -34,7 +34,7 @@ describe('observation', () => {
       expect(at(e, 'heading_cos')).toBeGreaterThan(0.999);
       expect(Math.abs(at(e, 'lat_norm'))).toBeLessThan(0.05);
       expect(at(e, 'wheel_fl_asphalt') + at(e, 'wheel_rr_asphalt')).toBe(2);
-      expect(at(e, 'tyres_present')).toBe(car === 'drift' ? 0 : 1);
+      expect(at(e, 'tyres_present')).toBe(1);
       expect(at(e, 'battery_present')).toBe(car === 'lcf1' ? 1 : 0);
       expect(at(e, 'flaps_fitted')).toBe(car === 'lcf1' ? 1 : 0);
       expect(at(e, 'gear')).toBeGreaterThan(0);
@@ -154,7 +154,7 @@ describe('episode ends', () => {
 
 describe('vector environment', () => {
   it('resets an environment whose episode ended, keeping its final observation and info', async () => {
-    const cfg = { episodeSecs: 1, reset: { cars: ['lcgt3', 'drift'] as CarId[] } };
+    const cfg = { episodeSecs: 1, reset: { cars: ['lcgt3', 'lcf1'] as CarId[] } };
     const v = await VecEnv.create(2, cfg, 11);
     await v.reset({ start: 'flying' });
     const solo = await env(cfg, 12);

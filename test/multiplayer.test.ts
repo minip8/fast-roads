@@ -192,11 +192,11 @@ describe('multiplayer sessions over the emulated network', () => {
     const room = new Room();
     const a = await room.join('Alice', 'lcgt3', { flying: false, driver: coast });
     room.settle();
-    const b = await room.join('Bob', 'drift', { flying: false, driver: full });
+    const b = await room.join('Bob', 'lcgt3', { flying: false, driver: full });
     room.settle();
     expect(a.mp.takeNotices().map((n) => n.text)).toContain('Bob joined');
     const pb = flags(a, b);
-    expect(pb.spec?.id).toBe('drift');
+    expect(pb.spec?.id).toBe('lcgt3');
     // Bob drives a short lap: put on the track just before each timing line in turn, 2 s apart
     const tr = b.s.track, lines = b.s.timing.lines;
     for (const k of [0, 1, 2, 0]) {

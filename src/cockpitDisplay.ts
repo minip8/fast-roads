@@ -10,7 +10,7 @@ import type { Vehicle } from './vehicle';
 // The cockpit's live instruments, seen from the Driver camera: a screen and a row of shift lights, both drawn on one
 // canvas per car that textures one unlit mesh (one draw call).
 type SpeedUnit = 'kmh' | 'mph';
-export type ScreenStyle = 'f1' | 'gt3' | 'cluster';
+export type ScreenStyle = 'f1' | 'gt3';
 
 const REDRAW_HZ = 30;
 const AID_HOLD = 0.3;   // s a TC / ABS light stays lit after the aid last cut in (it works in pulses)
@@ -21,7 +21,6 @@ interface Layout { w: number; h: number; ledH: number; leds: number }
 const LAYOUTS: Record<ScreenStyle, Layout> = {
   f1: { w: 512, h: 256, ledH: 40, leds: 15 },
   gt3: { w: 512, h: 384, ledH: 40, leds: 10 },
-  cluster: { w: 512, h: 200, ledH: 40, leds: 7 },
 };
 
 // In its parent's frame: centre, size (m), facing -z (the driver), its top leaning `tilt` rad away (towards +z).
@@ -180,8 +179,7 @@ function drawDisplay(ctx: CanvasRenderingContext2D, style: ScreenStyle, v: DashV
   ctx.save();
   ctx.translate(0, L.ledH);
   if (style === 'f1') drawF1(ctx, v, L, unit);
-  else if (style === 'gt3') drawGt3(ctx, v, L, spec, unit);
-  else drawCluster(ctx, v, L, spec, unit);
+  else drawGt3(ctx, v, L, spec, unit);
   ctx.restore();
 }
 
@@ -202,7 +200,7 @@ function lamp(ctx: CanvasRenderingContext2D, label: string, x: number, y: number
 // The tyres while they wear: the compound's letter on its colour, and the tread left on the most worn one (amber
 // from half, red from a fifth, as the HUD's tiles).
 function tyreBox(ctx: CanvasRenderingContext2D, v: DashValues, x: number, y: number, w: number, h: number, size: number) {
-  const id = COMPOUND_IDS[v.compound], letter = id === 'allweather' ? 'A' : id ? id[0].toUpperCase() : '?';
+  const id = COMPOUND_IDS[v.compound], letter = id ? id[0].toUpperCase() : '?';
   box(ctx, x, y, w, h);
   ctx.fillStyle = id ? COMPOUND_COLOURS[id] : C.dim;
   ctx.beginPath(); ctx.arc(x + h / 2 + 2, y + h / 2, h / 2 - 6, 0, Math.PI * 2); ctx.fill();
@@ -210,8 +208,7 @@ function tyreBox(ctx: CanvasRenderingContext2D, v: DashValues, x: number, y: num
   text(ctx, v.tyre + '%', x + w - 8, y + h / 2 + 2, size, v.tyre > 50 ? C.text : v.tyre > 20 ? C.amber : C.red, 'right');
 }
 
-// LED colours by style: the F1's 5 green, 5 red, 5 blue (as the HUD's); the GT3's green, amber, red; the drift car's
-// shift light green to red.
+// LED colours by style: the F1's 5 green, 5 red, 5 blue (as the HUD's); the GT3's green, amber, red.
 function ledColour(style: ScreenStyle, k: number, n: number) {
   const f = k / n;
   if (style === 'f1') return f < 1 / 3 ? C.green : f < 2 / 3 ? C.red : C.blue;
@@ -283,32 +280,3 @@ function drawGt3(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, spec: 
   ctx.fillStyle = C.red; ctx.fillRect(70, py + ph / 2 + 4, (w - 84) * v.brake / 10, ph / 2 - 12);
 }
 
-// Drift car cluster: a tachometer on the left, gear in the middle, speed on the right, lap time and lamps below.
-function drawCluster(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, spec: CarInfo, unit: SpeedUnit) {
-  const w = L.w;
-  // tachometer: 0..redline+500 over 240 deg, red from the redline, a needle and the thousands
-  const cx = 104, cy = 108, r = 94, top = Math.ceil((spec.redline + 500) / 1000) * 1000;
-  const ang = (rpm: number) => Math.PI * (0.75 + 1.5 * clamp(rpm / top, 0, 1));
-  ctx.lineWidth = 12;
-  ctx.strokeStyle = C.off; ctx.beginPath(); ctx.arc(cx, cy, r - 8, ang(0), ang(top)); ctx.stroke();
-  ctx.strokeStyle = C.red; ctx.beginPath(); ctx.arc(cx, cy, r - 8, ang(spec.redline), ang(top)); ctx.stroke();
-  ctx.strokeStyle = C.amber; ctx.beginPath(); ctx.arc(cx, cy, r - 8, ang(0), ang(Math.min(v.rpm, spec.redline))); ctx.stroke();
-  for (let k = 0; k <= top / 1000; k++) {
-    const a = ang(k * 1000);
-    text(ctx, String(k), cx + Math.cos(a) * (r - 34), cy + Math.sin(a) * (r - 34), 22, k * 1000 >= spec.redline ? C.red : C.label);
-  }
-  const a = ang(v.rpm);
-  ctx.strokeStyle = C.red; ctx.lineWidth = 6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx - Math.cos(a) * 12, cy - Math.sin(a) * 12); ctx.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)); ctx.stroke();
-  ctx.lineCap = 'butt';
-  ctx.fillStyle = C.frame; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
-  text(ctx, 'x1000', cx, cy + 48, 18, C.label);
-  if (v.tyre >= 0) tyreBox(ctx, v, cx - 50, cy + 66, 100, 26, 20);
-  box(ctx, 212, 4, 116, 150);
-  text(ctx, gearText(v.gear), 270, 86, 150, v.lights === L.leds ? C.red : C.text);
-  text(ctx, String(v.speed), w - 8, 86, 96, C.text, 'right');
-  text(ctx, UNIT_LABEL[unit], w - 8, 138, 24, C.label, 'right');
-  text(ctx, lapText(v.lap), 270, 180, 34, v.valid || v.lap < 0 ? C.text : C.red);
-  lamp(ctx, v.tc ? 'TC' : 'TC OFF', 344, 152, 80, 44, v.tc === 2, C.amber, v.tc ? 28 : 20);
-  lamp(ctx, 'ABS', 428, 152, 80, 44, v.abs === 2, C.amber, 28);
-}

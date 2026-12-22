@@ -68,7 +68,7 @@ describe('relay and clients over the emulated network', () => {
     const a = w.join('Alice', 'lcf1', 'TEST', 'monza');
     w.run(0.5);
     const b = w.join('Bob', 'lcgt3', 'test', 'spa');
-    const c = w.join('  Carla\u0000‮  ', 'drift');
+    const c = w.join('  Carla\u0000‮  ', 'lc25');
     w.run(3);
     for (const e of [a, b, c]) {
       expect(e.c.status).toBe('joined');

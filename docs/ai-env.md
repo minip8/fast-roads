@@ -1,8 +1,7 @@
 # RL environment and worker protocol
 
 A reinforcement-learning environment over the game's own simulation, for training a time-trial driver: one car on
-an empty circuit, any of the 24 circuits, cars `lcf1` (2026 F1, LibreCorsa engine), `lcgt3` (GT3, LibreCorsa engine)
-and `drift` (rear-drive coupe, the game's own Rapier physics). This document is the reference for writing a trainer
+an empty circuit, any of the 24 circuits, cars `lcf1` (2026 F1), `lc25` (2025 F1) and `lcgt3` (GT3). This document is the reference for writing a trainer
 against it; nothing else is needed.
 
 - `src/ai/`: the environment, in the game's TypeScript (it changes with the physics, in the same commits).
@@ -37,7 +36,7 @@ track's road, the autopilot never turns into the lane.
     node ai/client.mjs 4 200       # reference client: 4 envs, 200 random steps
     node ai/bench.mjs              # throughput per car, reset cost, scaling with processes
 
-`build/env/worker.mjs` needs only Node.js 22 or later (it bundles three.js, Rapier with its WebAssembly inline, and
+`build/env/worker.mjs` needs only Node.js 22 or later (it bundles three.js and
 every circuit's data); it can be copied anywhere. `build/` is git-ignored. Rebuild after every change to the game
 (the worker reports the commit it was built from, and whether the tree had uncommitted changes then). Start about
 one worker per physical CPU core, each hosting several environments (`numEnvs`): see Throughput.
@@ -45,8 +44,7 @@ one worker per physical CPU core, each hosting several environments (`numEnvs`):
 ## The environment
 
 One episode is one car driving one circuit. Each **step** holds one action for `120 / actionHz` physics ticks
-(default 20 Hz: 6 ticks of 1/120 s). Every tick is the game's own `stepPhysics` (car physics, Rapier world for the
-drift car, lap timing), the same code the game loop and the pinned lap tests run; `Session.tick`'s automatic resets
+(default 20 Hz: 6 ticks of 1/120 s). Every tick is the game's own `stepPhysics` (car physics, lap timing), the same code the game loop and the pinned lap tests run; `Session.tick`'s automatic resets
 (a stuck autopilot, a car on its roof) are not used: those situations end the episode instead (terminated), so the
 car is never moved behind the learner's back.
 
@@ -63,15 +61,13 @@ In `delta` mode (`actionMode: 'delta'`) each value is a change of that command p
 deltaScale[i]`, clamped to [-1, 1] (defaults `deltaScale` [0.25, 0.5]). Either way the command reaching the car is
 slew-limited per tick: steering by `steerRate` full locks per second (default 3: centre to full lock in 0.33 s),
 the pedal axis by `pedalRate` per second (default 0: none). Gears are automatic. Traction control is on by default
-(`tc`); ABS is always on, on every car (neither engine has a way to turn it off).
+(`tc`); ABS is always on, on every car (the engine has no way to turn it off).
 
 **How steering reaches the car**: as a road-wheel angle, `command x lock`, through `DriveInput.steerAngle`, the path
-the autopilot uses; the environment does the rate limiting itself. That path goes straight to the road wheels on
-both engines (on the drift car the physics adds its own 6 rad/s limit, which the env's limit stays under), so all
-three cars get the same, linear control: a share of full lock, with the same slew. Full lock is the car's physical
-lock: lcf1 19.3 deg, lcgt3 25.4 deg, drift 51.6 deg (0.9 rad: its travel includes opposite lock). The game's
-analog/keyboard paths were not used because they shape the input differently per engine (the drift car scales lock
-down with speed, LibreCorsa's keyboard path has its own steering assist, its analog path ramps the pedals).
+the autopilot uses; the environment does the rate limiting itself. That path goes straight to the road wheels, so every
+car gets the same, linear control: a share of full lock, with the same slew. Full lock is the car's physical
+lock: lcf1 19.3 deg, lcgt3 25.4 deg. The game's
+analog/keyboard paths were not used because they shape the input (the keyboard path has its own steering assist, the analog path ramps the pedals).
 The useful range at speed is small (at 220 km/h the tyres peak at about 0.27 of the F1's lock), so a policy needs
 fine control near 0. Pedals reach the engines as given (no pedal ramps) and the aids then act on them.
 
@@ -143,9 +139,8 @@ does are never used by the environment.
 
 Every environment runs the time trial's conditions (`TIME_TRIAL`: no tyre wear, a dry track, no hybrid
 deployment, so the F1 runs on its engine alone, and the tyres' heat held at the optimum: every tread node, gas and rim
-at the centre of the compound's window and the hot pressure at its optimum, after every engine step). Each reset builds a **fresh car** on the chosen circuit: a new engine instance for the LibreCorsa cars (full
-battery and fuel, brake discs at their start temperature, the tyres at that optimum; no lap energy used), a new Rapier body for the drift
-car; lap timing cleared (no best times either: the worker keeps none); every controller state (targets, slew
+at the centre of the compound's window and the hot pressure at its optimum, after every engine step). Each reset builds a **fresh car** on the chosen circuit: a new engine instance (full
+battery and fuel, brake discs at their start temperature, the tyres at that optimum; no lap energy used); lap timing cleared (no best times either: the worker keeps none); every controller state (targets, slew
 state, previous action, stuck timer, progress) zeroed. The physics world of a circuit (walls) is built once and kept
 for the next episode there (`cacheSessions` = 2 circuits per environment, ~10 MB each). Episodes are independent of
 what ran before (checked: an episode is bit-identical whether or not other episodes ran first).
@@ -207,7 +202,7 @@ Closing the worker's stdin ends it too.
 | 0x7F | CLOSE | client -> worker | none; the worker exits (status 0) without replying |
 
 **HELLO**: `{ protocol: 1, game: { commit, dirty, builtAt }, physicsHz: 120, tracks: [24 ids], cars: ["lcf1",
-"lcgt3", "drift"], defaultConfig: {...}, infoFields: [...], endReasons: [...], obsVersion }`. Check `protocol` and
+"lc25", "lcgt3"], defaultConfig: {...}, infoFields: [...], endReasons: [...], obsVersion }`. Check `protocol` and
 `game.commit`/`dirty` (the build the trainer trained against).
 
 **INIT**: creates N environments (1 to 4096; send INIT again to replace them). `config` is a partial config merged
@@ -258,8 +253,7 @@ error.
 
 ## Throughput
 
-Peaks at one worker process per physical core, each hosting several environments: about 600 steps a second per process for
-the LibreCorsa cars and 280 for the drift car (Ryzen 5 5600G). A step costs far more than a message.
+Peaks at one worker process per physical core, each hosting several environments: about 600 steps a second per process (Ryzen 5 5600G). A step costs far more than a message.
 
 ## Trained policies in the game
 

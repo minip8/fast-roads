@@ -77,10 +77,10 @@ export class Controller {
     return inp;
   }
 
-  beforeTick(car: Vehicle) { this.walls.beforeTick(car); }
+  beforeTick() { this.walls.beforeTick(); }
   afterTick(car: Vehicle, tr: Track) {
     const w = this.walls;
-    w.afterTick(car);
+    w.afterTick();
     this.contact ||= w.contact;
     if (w.hit > this.hit) this.hit = w.hit;
     projectOnTrack(tr, car.pos.x, car.pos.z, this.proj.i, this.proj);

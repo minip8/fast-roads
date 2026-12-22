@@ -8,7 +8,7 @@ import { DEF, distXZ, full, Room } from './weekendRoom';
 describe('a race weekend in the game', () => {
   test('practice, qualifying sets the grid, a race on the grid, laps, a pit stop, a recovery, the finish', async () => {
     const room = new Room();
-    const alice = await room.join('Alice', 'lcf1', 'create'), bob = await room.join('Bob', 'lcgt3'), cy = await room.join('Cy', 'drift');
+    const alice = await room.join('Alice', 'lcf1', 'create'), bob = await room.join('Bob', 'lcgt3'), cy = await room.join('Cy', 'lc25');
     const all = [alice, bob, cy];
     room.run(0.5);
     for (const c of all) expect(c.mp.players.size).toBe(2);
@@ -123,7 +123,7 @@ describe('a race weekend in the game', () => {
     }
     // the time trial's best times were never touched; the weekend's laps went under their own keys
     for (const c of all) expect(localStorage.getItem(DEF.storeKey + c.s.car.spec.storeKey)).toBeNull();
-    expect(localStorage.getItem(DEF.storeKey + '.drift.mp')).not.toBeNull();
+    expect(localStorage.getItem(DEF.storeKey + '.lc25.mp')).not.toBeNull();
     alice.mp.close();
     expect(alice.s.timing.pitLaneInvalid).toBe(true);   // (a lap through the lane is the time trial's no lap again)
     expect(alice.s.conditions.wearScale).toBe(0);

@@ -38,7 +38,7 @@ def random_actions(rng: np.random.Generator, n: int) -> np.ndarray:
 
 
 def test_autopilot_reproduces_pinned_melbourne_laps():
-    combos = [('melbourne', 'lcf1'), ('melbourne', 'lcgt3'), ('melbourne', 'drift')]
+    combos = [('melbourne', 'lcf1'), ('melbourne', 'lcgt3'), ('melbourne', 'lc25')]
     res = evaluate_laps(None, combos, num_workers=3)
     pinned = pinned_laps()
     assert pinned[('melbourne', 'lcf1')] == 116.548
@@ -140,10 +140,10 @@ def test_auto_reset_bookkeeping():
 
 
 def test_reset_options_per_env_and_seed_offset():
-    cfg = {'reset': {'tracks': ['melbourne', 'monaco'], 'cars': ['lcf1', 'drift']}}
+    cfg = {'reset': {'tracks': ['melbourne', 'monaco'], 'cars': ['lcf1', 'lcgt3']}}
     with EnvPool(2, 2, cfg, seed=1) as pool:
         it, ic = pool.info_index['track_index'], pool.info_index['car_index']
-        want = [('monaco', 'drift'), ('melbourne', 'lcf1'), None, ('monaco', 'lcf1')]
+        want = [('monaco', 'lcgt3'), ('melbourne', 'lcf1'), None, ('monaco', 'lcf1')]
         _, info = pool.reset([None if w is None else {'track': w[0], 'car': w[1]} for w in want])
         for g, w in enumerate(want):
             if w:

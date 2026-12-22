@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presetOf, PRESETS, raceSettings, ROOM_FIELDS, tyreLaps, tyreLifeShort, withPreset } from '../src/lobby';
+import { presetOf, PRESETS, raceSettings, ROOM_FIELDS, tyreLaps, withPreset } from '../src/lobby';
 import { defaultSettings, normaliseSettings, type RoomSettings, SETTING_RANGES } from '../src/net';
 import { decodeMessage, encodeMessage } from '../src/net/protocol';
 import { TRACKS, type TrackId } from '../src/tracks';
@@ -44,16 +44,12 @@ describe('presets', () => {
   it('wear the tyres so the race wants the stops they make every car stop, at every circuit', () => {
     // (life of the race tyre as a share of the race: README's numbers through a stint model, lobby.ts presets)
     const bounds: Record<number, [number, number]> = { 0: [1.15, 1.75], 1: [0.5, 0.85], 2: [0.35, 0.6] };
-    for (const p of PRESETS) for (const id of CIRCUITS) for (const car of ['lcf1', 'lcgt3', 'drift']) {
+    for (const p of PRESETS) for (const id of CIRCUITS) for (const car of ['lcf1', 'lcgt3']) {
       const s = withPreset({ ...defaultSettings(id), car }, p), N = s.raceLaps, k = s.pitStops;
       const [lo, hi] = bounds[k];
       const slick = tyreLaps(p.tyre, s.tyreWear, id);
       expect(slick / N, `${p.id} at ${id}`).toBeGreaterThanOrEqual(lo);
       expect(slick / N, `${p.id} at ${id}`).toBeLessThanOrEqual(hi);
-      const one = tyreLaps('allweather', s.tyreWear, id);   // the drift car's one tyre: enough sets for the stops, not fewer
-      expect(one * (k + 1)).toBeGreaterThan(N);
-      if (k > 0) expect(one).toBeLessThan(N * 1.25);
-      if (car === 'drift') expect(tyreLifeShort(s)).toMatch(/^Tyres ~/);
     }
     expect(PRESETS.map((p) => [p.id, p.settings.raceLaps, p.settings.pitStops])).toEqual(
       [['quick', 5, 0], ['sprint', 8, 0], ['gp', 15, 1], ['endurance', 25, 2], ['wet', 10, 0]]);

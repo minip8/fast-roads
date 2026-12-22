@@ -16,7 +16,7 @@ only the baseline), against the environment worker of `docs/ai-env.md`, and inst
 ## Where it stands
 
 `public/ai/` holds a GT3 specialist for each of the 24 circuits, but none is listed in `policies.json`: they were trained
-before the physics engine was updated and need retraining (`docs/ai-env.md`). There is nothing for the F1 or the drift car.
+before the physics engine was updated and need retraining (`docs/ai-env.md`). There is nothing for the F1s.
 
 The last round (smoothness) continued each circuit's run for 4.5M steps, about 45 minutes a circuit, with:
 

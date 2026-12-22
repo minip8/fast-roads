@@ -1,6 +1,4 @@
-import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
-import { GRAVEL_W, G_GROUND, G_WALL, KERB_W, LIMIT_TOL_NO_KERB, S_ASPHALT, S_GRASS, S_GRAVEL, S_KERB, groups } from './config';
+import { GRAVEL_W, KERB_W, LIMIT_TOL_NO_KERB, S_ASPHALT, S_GRASS, S_GRAVEL, S_KERB } from './config';
 import type { CarId } from './cars';
 import { laneAt, laneLapS, type LanePos, type PitLane } from './pitLane';
 import { dilate, lerp, removeShortRuns, smoothClosed, wrapI } from './util';
@@ -231,51 +229,10 @@ export function wheelGround(tr: Track, x: number, z: number, hint: number, p: Tr
   return trackLimitOut(tr, p.i, p.lat);
 }
 
-// Walls as static cuboid colliders, one per spline segment per side, and the pit lane's walls.
-export function buildTrackColliders(tr: Track, world: RAPIER.World): number {
-  world.createCollider(RAPIER.ColliderDesc.cuboid(5000, 1, 5000).setTranslation(0, -1, 0)
-    .setFriction(0.6).setCollisionGroups(groups(G_GROUND, 0xffff)));
-  let count = 0;
-  for (const side of [1, -1]) {
-    const off = side > 0 ? tr.barL : tr.barR, valid = side > 0 ? tr.barLValid : tr.barRValid;
-    for (let i = 0; i < tr.N; i++) {
-      const j = (i + 1) % tr.N;
-      if (!valid[i] || !valid[j]) continue;
-      const ax = tr.X[i] + tr.NX[i] * side * (off[i] + 0.3), az = tr.Z[i] + tr.NZ[i] * side * (off[i] + 0.3);
-      const bx = tr.X[j] + tr.NX[j] * side * (off[j] + 0.3), bz = tr.Z[j] + tr.NZ[j] * side * (off[j] + 0.3);
-      const len = Math.hypot(bx - ax, bz - az);
-      if (len < 0.01) continue;
-      const yaw = Math.atan2(bx - ax, bz - az);
-      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-      world.createCollider(RAPIER.ColliderDesc.cuboid(0.3, 0.8, len / 2 + 0.08)
-        .setTranslation((ax + bx) / 2, 0.8, (az + bz) / 2).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-        .setFriction(0.25).setRestitution(0.15).setCollisionGroups(groups(G_WALL, 0xffff)));
-      count++;
-    }
-  }
-  if (tr.pit) for (const [pl, inward] of laneWalls(tr.pit)) count += polylineColliders(world, pl, inward);
-  return count;
-}
-
 // The pit lane's walls as (polyline, the side its solid is on: +1 left of the polyline's direction, -1 right, 0 both):
 // the pit wall's lane face (solid towards the track) and track face (towards the lane), the far wall (solid beyond the
 // lane), the short joins to the barrier (thin, both sides).
 export function laneWalls(l: PitLane): [Float64Array, 1 | -1 | 0][] {
   const s = l.side;
   return [[l.walls.lane, (-s) as 1 | -1], [l.walls.track, s], [l.walls.outer, s], ...l.walls.joins.map((j) => [j, 0] as [Float64Array, 0])];
-}
-const THICK = 0.25;
-function polylineColliders(world: RAPIER.World, pl: Float64Array, side: 1 | -1 | 0): number {
-  let count = 0;
-  for (let j = 0; j + 3 < pl.length; j += 2) {
-    const ax = pl[j], az = pl[j + 1], bx = pl[j + 2], bz = pl[j + 3], len = Math.hypot(bx - ax, bz - az);
-    if (len < 0.01) continue;
-    const nx = (bz - az) / len, nz = -(bx - ax) / len, o = side * THICK / 2;   // (nx, nz): the segment's left normal
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(bx - ax, bz - az));
-    world.createCollider(RAPIER.ColliderDesc.cuboid(THICK / 2, 0.8, len / 2 + 0.05)
-      .setTranslation((ax + bx) / 2 + nx * o, 0.8, (az + bz) / 2 + nz * o).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-      .setFriction(0.25).setRestitution(0.15).setCollisionGroups(groups(G_WALL, 0xffff)));
-    count++;
-  }
-  return count;
 }

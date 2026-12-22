@@ -73,20 +73,20 @@ export function conditionsFromUrl(params: URLSearchParams): { conditions: Partia
   return { conditions, compound: isCompoundId(c) ? c : undefined };
 }
 
-export type CompoundId = 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet' | 'allweather';
+export type CompoundId = 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet';
 
 export interface Compound {
   readonly id: CompoundId;
   readonly name: string;             // as the car's data names it ("Soft", "GT3 Soft", "Full Wet", ...)
-  readonly letter: string;           // S M H I W, A for the drift car's all-weather tyre
+  readonly letter: string;           // S M H I W
   readonly colour: string;
   readonly rain: boolean;
 }
 
 export const COMPOUND_COLOURS: Record<CompoundId, string> = {
-  soft: '#e8112d', medium: '#ffd12e', hard: '#f2f2f2', intermediate: '#43b02a', wet: '#1e6fd9', allweather: '#a7b0b8',
+  soft: '#e8112d', medium: '#ffd12e', hard: '#f2f2f2', intermediate: '#43b02a', wet: '#1e6fd9',
 };
-export const COMPOUND_IDS: readonly CompoundId[] = ['soft', 'medium', 'hard', 'intermediate', 'wet', 'allweather'];
+export const COMPOUND_IDS: readonly CompoundId[] = ['soft', 'medium', 'hard', 'intermediate', 'wet'];
 const isCompoundId = (s: unknown): s is CompoundId => typeof s === 'string' && (COMPOUND_IDS as readonly string[]).includes(s);
 
 // How a fresh set goes on (Vehicle.fitTyres): 'blanket' as out of the tyre blankets (a pit stop, the start of a race:

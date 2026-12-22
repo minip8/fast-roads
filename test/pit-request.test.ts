@@ -102,7 +102,7 @@ describe('a car in the pit lane', () => {
   }, 300_000);
 
   test('the limiter only cuts the throttle: no braking on the way in, none in the box, the limit held under full throttle', async () => {
-    const { room, a } = await race('drift');
+    const { room, a } = await race('lcgt3');
     const w = a.mp.weekend, L = w.lane;
     let braked = 0, top = 0;
     a.driver = () => ({ ...pedals(0), steerAngle: steering(a) });
@@ -177,7 +177,7 @@ describe('the pit request', () => {
   }, 180_000);
 
   test('speeding in the lane: a strike at the limit line and every second over it, and no service', async () => {
-    const { room, a } = await race('drift');
+    const { room, a } = await race('lcgt3');
     const w = a.mp.weekend, L = w.lane;
     a.mp.takeNotices();
     // over the limit line at 120 km/h, coasting, then braking gently for the box
@@ -203,7 +203,7 @@ describe('pitting at every kind of circuit', () => {
   // The autopilot pits by itself from racing speed (its pit plan: Weekend.pitPlan while the request is on), braking
   // for the limit line and stopping in the box with no help from the game; the lap through the pits is timed and
   // counted once, valid in a race; then it rejoins and laps on.
-  test.each([['melbourne', 'lcgt3'], ['silverstone', 'lcf1'], ['monaco', 'lcgt3'], ['saopaulo', 'drift']] as [TrackId, CarId][])('%s, %s', async (circuit, car) => {
+  test.each([['melbourne', 'lcgt3'], ['silverstone', 'lcf1'], ['monaco', 'lcgt3'], ['saopaulo', 'lcgt3']] as [TrackId, CarId][])('%s, %s', async (circuit, car) => {
     const { room, a } = await race(car, circuit);
     const w = a.mp.weekend, L = w.lane, tr = a.s.track, t = a.s.timing;
     a.mp.takeNotices();

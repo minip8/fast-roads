@@ -8,7 +8,7 @@ import { availableParallelism } from 'node:os';
 import { EnvWorker } from './client.mjs';
 
 const secs = Number(process.argv[2] ?? 8), cores = availableParallelism(), maxP = Number(process.argv[3] ?? cores);
-const CARS = ['lcf1', 'lcgt3', 'drift'];
+const CARS = ['lcf1', 'lcgt3'];
 
 async function start(n, cars, seed) {
   const w = new EnvWorker();

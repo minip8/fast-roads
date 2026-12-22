@@ -1,14 +1,12 @@
-import RAPIER from '@dimforge/rapier3d-compat';
 import type * as THREE from 'three';
 import { autopilot, dryPlan, speedPlan } from './autopilot';
-import { Car } from './car';
-import type { AnyCarSpec, CarInfo } from './cars';
+import type { LcSpec } from './cars';
 import { collide, contactBody, newBody, type Contact, type ContactBody } from './collide';
 import { normalizeConditions, sameConditions, TIME_TRIAL, type Conditions } from './conditions';
 import { DT } from './config';
 import { LcCar } from './lc/lcCar';
 import { Timing } from './timing';
-import { buildTrackColliders, pointAt, type Track } from './track';
+import { pointAt, type Track } from './track';
 import type { TrackDef } from './tracks';
 import type { DriveInput, Vehicle } from './vehicle';
 
@@ -17,7 +15,7 @@ const STUCK_SECS = 3;     // the autopilot below 1 m/s for this long (against a 
 type XZ = { x: number; z: number };
 const prevXZ: XZ = { x: 0, z: 0 }, currXZ: XZ = { x: 0, z: 0 };
 
-// A NaN or infinity reaching Rapier poisons the body for the rest of the session, so a bad input (a driver bug, an
+// A NaN or infinity reaching the engine poisons the body for the rest of the session, so a bad input (a driver bug, an
 // odd gamepad) is replaced by a neutral one.
 const neutral: DriveInput = { throttle: 0, brake: 0, steer: 0, analog: false, steerAngle: null };
 let warned = false;
@@ -29,28 +27,17 @@ function finiteInput(inp: DriveInput): DriveInput {
   return { ...neutral, autoGears: inp.autoGears };
 }
 
-// One fixed physics tick: car forces, Rapier step, then lap timing (crossings are interpolated within the tick).
-export function stepPhysics(world: RAPIER.World, car: Vehicle, timing: Timing, inp: DriveInput, simTime: number) {
+// One fixed physics tick: the car, then lap timing (crossings are interpolated within the tick).
+export function stepPhysics(car: Vehicle, timing: Timing, inp: DriveInput, simTime: number) {
   car.prevPos.copy(car.pos); car.prevQuat.copy(car.quat);
   prevXZ.x = car.pos.x; prevXZ.z = car.pos.z;
   car.step(DT, finiteInput(inp));
-  if (car.spec.physics === 'rapier') world.step();   // other engines move their own body; the world's 2,600 walls cost 0.4 ms to step for nothing
   car.readState();
   currXZ.x = car.pos.x; currXZ.z = car.pos.z;
   timing.tick(prevXZ, currXZ, simTime, DT, car);
 }
 
 export const needsReset = (car: Vehicle) => car.pos.y < -5 || (car.up.y < -0.3 && car.speedF < 2) || car.tipped > 1.5;
-
-// The car for a spec, on the engine the spec names. Every engine gets the Rapier world (with the track's walls) and
-// is stepped by stepPhysics, whether or not it uses the world.
-export function createVehicle(world: RAPIER.World, track: Track, scene: THREE.Scene, spec: AnyCarSpec): Vehicle {
-  switch (spec.physics) {
-    case 'rapier': return new Car(world, track, scene, spec);
-    case 'lc': return new LcCar(world, track, scene, spec);
-    default: { const unhandled: never = spec, s = unhandled as CarInfo; throw new Error(`No physics engine '${s.physics}' (${s.id})`); }
-  }
-}
 
 interface ExtraCar {
   readonly car: Vehicle;
@@ -67,12 +54,9 @@ export interface CarContact {
   readonly contact: Contact;
 }
 
-// Physics world with the track's walls, one car at the start spot, and its lap timing. RAPIER.init() must have
-// resolved.
+// One car at the start spot and its lap timing, and any other cars it shares the track with.
 export class Session {
-  readonly world: RAPIER.World;
   readonly timing: Timing;
-  readonly wallCount: number;
   car: Vehicle;                 // replaced by setCar: read it at call time, never keep a reference
   simTime = 0;
   onReset = () => {};
@@ -97,12 +81,9 @@ export class Session {
 
   // def: the circuit's start spot (which is also the run-up timing watches for track limits), each car's flying-lap
   // speed there, and its localStorage key for best times (each car adds its own suffix).
-  constructor(readonly track: Track, private readonly scene: THREE.Scene, spec: AnyCarSpec,
+  constructor(readonly track: Track, private readonly scene: THREE.Scene, spec: LcSpec,
     private readonly def: Pick<TrackDef, 'storeKey' | 'startBack'> & Partial<Pick<TrackDef, 'flying'>>,
-    opt: { persist?: boolean; walls?: boolean } = {}) {
-    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    this.world.timestep = DT;
-    this.wallCount = opt.walls === false ? 0 : buildTrackColliders(track, this.world);
+    opt: { persist?: boolean } = {}) {
     this.startS = track.L - def.startBack;
     this.car = this.newCar(spec);
     this.place();
@@ -113,7 +94,7 @@ export class Session {
   tick(inp: DriveInput, autopilot: boolean) {
     if (this.others.length === 0 && this.proxies.length === 0) {
       if (this.contacts.length) this.contacts.length = 0;
-      stepPhysics(this.world, this.car, this.timing, inp, this.simTime);
+      stepPhysics(this.car, this.timing, inp, this.simTime);
     } else this.stepAll(inp);
     this.simTime += DT;
     this.stuck = autopilot && Math.abs(this.car.speedF) < 1 ? this.stuck + DT : 0;
@@ -126,23 +107,20 @@ export class Session {
     }
   }
 
-  // stepPhysics for every car at once: each driver reads the state before anyone moves, the Rapier world steps once,
+  // stepPhysics for every car at once: each driver reads the state before anyone moves,
   // then the contacts are resolved before the player's lap timing sees where the car ended up.
   private stepAll(inp: DriveInput) {
     const car = this.car, others = this.others, inputs = this.inputs;
     for (let k = 0; k < others.length; k++) inputs[k] = finiteInput(others[k].driver(others[k].car, this.simTime));
     inputs.length = others.length;
     prevXZ.x = car.pos.x; prevXZ.z = car.pos.z;
-    let rapier = car.spec.physics === 'rapier';
     car.prevPos.copy(car.pos); car.prevQuat.copy(car.quat);
     car.step(DT, finiteInput(inp));
     for (let k = 0; k < others.length; k++) {
       const c = others[k].car;
       c.prevPos.copy(c.pos); c.prevQuat.copy(c.quat);
       c.step(DT, inputs[k]);
-      rapier ||= c.spec.physics === 'rapier';
     }
-    if (rapier) this.world.step();
     car.readState();
     for (const o of others) o.car.readState();
     this.resolveContacts();
@@ -173,7 +151,7 @@ export class Session {
 
   // Another car (its own driver: the autopilot unless given), at (s, lat) rolling at `speed` m/s (by default the
   // car's flying speed at the start spot). Not timed.
-  addCar(spec: AnyCarSpec, { s = this.startS, lat = 0, speed = (this.def.flying?.[spec.id] ?? 0) / 3.6,
+  addCar(spec: LcSpec, { s = this.startS, lat = 0, speed = (this.def.flying?.[spec.id] ?? 0) / 3.6,
     driver = (c: Vehicle) => autopilot(c, this.track) }: { s?: number; lat?: number; speed?: number; driver?: ExtraCar['driver'] } = {}): ExtraCar {
     const o: ExtraCar = { car: this.newCar(spec), driver, start: { s: ((s % this.track.L) + this.track.L) % this.track.L, lat, speed }, stuck: 0 };
     this.others.push(o);
@@ -218,7 +196,7 @@ export class Session {
     this.onReset();
   }
 
-  setCar(spec: AnyCarSpec) {
+  setCar(spec: LcSpec) {
     this.car.destroy();
     this.car = this.newCar(spec);
     this.timing.useStore(this.def.storeKey + spec.storeKey + this.storeTag);
@@ -239,8 +217,8 @@ export class Session {
     this.timing.useStore(this.def.storeKey + this.car.spec.storeKey + tag);
   }
 
-  private newCar(spec: AnyCarSpec) {
-    const car = createVehicle(this.world, this.track, this.scene, spec);
+  private newCar(spec: LcSpec) {
+    const car = new LcCar(this.track, this.scene, spec);
     car.setConditions(this.conditions);
     return car;
   }

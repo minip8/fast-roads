@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { CARS, type CarId, type CarInfo } from './cars';
 import { collide, contactBody, newBody, type ContactBody, type ContactShape } from './collide';
 import { DT } from './config';
+import { LcCar } from './lc/lcCar';
 import { CAR_REASON, emptyCarState, emptySample, STATE_FLAG, type BoardEntry, type NetClient, type NetEvent, type PlayerInfo, type RemoteSample } from './net';
-import { createVehicle, type Session } from './sim';
+import type { Session } from './sim';
 import type { Lap } from './timing';
 import type { TrackDef } from './tracks';
 import { fmtTime } from './util';
@@ -361,12 +362,12 @@ export class Multiplayer {
   }
 }
 
-// A car's contact shape, from a car of that spec built once (both engines work it out from their own body).
+// A car's contact shape, from a car of that spec built once.
 const shapes = new Map<string, ContactShape>();
 function shapeOf(session: Session, spec: CarInfo): ContactShape {
   let s = shapes.get(spec.id);
   if (!s) {
-    const v = createVehicle(session.world, session.track, new THREE.Scene(), CARS[spec.id as CarId]);
+    const v = new LcCar(session.track, new THREE.Scene(), CARS[spec.id as CarId]);
     s = v.shape;
     v.destroy();
     shapes.set(spec.id, s);

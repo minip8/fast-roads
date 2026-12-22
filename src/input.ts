@@ -1,4 +1,4 @@
-import type { DriveInput } from './car';
+import type { DriveInput } from './vehicle';
 import { DEFAULT_BINDINGS, copyBindings, type Action, type Bindings } from './keys';
 import { clamp } from './util';
 

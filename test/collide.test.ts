@@ -85,8 +85,8 @@ describe('cars in a session', () => {
     });
   }
 
-  test('both sides applied: the impulses are equal and opposite (drift car into a GT3)', async () => {
-    const { car, other, s0, run, contacts } = await pair('drift', 'lcgt3');
+  test('both sides applied: the impulses are equal and opposite (F1 into a GT3)', async () => {
+    const { car, other, s0, run, contacts } = await pair('lcf1', 'lcgt3');
     place(car, s0, 0.3, 140); place(other.car, s0 + 10, 0, 90);
     run(1);
     expect(contacts.length).toBeGreaterThan(0);

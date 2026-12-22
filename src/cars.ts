@@ -1,6 +1,6 @@
 import type { EngineVoice } from './audioGraph';
 import { CAR_LIST, type CarEntry, type CarId } from './carList';
-import { buildCarMesh, buildDriftMesh, buildGt3Mesh, type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, type Paint } from './carMeshes';
+import { buildCarMesh, buildGt3Mesh, type CarMesh, type CarModelDef, LC_F1_MODEL, LC_GT3_MODEL, type Paint } from './carMeshes';
 import type { EngineDriverFactory } from './lc/engineDriver';
 import { f1Driver, gt3Driver } from './lc/driver';
 import type { CompoundId } from './conditions';
@@ -10,18 +10,10 @@ import { LC26_TUNED_CONFIG } from './lc/vendor/sim/f12026-car/Lc26Tune';
 import { LC26_TYRES } from './lc/vendor/sim/lc26-data';
 import { AMG_GT3_CONFIG } from './lc/vendor/sim/gt3/AmgGt3Config';
 
-interface PacejkaCoeffs { B: number; C: number; E: number }
-type Box = [hx: number, hy: number, hz: number, x: number, y: number, z: number];
-
-// The physics engines a car can run on: 'rapier' is ours (Car in car.ts), 'lc' LibreCorsa's (LcCar in lc/lcCar.ts).
-// createVehicle (sim.ts) builds each.
-type PhysicsId = 'rapier' | 'lc';
-
-// What the rest of the game reads from a car's spec, whichever engine drives it: the menu and best times, the body
+// What the rest of the game reads from a car's spec, the menu and best times, the body
 // for the meshes and autopilot, the engine for the HUD and sound, the cameras, and what the autopilot plans with.
 export interface CarInfo extends CarEntry {
   hint?: string;
-  physics: PhysicsId;
   mesh: (spec: CarInfo) => CarMesh;
   mass: number;
   comHeight: number; wheelRadius: number; trackHalf: number;
@@ -32,7 +24,7 @@ export interface CarInfo extends CarEntry {
   redline: number; idle: number;
   shiftPoint: number; shiftLightsFrom: number;
   sound: EngineVoice;
-  autoGrip: number; autoLong: number; autoCounter: number; autoLift: number;
+  autoGrip: number; autoLong: number;
   autoUndersteer: number;                   // extra lock the autopilot adds per m/s2 of cornering (rad), for a car that understeers
   // race weekends (multiplayer): s stationary for a set of tyres at a pit stop, and the wear scale that makes one
   // of the room's tyre-wear steps wear this car's tyres about as fast in laps as the F1's (raceWear.ts)
@@ -41,50 +33,9 @@ export interface CarInfo extends CarEntry {
   cam: { up: number; back: number; down: number };
 }
 
-export interface CarSpec extends CarInfo {
-  physics: 'rapier';
-  inertia: { x: number; y: number; z: number };
-  forceHeight: number;                      // m above the road at which the tyres' grip acts on the body: above 0, the car rolls and pitches less than its centre of mass height says
-  hull: Box;
-  parts: Box[];
-  suspLen: number; kFront: number; kRear: number; damp: number; arbFront: number; arbRear: number;
-  CdA: number; aeroFront: number;
-  brakeMax: number; brakeFront: number;
-  absMin: number;                           // brakes always get at least this share of a tyre's grip
-  brakeGrip: number;
-  driveGrip: number;
-  brakeKick: number;
-  // Countersteer assist for the player (see Car.step): wheel angle added per radian of rear slide past fromSlip
-  // (rad); damp (s) times how fast the slide is changing; and the driver's steering into the slide fades out over
-  // span (rad) of slide past fromSlip.
-  counterSteer: [gain: number, fromSlip: number, damp: number, span: number];
-  tcSlack: number;                          // wheelspin traction control still allows (share of tyre grip)
-  spinDrive: number;                        // share of its traction a spinning driven tyre keeps whatever its cornering force (0 = friction circle only)
-  spinLat: number;                          // share of its cornering force a spinning driven tyre keeps (0 = friction circle only)
-  // rear grip lost at low speed on the throttle, faded out by this speed (m/s). offThrottle = share of that loss
-  // that remains when coasting (1 = always the same); steerIn = share that steering into the turn brings; ease =
-  // seconds over which it comes and goes
-  rearLoose: [share: number, fadedBy: number, offThrottle: number, ease: number, steerIn: number];
-  // slide angles (rad) between which that looseness fades out again, and the share of extra rear grip gained by then
-  rearCatch: [from: number, by: number, extra: number];
-  pac: PacejkaCoeffs;                       // lateral tyre curve (rear, and front unless pacFront is set)
-  pacFront?: PacejkaCoeffs;
-  gearTop: number[];                        // m/s at redline per gear (index 0 unused)
-  torque: [rpm: number, nm: number][];
-  overRev: number;
-  launchRpm: number; engineBrake: number; reverseForce: number; reverseTop: number;   // reverse drive (N), fading out by reverseTop (m/s)
-  // steering: [lock (rad), speed (m/s) at which the lock halves]
-  steerLock: number; steerAnalog: [number, number]; steerKeys: [number, number]; steerRateKeys: number;
-  steerRateAnalog: number;                  // how fast the wheels follow a mouse or stick (rad/s)
-  counterLock: [perSlide: number, rate: number];
-  angDamp: number;
-  yawCap: [margin: number, latAccel: number, gain: number];   // soft limit on yaw rate: margin (rad/s) over latAccel (m/s2) / speed; excess decays at gain (1/s); gain 0 = off
-}
-
 // A car on LibreCorsa's engine: its car data, as theirs, and what our adapter (LcCar) adds around it. The CarInfo
 // geometry is read from the car data (lcBody).
 export interface LcSpec extends CarInfo {
-  physics: 'lc';
   config: CarPhysicsConfig;                 // LibreCorsa's car (each car built gets its own copy)
   driver: EngineDriverFactory;
   fuelKg: number;                           // on board at the start (their garage default); never burnt
@@ -100,9 +51,6 @@ export interface LcSpec extends CarInfo {
 }
 interface TyreHeat { surface: Band3; bulk: Band3; core: Band3; gas: number; rim: number }
 type Band3 = [inner: number, middle: number, outer: number];
-
-// A spec for any engine: a union of each engine's spec type, told apart by `physics`.
-export type AnyCarSpec = CarSpec | LcSpec;
 
 export type { CarId };
 
@@ -192,11 +140,11 @@ const LC25_MODEL: CarModelDef = {
   driver: { ...LC_F1_MODEL.driver, suit: LC25_PAINT.body },
 };
 
-export const CARS: Record<CarId, AnyCarSpec> = {
+export const CARS: Record<CarId, LcSpec> = {
   // LibreCorsa's 2026 F1 car (the LC26, tuned) on their engine: 768 kg, a hybrid and flaps that open on every
   // straight.
   lcf1: {
-    ...CAR_LIST.lcf1, physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL),
+    ...CAR_LIST.lcf1, mesh: (spec) => buildCarMesh(spec, LC_F1_PAINT, LC_F1_MODEL),
     hint: 'LibreCorsa physics: flaps work themselves · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
     config: LC26_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: F1_COMPOUND_WEAR, ersOff: 'LIC',
     // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
@@ -210,7 +158,6 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     ClA: 5.0,                                 // measured on the engine, flaps shut: 2.75 N per (m/s)^2 at 108 km/h, 3.19 from 180
     gripFront: 1.63 / 1.65, gripRear: 1.63 / 1.65,   // their autopilot's cornering mu 1.63 (Lc26Sim)
     autoGrip: 0.85, autoLong: 1.2,            // 0.85 of their envelope's 1.6 g low-speed braking
-    autoCounter: 0, autoLift: 0,
     autoUndersteer: 0,
     redline: 12500, idle: 4000, shiftPoint: 12200, shiftLightsFrom: 10800,
     sound: F1_VOICE,
@@ -220,7 +167,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   // LibreCorsa's 2025 ground-effect F1 car (LC25 Prototype) on their engine: 800 kg, 608 kW ICE + 120 kW MGU-K + 75
   // kW MGU-H, rear-wing DRS on straights.
   lc25: {
-    ...CAR_LIST.lc25, physics: 'lc', mesh: (spec) => buildCarMesh(spec, LC25_PAINT, LC25_MODEL),
+    ...CAR_LIST.lc25, mesh: (spec) => buildCarMesh(spec, LC25_PAINT, LC25_MODEL),
     hint: 'LibreCorsa physics: DRS works itself on straights · hybrid power in race weekends only · ABS always on · keep TC on unless you like spinning',
     config: LC25_CONFIG, driver: f1Driver, fuelKg: 35, turbo: true, straightMode: true, compoundWear: {}, ersOff: 'LIC',
     // The autopilot's tyres passing the start spot after seven laps (Melbourne, Silverstone, Monza averaged): carcass
@@ -234,7 +181,6 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     ClA: 5.8,
     gripFront: 1.68 / 1.65, gripRear: 1.68 / 1.65,
     autoGrip: 0.85, autoLong: 1.2,
-    autoCounter: 0, autoLift: 0,
     autoUndersteer: 0,
     redline: 13000, idle: 4000, shiftPoint: 11950, shiftLightsFrom: 10500,
     sound: F1_VOICE,
@@ -243,7 +189,7 @@ export const CARS: Record<CarId, AnyCarSpec> = {
   },
   // LibreCorsa's Mercedes-AMG GT3 on their engine (src/lc/vendor).
   lcgt3: {
-    ...CAR_LIST.lcgt3, physics: 'lc', mesh: (spec) => buildGt3Mesh(spec, LC_GT3_PAINT, LC_GT3_MODEL),
+    ...CAR_LIST.lcgt3, mesh: (spec) => buildGt3Mesh(spec, LC_GT3_PAINT, LC_GT3_MODEL),
     hint: 'LibreCorsa physics: tyre heat and pressure change the grip · ABS always on · with TC off the throttle steers it',
     config: AMG_GT3_CONFIG, driver: gt3Driver, fuelKg: 50, turbo: false, straightMode: false,
     compoundWear: {},                         // each compound has its own wear curve in the car's data
@@ -259,7 +205,6 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     // multiplies by
     gripFront: 1.52 / 1.65, gripRear: 1.52 / 1.65,
     autoGrip: 0.85, autoLong: 1.2,            // 0.85 of their envelope's 1.7 g low-speed braking, as their plan takes it
-    autoCounter: 0, autoLift: 0,
     autoUndersteer: 0.0027,                   // the 1.54 deg/g their reference manoeuvre measures on this engine
     redline: 7450, idle: 2100, shiftPoint: 7250, shiftLightsFrom: 5850,
     sound: GT3_VOICE,
@@ -267,65 +212,5 @@ export const CARS: Record<CarId, AnyCarSpec> = {
     // laps at Melbourne (soft 170 / 43, medium 263 / 64, hard 385 / 90 at scale 1)
     race: { pitSecs: 8, wearScale: 4.1 },
     cam: { up: 0.58, back: -0.8, down: 0.3 },
-  },
-  drift: {
-    ...CAR_LIST.drift, physics: 'rapier', mesh: buildDriftMesh,
-    hint: 'The throttle slides it: turn in on the power and the tail swings out and holds · lift off to straighten',
-    mass: 1000,
-    inertia: { x: 1360, y: 1700, z: 384 },
-    comHeight: 0.45, forceHeight: 0.12,
-    wheelRadius: 0.33,
-    trackHalf: 0.80,
-    zFront: 1.3, zRear: -1.3,
-    suspLen: 0.25,
-    kFront: 40000, kRear: 36000,
-    damp: 4160,
-    arbFront: 11200, arbRear: 20800,
-    ClA: 0.3, CdA: 0.75, aeroFront: 0.45, rho: 1.225,
-    brakeMax: 17600, brakeFront: 0.68,   // front-biased, so braking doesn't swap the ends
-    gripFront: 0.86, gripRear: 0.96,   // the rear must out-grip the front at speed or the car turns itself round
-    // ...but loses this share of grip at low speed (fading out by this speed, m/s) on the throttle, half of that when
-    // steering into the turn, and about a third of it when coasting: lifting off gives the rear its grip back.
-    rearLoose: [0.36, 50, 0.35, 0.3, 0.5],
-    // ...and past 14 deg of slide the looseness fades, gone by 40 with 10% more grip on top: the tail digs in, so a
-    // slide settles at about 30 deg for as long as the throttle is down instead of running on round
-    rearCatch: [0.25, 0.7, 0.1],
-    absMin: 0.3,
-    brakeGrip: 1.08,                   // the tyres stop a little harder than they corner (about 1.4 g)
-    driveGrip: 1.12,
-    brakeKick: 0.25,
-    // optional assist (off unless the player turns it on): catches slides past ~8 deg; a held key settles near 30 deg
-    counterSteer: [1.2, 0.14, 0.3, 0.45],
-    tcSlack: 0.25,
-    // wheelspin leaves the rear most of its cornering force: power slides build gradually, and a sliding car turns
-    // (its path follows its nose) instead of spending the rear tyres on gaining speed
-    spinLat: 0.9, spinDrive: 0.7,
-    pac: { B: 9, C: 1.35, E: 0.1 },    // rear: grip barely drops off past the peak, so a big slide can still be caught
-    pacFront: { B: 10, C: 1.25, E: 0.1 },   // front: holds grip when over-steered, so it doesn't wash wide
-    gearTop: [0, 14, 22, 30, 39, 49, 60],
-    redline: 7500, idle: 1000,
-    torque: [[1000, 345], [2500, 460], [4000, 540], [5000, 552], [6500, 518], [7500, 460], [7800, 0]],
-    shiftPoint: 7200, overRev: 7700, shiftLightsFrom: 5200,
-    launchRpm: 3500, engineBrake: 480, reverseForce: 3600, reverseTop: 12,
-    steerLock: 0.9, steerAnalog: [0.6, 90], steerKeys: [0.5, 50], steerRateKeys: 2.6,   // quick keys: opposite lock in about 0.2 s
-    // opposite lock: 0.4 of the slide angle, which leaves the slide to the throttle (held with it down, back when
-    // you lift) rather than dragging the nose straight, wound on up to twice as fast
-    counterLock: [0.4, 2],
-    steerRateAnalog: 6,
-    angDamp: 0.25,
-    yawCap: [0.5, 12, 10],             // the tail can swing about 30 deg/s faster than the car can corner, no more
-    sound: {
-      firingDiv: 15,
-      harmonics: [0.6, 1, 0.45, 0.35, 0.22, 0.18, 0.1, 0.08, 0.05, 0.04, 0.03, 0.02],
-      orders: [[0.5, 0.12], [1, 0.2], [1.5, 0.3], [2.5, 0.25], [3, 0.1], [3.5, 0.12]],
-      detune: 9, level: 0.225, coast: 0.45, bright: [2.7, 6], body: [180, 0.9, 2, 4], weight: [180, 1], rough: 0.22, squealHz: 780,
-    },
-    autoGrip: 0.6, autoLong: 0.75, autoCounter: 0.9, autoLift: 6, autoUndersteer: 0,
-    hull: [0.82, 0.28, 2.15, 0, 0.18, 0],
-    parts: [[0.7, 0.2, 0.95, 0, 0.53, -0.35]],
-    tyreW: [0.25, 0.27],
-    // a club crew's tyre change; its all-weather tyre lasts about as many laps as the F1's medium (DRIFT_TYRE)
-    race: { pitSecs: 6, wearScale: 1 },
-    cam: { up: 0.6, back: -1.0, down: 0.35 },
   },
 };

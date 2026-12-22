@@ -13,12 +13,12 @@ describe('loadSettings', () => {
     }
   });
   it('keeps valid choices and drops unknown keys and values', () => {
-    localStorage.setItem('fastroads.settings', JSON.stringify({ car: 'drift', camera: 'nope', extra: 1 }));
-    expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, car: 'drift' });
+    localStorage.setItem('fastroads.settings', JSON.stringify({ car: 'lcf1', camera: 'nope', extra: 1 }));
+    expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, car: 'lcf1' });
   });
   it('loads settings saved before the newer settings existed, giving those their defaults', () => {
-    const old = { track: 'silverstone', car: 'drift', gearbox: 'manual', steering: 'mouse', mouseSens: 'low', mouseDeadzone: 'off',
-      camera: 'chase', hands: 'on', tc: 'off', assist: 'on', sound: 'off' };
+    const old = { track: 'silverstone', car: 'lcf1', gearbox: 'manual', steering: 'mouse', mouseSens: 'low', mouseDeadzone: 'off',
+      camera: 'chase', hands: 'on', tc: 'off', sound: 'off' };
     localStorage.setItem('fastroads.settings', JSON.stringify(old));
     expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, ...old });
   });

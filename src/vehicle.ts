@@ -51,7 +51,6 @@ export interface Vehicle {
   readonly gear: number;             // -1 = reverse, 0 = neutral (manual box only), 1.. forward
   readonly rpm: number; readonly steer: number; readonly throttle: number; readonly brake: number;   // steer: front wheel angle (rad)
   tc: boolean; manual: boolean;
-  assist: boolean;                   // countersteer assist (the setting; cars without one ignore it)
   pendingShift: number;
   shiftDenied: boolean;              // set when a manual downshift was refused (it would over-rev); the game clears it
   forceSurface?: number;

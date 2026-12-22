@@ -2,38 +2,12 @@
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-
-// Rapier's -compat package inlines its WebAssembly as a 2 MB base64 string; ship the byte-identical .wasm file instead
-// (~210 KB less gzipped, streaming compilation). The build fails if the two ever differ, so the browser runs exactly
-// the binary the tests run.
-function rapierWasmFile(): Plugin {
-  let swapped = false;
-  return {
-    name: 'rapier-wasm-file',
-    apply: 'build',
-    transform(code, id) {
-      if (!/rapier3d-compat[\\/]rapier\.mjs$/.test(id)) return;
-      swapped = true;
-      const inline = /\b[\w$]+\.toByteArray\("([A-Za-z0-9+/=]{100000,})"\)\.buffer/g;
-      const found = [...code.matchAll(inline)];
-      const wasm = readFileSync(join(dirname(id), 'rapier_wasm3d_bg.wasm'));
-      if (found.length !== 1 || !Buffer.from(found[0][1], 'base64').equals(wasm)) {
-        this.error('rapier-wasm-file: the inline WebAssembly in rapier.mjs is not the shipped .wasm; update this plugin');
-      }
-      const ref = this.emitFile({ type: 'asset', name: 'rapier_wasm3d_bg.wasm', source: wasm });
-      return code.replace(found[0][0], () => `{ module_or_path: import.meta.ROLLUP_FILE_URL_${ref} }`);
-    },
-    buildEnd(err) {
-      if (!err && !swapped) this.error('rapier-wasm-file: rapier.mjs was not in the build (package layout changed?); update this plugin');
-    },
-  };
-}
 
 // boot.ts loads the menu (main.ts) with a dynamic import (so a failed download can be reported), and the menu loads the
 // game (game.ts) when something is launched. index.html preloads the menu's chunks, alongside the boot module, and
-// prefetches the game's and the .wasm: fetched when the page is idle, so they are ready by then.
+// prefetches the game's: fetched when the page is idle, so they are ready by then.
 function preloadGame(): Plugin {
   return {
     name: 'preload-game',
@@ -53,11 +27,9 @@ function preloadGame(): Plugin {
           return [f, ...c.imports.flatMap(withImports)];
         };
         const menuFiles = entry.dynamicImports.flatMap(withImports), gameFiles = withImports(game.fileName);
-        const wasm = Object.values(bundle).filter((a) => a.type === 'asset' && a.fileName.endsWith('.wasm'));
         return [
           ...menuFiles.map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `./${f}` }, injectTo: 'head' as const })),
           ...gameFiles.map((f) => ({ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: `./${f}` }, injectTo: 'head' as const })),
-          ...wasm.map((a) => ({ tag: 'link', attrs: { rel: 'prefetch', as: 'fetch', crossorigin: true, href: `./${a.fileName}` }, injectTo: 'head' as const })),
         ];
       },
     },
@@ -115,7 +87,7 @@ const GAME_BUILD = (() => {
 export default defineConfig({
   base: './',   // so the built dist/ folder works from any path
   define: { __CAR_MODELS__: JSON.stringify(CAR_MODELS), __GAME_BUILD__: JSON.stringify(GAME_BUILD) },
-  plugins: [rapierWasmFile(), preloadGame(), serviceWorker()],
+  plugins: [preloadGame(), serviceWorker()],
   server: {
     // Not the page's, and tens of thousands of files (training runs, a Python environment): watching them holds the dev
     // server up for seconds after it starts.
@@ -130,7 +102,6 @@ export default defineConfig({
         codeSplitting: { groups: [
           { name: 'gltf', test: /node_modules[\\/]three[\\/]examples[\\/]jsm[\\/](loaders[\\/]GLTFLoader|libs[\\/]meshopt_decoder)/, includeDependenciesRecursively: false },
           { name: 'three', test: /node_modules[\\/]three[\\/]/ },
-          { name: 'rapier', test: /node_modules[\\/]@dimforge[\\/]/ },
           { name: 'librecorsa', test: /src[\\/]lc[\\/]vendor[\\/]/ },
         ] },
       },

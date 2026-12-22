@@ -165,10 +165,10 @@ export class OfflineRace {
   private add(car: CarId) {
     const name = this.names[this.bots.length % this.names.length];
     const spec = CARS[car];
-    const session = new Session(this.o.track, this.scene, spec, this.o.def, { persist: false, walls: spec.physics === 'rapier' });
+    const session = new Session(this.o.track, this.scene, spec, this.o.def, { persist: false });
     const net = this.client(name, car, 'join');
     this.settle(() => net.status === 'joined' || net.status === 'closed', net);
-    if (net.status !== 'joined') { session.car.destroy(); session.world.free(); return; }
+    if (net.status !== 'joined') { session.car.destroy(); return; }
     const mp = new Multiplayer(net, session, this.o.def);
     const me: Traffic = { id: net.selfId, s: 0, lat: 0, v: 0, front: 0, rear: 0, half: 0, solid: false };
     this.bots.push({ name, session, mp, racer: new Racer(1), me, resets: session.resets, plan: [], planKey: '' });
@@ -179,7 +179,6 @@ export class OfflineRace {
     if (k >= 0) this.bots.splice(k, 1);
     b.mp.close('left');
     b.session.car.destroy();
-    b.session.world.free();
     this.pump();
   }
 

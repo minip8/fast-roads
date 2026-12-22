@@ -35,7 +35,7 @@ async function sideBySide(policy: Policy, car: CarId, seconds: number) {
 }
 
 describe('a policy in the game', () => {
-  for (const car of ['drift', 'lcgt3', 'lcf1'] as CarId[]) {
+  for (const car of ['lcgt3', 'lcf1'] as CarId[]) {
     it(`and into the walls in the ${car} (random weights), to the end of the episode`, async () => {
       const policy = parsePolicy(fileBuffer('test/fixtures/policy-simba.bin'));
       const { steps, mismatch, env, walls, drv, s } = await sideBySide(policy, car, 30);
@@ -44,8 +44,6 @@ describe('a policy in the game', () => {
       expect(walls).toBeGreaterThan(0);
       expect(drv.steps).toBe(steps + 1);
       // a restart puts the car back at the start spot, and the driver starts afresh: the environment's first observation
-      // (a LibreCorsa car's restart is a fresh engine, as the environment's reset is; the drift car's keeps its body)
-      if (car === 'drift') return;
       s.restart();
       s.tick(drv.input(), false);
       expect(drv.steps).toBe(1);

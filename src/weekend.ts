@@ -30,9 +30,9 @@ const REJOIN_SECS = 0.5;
 
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
-// The relay's compound numbers (race.ts COMPOUND) for ours; the drift car's all-weather tyre has none.
+// The relay's compound numbers (race.ts COMPOUND) for ours.
 export const COMPOUND_CODE: Record<CompoundId, number> = {
-  soft: COMPOUND.soft, medium: COMPOUND.medium, hard: COMPOUND.hard, intermediate: COMPOUND.inter, wet: COMPOUND.wet, allweather: COMPOUND.unknown,
+  soft: COMPOUND.soft, medium: COMPOUND.medium, hard: COMPOUND.hard, intermediate: COMPOUND.inter, wet: COMPOUND.wet,
 };
 export const COMPOUND_LETTER = ['', 'S', 'M', 'H', 'I', 'W', '', ''];
 
@@ -416,7 +416,6 @@ export class Weekend {
   }
   tyresWrong(): boolean {
     const id = this.session.car.compound.id, w = this.wetness;
-    if (id === 'allweather') return false;
     if (id === 'intermediate') return w < 0.1 || w > 0.8;
     if (id === 'wet') return w < 0.5;
     return w > 0.3;

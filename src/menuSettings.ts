@@ -75,7 +75,7 @@ function settingRow<K extends SettingKey>(m: Menu, parent: HTMLElement, key: K, 
       text: () => optionText(key, host.settings[key]) });
   } else {
     const row: ChoiceRow<typeof host.settings[K]> = { label: d.label, hint, options: d.options, cycle, get: () => host.settings[key], set: (v) => host.setSetting(key, v),
-      dim: () => (key === 'assist' && !CAR_LIST[host.settings.car].assist) || (key === 'halo' && !CAR_LIST[host.settings.car].halo) };
+      dim: () => key === 'halo' && !CAR_LIST[host.settings.car].halo };
     choiceRow(m, parent, row);
   }
   if (d.mouse) {

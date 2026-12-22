@@ -50,17 +50,15 @@ const carName = (id: string) => (id in CAR_LIST ? CAR_LIST[id as CarId].name : i
 
 // About how many laps a fresh set lasts: the F1's at Melbourne (5.278 km) at wear rate 1, per km.
 const MELBOURNE_KM = 5.278;
-type LifeTyre = 'soft' | 'medium' | 'hard' | 'wet' | 'allweather';
-const TYRE_LAPS: Record<LifeTyre, number> = { soft: 43, medium: 64, hard: 90, wet: 64, allweather: 60 };
+type LifeTyre = 'soft' | 'medium' | 'hard' | 'wet';
+const TYRE_LAPS: Record<LifeTyre, number> = { soft: 43, medium: 64, hard: 90, wet: 64 };
 const circuitKm = (circuit: string) => (circuit in TRACKS ? TRACKS[circuit as TrackId].lengthKm : MELBOURNE_KM);
 export function tyreLaps(tyre: LifeTyre, wear: number, circuit: string): number {
   return (TYRE_LAPS[tyre] * MELBOURNE_KM) / (circuitKm(circuit) * wear);
 }
 const fmtLaps = (v: number) => (v >= 20 ? `${Math.round(v / 5) * 5}` : v >= 3 ? `${Math.round(v)}` : v.toFixed(1));
-// The tyres a room's settings are about: the drift car's one tyre, wets in the wet, else the slicks.
-const oneTyre = (s: RoomSettings) => !!s.car && s.car in CAR_LIST && CAR_LIST[s.car as CarId].oneTyre;
+// The tyres a room's settings are about: wets in the wet, else the slicks.
 function mainTyre(s: RoomSettings): [LifeTyre, string] {
-  if (oneTyre(s)) return ['allweather', 'Tyres'];
   return s.weather === 'wet' ? ['wet', 'Wets'] : ['soft', 'Softs'];
 }
 export function tyreLifeShort(s: RoomSettings, wear = s.tyreWear): string {
@@ -69,7 +67,6 @@ export function tyreLifeShort(s: RoomSettings, wear = s.tyreWear): string {
 }
 function tyreLifeLong(s: RoomSettings, wear = s.tyreWear): string {
   const at = circuit(s.circuit);
-  if (oneTyre(s)) return `A set lasts about ${fmtLaps(tyreLaps('allweather', wear, s.circuit))} laps of ${at}.`;
   const l = (t: LifeTyre) => fmtLaps(tyreLaps(t, wear, s.circuit));
   return `Softs last about ${l('soft')} laps of ${at}, mediums ${l('medium')}, hards ${l('hard')}; rain tyres about as mediums.`;
 }

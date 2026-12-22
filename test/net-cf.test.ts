@@ -92,7 +92,7 @@ describe('Cloudflare relay (local workerd)', () => {
   it('relays roster, car states, contacts, laps and the board between three clients, and leaves', async () => {
     const net = clients();
     try {
-      const a = net.add('CF1', 'Ann'), b = net.add('CF1', 'Ben', 'drift'), c = net.add('CF1', 'Cat', 'lcgt3');
+      const a = net.add('CF1', 'Ann'), b = net.add('CF1', 'Ben', 'lc25'), c = net.add('CF1', 'Cat', 'lcgt3');
       const all = [a, b, c];
       await until(() => all.every((p) => p.c.status === 'joined' && p.c.players.size === 3));
       expect(all.map((p) => p.c.circuit)).toEqual(['spa', 'spa', 'spa']);
@@ -134,7 +134,7 @@ describe('Cloudflare relay (local workerd)', () => {
       await until(() => host.c.status === 'joined');
       const clash = net.add('CW1', 'Dup', 'lcf1', undefined, { mode: 'create' });
       const missing = net.add('CWX', 'Lost', 'lcf1', undefined, { mode: 'join' });
-      const guest = net.add('CW1', 'Gus', 'drift', undefined, { mode: 'join' });
+      const guest = net.add('CW1', 'Gus', 'lc25', undefined, { mode: 'join' });
       await until(() => clash.c.status === 'closed' && missing.c.status === 'closed' && guest.c.status === 'joined');
       expect(clash.events.some((e) => e.type === 'error' && e.code === ERROR.roomTaken)).toBe(true);
       expect(missing.events.some((e) => e.type === 'error' && e.code === ERROR.noRoom)).toBe(true);

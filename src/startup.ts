@@ -1,4 +1,4 @@
-type StartupProblem = 'unsupported' | 'download' | 'physics';
+type StartupProblem = 'unsupported' | 'download';
 
 export class StartupError extends Error {
   constructor(readonly problem: StartupProblem, message: string, options?: { cause?: unknown }) {
@@ -11,7 +11,6 @@ const RETRY_HINT = ' Check your connection and try again.';
 
 // The browser can't run the game at all: a reason to show, or null if it can.
 export function unsupportedReason(): string | null {
-  if (typeof WebAssembly !== 'object') return 'This browser doesn’t support WebAssembly, which the physics engine needs.';
   const gl = document.createElement('canvas').getContext('webgl2');
   if (!gl) return 'WebGL 2 isn’t available. Turn on hardware acceleration, or try another browser.';
   gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -25,7 +24,6 @@ export function showStartupError(err: unknown) {
   const text =
     problem === 'unsupported' ? detail
     : problem === 'download' ? 'Couldn’t download the game.' + RETRY_HINT
-    : problem === 'physics' ? 'Couldn’t load the physics engine.' + RETRY_HINT
     : /webgl/i.test(detail) ? 'Couldn’t start WebGL graphics (' + detail + '). Turn on hardware acceleration, or try another browser.'
     : 'Something went wrong while starting the game: ' + detail;
   const ls = document.getElementById('loadState');

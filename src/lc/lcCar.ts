@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type RAPIER from '@dimforge/rapier3d-compat';
 import { S_ASPHALT } from '../config';
 import { type CarMesh, easeFlaps, poseCockpit, poseFlaps } from '../carMeshes';
 import type { LcSpec } from '../cars';
@@ -97,7 +96,7 @@ export class LcCar implements Vehicle {
   gear = 1; rpm = 0; steer = 0; throttle = 0; brake = 0;
   tcActive = false; absActive = false;
   private ersOn = true;
-  tc = true; manual = false; assist = false;
+  tc = true; manual = false;
   pendingShift = 0; shiftDenied = false;
   forceSurface?: number;
   tipped = 0;
@@ -130,8 +129,7 @@ export class LcCar implements Vehicle {
   prevPos = new THREE.Vector3(); prevQuat = new THREE.Quaternion();
   speedF = 0;
 
-  // The Rapier world is not used: the engine has its own body, and meets our walls through trackWalls.
-  constructor(_world: RAPIER.World, readonly track: Track, readonly scene: THREE.Scene, readonly spec: LcSpec) {
+  constructor(readonly track: Track, readonly scene: THREE.Scene, readonly spec: LcSpec) {
     this.compounds = lcCompounds(spec.config);
     this.useCompound(this.compounds[0].id);
     this.build();
@@ -286,7 +284,7 @@ export class LcCar implements Vehicle {
     return this.plan;
   }
 
-  // Testing: without barriers, as a session whose Rapier walls were removed.
+  // Testing: without barriers.
   setBarriers(on: boolean) {
     this.barriers = on;
     this.vehicle.setWalls(on ? trackWalls(this.track) : undefined);
