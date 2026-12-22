@@ -6,7 +6,7 @@ import type { BoardState } from './leaderboard';
 import type { JoinOffer, RoomLog } from './lobby';
 import { boardHtml, buildRaceEditor, type AiChoices, type LobbyKit, raceLine } from './menuRace';
 import { buildDrivers, buildRoomCol, buildRoomRace, buildRoomTimes, carLock, roomEditable } from './menuRoom';
-import { buildSettings, nameRow } from './menuSettings';
+import { buildSearch, buildSettings, nameRow } from './menuSettings';
 import { button, choiceRow, circuitMap, h, textField, type MenuBuilder, type MenuItem, type Region } from './menuUi';
 import type { NetClient, RoomSettings } from './net';
 import { parseInvite, type NetPrefs } from './netPrefs';
@@ -98,13 +98,15 @@ export class Menu implements MenuBuilder {
   private readonly col = $('menuCol');
   private readonly pane = $('menuPane');
   private items: NavItem[] = [];
-  private updates: (() => void)[] = [];
+  private updates: { fn: () => void; region: Region }[] = [];
   private region: Region = 'col';
   private focus: NavItem | null = null;
   private primary: MenuItem | null = null;
   private armed = '';                   // a confirm button pressed once (a second press within 3 s does it)
   private armTimer = 0;
   private joinText = '';
+  private query = '';                   // the Settings search: its results replace the section
+  private searchBox: HTMLInputElement | null = null;
   private kit: LobbyKit | null = null;
   private kitAsked = false;
   private built = '';
@@ -211,6 +213,7 @@ export class Menu implements MenuBuilder {
   }
 
   private get inSettings() { return this.page === 'front' ? this.mode === 'settings' : this.pauseSettings; }
+  private get searching() { return this.inSettings && !!this.query.trim(); }
   private room() { return this.page === 'pause' ? this.host.net.room() : null; }
   private key() { return this.page === 'front' ? this.mode : this.room() ? 'room' : 'pause'; }
   private openPane(p: Pane | null) {
@@ -222,7 +225,7 @@ export class Menu implements MenuBuilder {
 
   private adding: Region = 'col';
   add(item: MenuItem) { this.items.push({ ...item, region: this.adding }); }
-  onUpdate(fn: () => void) { this.updates.push(fn); }
+  onUpdate(fn: () => void) { this.updates.push({ fn, region: this.adding }); }
 
   // Rebuild everything (another page or pane, a choice of circuit, bindings). Settings changes only update() the
   // elements there are, so a slider being dragged isn't replaced under the pointer.
@@ -230,10 +233,10 @@ export class Menu implements MenuBuilder {
     const hadFocus = this.hasFocus(), region = this.region;
     const k = this.focus ? this.items.filter((x) => x.region === region && this.visible(x)).indexOf(this.focus) : -1;
     const pane = this.inSettings ? null : this.panes.get(this.key()) ?? null;
-    const view = `${this.key()}/${this.inSettings ? `settings-${this.section}` : pane}`, scroll = view === this.built ? this.pane.scrollTop : 0;
+    const view = `${this.key()}/${this.inSettings ? `settings-${this.query || this.section}` : pane}`, scroll = view === this.built ? this.pane.scrollTop : 0;
     this.built = view;
-    this.items = []; this.updates = []; this.primary = null;
-    this.menuEl.className = [this.page, this.inSettings || pane ? 'haspane' : '', this.opened ? 'opened' : '', this.inSettings ? 'settings' : ''].join(' ');
+    this.items = []; this.updates = []; this.primary = null; this.searchBox = null;
+    this.menuEl.className = [this.page, this.inSettings || pane ? 'haspane' : '', this.opened ? 'opened' : '', this.inSettings ? 'settings' : '', this.searching ? 'searching' : ''].join(' ');
     this.overlay.classList.toggle('front', this.page === 'front');
     for (const el of [this.head, this.col, this.pane]) el.replaceChildren();
     this.adding = 'head'; this.buildHead();
@@ -248,7 +251,7 @@ export class Menu implements MenuBuilder {
     } else this.focus = null;
   }
 
-  update() { for (const it of this.items) it.update?.(); for (const u of this.updates) u(); }
+  update() { for (const it of this.items) it.update?.(); for (const u of this.updates) u.fn(); }
 
   private buildHead() {
     if (this.page !== 'front') return;
@@ -264,7 +267,7 @@ export class Menu implements MenuBuilder {
     this.head.append(tabs);
     if (this.host.started()) this.action(this.head, 'Back to the track', () => this.showPause(null));
   }
-  private setMode(mode: Mode) { if (mode !== this.mode) { this.mode = mode; this.opened = false; this.armed = ''; this.capture = null; this.build(); } }
+  private setMode(mode: Mode) { if (mode !== this.mode) { this.mode = mode; this.query = ''; this.opened = false; this.armed = ''; this.capture = null; this.build(); } }
 
   // A plain button; the page's main one answers Enter before anything has the focus.
   action(parent: HTMLElement, label: string, run: () => void, primary = false) {
@@ -304,7 +307,7 @@ export class Menu implements MenuBuilder {
     this.add({ el: bt, run, update: () => { val.textContent = value(); } });
   }
   settingsRow(parent: HTMLElement) {
-    const bt = button('navrow'), run = () => { this.pauseSettings = true; this.opened = false; this.build(); };
+    const bt = button('navrow'), run = () => { this.pauseSettings = true; this.query = ''; this.opened = false; this.build(); };
     bt.append(h('span', '', 'Settings'));
     bt.addEventListener('click', run);
     parent.append(bt);
@@ -321,15 +324,35 @@ export class Menu implements MenuBuilder {
 
   private buildSections(c: HTMLElement) {
     if (this.page === 'pause') { const top = h('div', 'coltop'); top.append(h('h1', '', 'Settings')); c.append(top); }
+    const box = textField(this, c, this.query, { placeholder: 'Search settings', 'aria-label': 'Search settings', enterkeyhint: 'search' }, () => this.go(this.entry('pane')));
+    box.classList.add('search');
+    box.addEventListener('input', () => this.search(box.value));
+    this.searchBox = box;
     const nav = h('nav', 'navlist'); c.append(nav);
     for (const [id, label] of SECTIONS) {
-      const bt = button('navrow' + (id === this.section ? ' active' : '')), run = () => { this.section = id; this.opened = true; this.build(); };
+      const bt = button('navrow'), run = () => { this.section = id; this.query = ''; this.opened = true; this.build(); };
+      this.onUpdate(() => bt.classList.toggle('active', id === this.section && !this.searching));
       bt.append(h('span', '', label));
       bt.addEventListener('click', run);
       nav.append(bt);
       this.add({ el: bt, run });
     }
     if (this.page === 'pause') { const acts = h('div', 'actions'); c.append(acts); this.action(acts, 'Back', () => this.back()); }
+  }
+
+  // Only the pane is rebuilt, so the field being typed in stays.
+  private search(text: string) {
+    this.query = text; this.opened = false;
+    this.menuEl.classList.toggle('searching', this.searching); this.menuEl.classList.remove('opened');
+    this.items = this.items.filter((x) => x.region !== 'pane'); this.updates = this.updates.filter((x) => x.region !== 'pane');
+    this.pane.replaceChildren(); this.pane.scrollTop = 0;
+    this.adding = 'pane'; this.buildPane(null);
+    this.update();
+  }
+  private openSearch() {
+    if (!this.inSettings) { if (this.page === 'front') this.setMode('settings'); else { this.pauseSettings = true; this.query = ''; this.build(); } }
+    if (this.opened) { this.opened = false; this.build(); }
+    this.searchBox?.focus(); this.searchBox?.select();
   }
 
   private buildFrontCol(c: HTMLElement) {
@@ -405,10 +428,11 @@ export class Menu implements MenuBuilder {
     if (!pane && !this.inSettings) return;
     const head = h('div', 'panehead'), back = button('link back', 'Back');
     back.addEventListener('click', () => this.back());
-    head.append(h('h2', '', this.inSettings ? SECTIONS.find(([s]) => s === this.section)![1] : pane === 'times' && room ? 'Results' : PANE_TITLES[pane!]), back);
+    head.append(h('h2', '', this.searching ? 'Search' : this.inSettings ? SECTIONS.find(([s]) => s === this.section)![1] : pane === 'times' && room ? 'Results' : PANE_TITLES[pane!]), back);
     c.append(head);
     this.add({ el: back, run: () => this.back() });
-    if (this.inSettings) buildSettings(this, c, this.section);
+    if (this.searching) buildSearch(this, c, this.query);
+    else if (this.inSettings) buildSettings(this, c, this.section);
     else if (pane === 'circuit') this.buildCircuits(c);
     else if (pane === 'car') this.buildCars(c, room);
     else if (pane === 'join') this.buildJoin(c);
@@ -526,6 +550,7 @@ export class Menu implements MenuBuilder {
 
   // One step back: the pane, the settings, then the game.
   private back() {
+    if (this.searching) { this.query = ''; this.region = 'col'; this.build(); this.searchBox?.focus(); return; }
     if (this.page === 'front') {
       if (this.opened) { this.opened = false; this.build(); }
       else if (this.region === 'pane') this.go(this.entry('col'));
@@ -546,6 +571,7 @@ export class Menu implements MenuBuilder {
   private move(code: string) {
     const cur = this.focus;
     if (!cur || !this.hasFocus()) { this.go(this.items.find((x) => x.el === this.primary?.el && this.visible(x)) ?? this.entry('col') ?? this.entry('pane')); return; }
+    if (code === 'ArrowDown' && cur.el === this.searchBox && this.searching) { this.go(this.entry('pane')); return; }
     const vert = code === 'ArrowUp' || code === 'ArrowDown', sign = code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : 1, a = cur.el.getBoundingClientRect();
     let best: NavItem | undefined, bestScore = Infinity;
     for (const it of this.items) {
@@ -560,7 +586,8 @@ export class Menu implements MenuBuilder {
       if (score < bestScore) { best = it; bestScore = score; }
     }
     if (!best) {
-      if (code === 'ArrowUp' && cur.region !== 'head') best = this.entry('head');
+      if (code === 'ArrowUp' && cur.region === 'pane' && this.searching) best = this.entry('col');
+      else if (code === 'ArrowUp' && cur.region !== 'head') best = this.entry('head');
       else if (code === 'ArrowDown' && cur.region === 'head') best = this.entry('col') ?? this.entry('pane');
       else if (code === 'ArrowLeft' && cur.region === 'pane') best = this.entry('col');
       else if (code === 'ArrowRight' && cur.region === 'col') best = this.entry('pane');
@@ -573,7 +600,7 @@ export class Menu implements MenuBuilder {
     if (code === 'TabPrev' || code === 'TabNext') {
       const dir = code === 'TabNext' ? 1 : -1;
       if (this.page === 'front') this.setMode(MODES[wrapI(MODES.findIndex(([m]) => m === this.mode) + dir, MODES.length)][0]);
-      else if (this.pauseSettings) { this.section = SECTIONS[wrapI(SECTIONS.findIndex(([s]) => s === this.section) + dir, SECTIONS.length)][0]; this.build(); }
+      else if (this.pauseSettings) { this.section = SECTIONS[wrapI(SECTIONS.findIndex(([s]) => s === this.section) + dir, SECTIONS.length)][0]; this.query = ''; this.build(); }
       return;
     }
     if (this.capture) { if (code === 'Escape') { this.capture = null; this.build(); } return; }
@@ -592,6 +619,8 @@ export class Menu implements MenuBuilder {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = document.activeElement;
+    if (e.key === '/' && !(a instanceof HTMLInputElement && a.type === 'text')) { e.preventDefault(); this.openSearch(); return; }
     if (this.handle(e.code, e.repeat)) e.preventDefault();
   }
 

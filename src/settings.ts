@@ -32,6 +32,7 @@ export const SECTIONS: [SettingSection, string][] = [
 interface SettingDef<K extends SettingKey> {
   label: string;
   section: SettingSection | 'setup';            // setup: chosen on the way into a session, not a Settings row
+  words?: string;                               // what else a player might search for it by
   mouse?: true;                                 // only listed while steering with the mouse
   hint?: string;                                // one line under the label; {action} is replaced by that action's keys
   options: [value: Settings[K], text: string][];
@@ -52,45 +53,45 @@ export const SETTING_DEFS: { [K in SettingKey]: SettingDef<K> } = {
   track: { label: 'Circuit', section: 'setup', options: Object.values(TRACKS).map((t) => [t.id, t.name]) },
   car: { label: 'Car', section: 'setup', options: Object.values(CARS).map((c) => [c.id, c.name]) },
 
-  units: { label: 'Speed units', section: 'general', options: [['kmh', 'km/h'], ['mph', 'mph']] },
-  sound: { label: 'Sound', section: 'general', hint: '{mute} toggles it while driving', options: onOff() },
-  volume: { label: 'Volume', section: 'general', slider: true, options: steps(0, 100, 10, pct) },
+  units: { label: 'Speed units', section: 'general', words: 'speedometer kmh kph miles', options: [['kmh', 'km/h'], ['mph', 'mph']] },
+  sound: { label: 'Sound', section: 'general', words: 'audio mute', hint: '{mute} toggles it while driving', options: onOff() },
+  volume: { label: 'Volume', section: 'general', words: 'audio sound loud', slider: true, options: steps(0, 100, 10, pct) },
 
-  gearbox: { label: 'Gears', section: 'driving', hint: 'Manual: {shiftUp} up, {shiftDown} down', options: [['auto', 'Automatic'], ['manual', 'Manual']] },
-  tc: { label: 'Traction control', section: 'driving', hint: 'Limits wheelspin on the throttle', options: onOff() },
-  assist: { label: 'Countersteer assist', section: 'driving', hint: 'Catches slides for you. Drift car only', options: onOff() },
-  ghost: { label: 'Ghost car', section: 'driving', hint: 'The lap you chase in time trial', options: [['best', 'My best lap'], ['auto', 'Autopilot'], ['off', 'None']] },
-  leadIn: { label: 'Start lights', section: 'driving', hint: 'The autopilot rolls you up to speed, and you take over when the lights go out', options: onOff() },
+  gearbox: { label: 'Gears', section: 'driving', words: 'gearbox transmission shifting', hint: 'Manual: {shiftUp} up, {shiftDown} down', options: [['auto', 'Automatic'], ['manual', 'Manual']] },
+  tc: { label: 'Traction control', section: 'driving', words: 'tcs assist wheelspin', hint: 'Limits wheelspin on the throttle', options: onOff() },
+  assist: { label: 'Countersteer assist', section: 'driving', words: 'drift slide spin', hint: 'Catches slides for you. Drift car only', options: onOff() },
+  ghost: { label: 'Ghost car', section: 'driving', words: 'replay', hint: 'The lap you chase in time trial', options: [['best', 'My best lap'], ['auto', 'Autopilot'], ['off', 'None']] },
+  leadIn: { label: 'Start lights', section: 'driving', words: 'countdown lead in', hint: 'The autopilot rolls you up to speed, and you take over when the lights go out', options: onOff() },
 
-  steering: { label: 'Steer with', section: 'controls', hint: 'A gamepad always works', options: [['keyboard', 'Keyboard'], ['mouse', 'Mouse']] },
-  mouseSens: { label: 'Mouse sensitivity', section: 'controls', mouse: true, options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
+  steering: { label: 'Steer with', section: 'controls', words: 'input wheel', hint: 'A gamepad always works', options: [['keyboard', 'Keyboard'], ['mouse', 'Mouse']] },
+  mouseSens: { label: 'Mouse sensitivity', section: 'controls', words: 'speed', mouse: true, options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   mouseDeadzone: { label: 'Mouse deadzone', section: 'controls', mouse: true, hint: 'Space round the centre that does nothing', options: [['off', 'Off'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
-  mouseBar: { label: 'Steering bar', section: 'controls', mouse: true, hint: 'Shows where the mouse holds the wheel', options: onOff() },
-  padDeadzone: { label: 'Gamepad deadzone', section: 'controls', hint: 'Stick travel that does nothing', options: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
+  mouseBar: { label: 'Steering bar', section: 'controls', words: 'indicator', mouse: true, hint: 'Shows where the mouse holds the wheel', options: onOff() },
+  padDeadzone: { label: 'Gamepad deadzone', section: 'controls', words: 'controller joystick stick xbox playstation', hint: 'Stick travel that does nothing', options: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
 
-  camera: { label: 'View', section: 'camera', hint: '{camera} changes it while driving', options: CAM_MODES.map((m) => [m, CAM_LABELS[m]]) },
-  fov: { label: 'Field of view', section: 'camera', slider: true, options: steps(-15, 20, 5, (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '°') },
-  mirror: { label: 'Rear-view mirror', section: 'camera', hint: 'Hold {lookBack} to look behind', options: [['off', 'Off'], ['cockpit', 'In the car'], ['on', 'Every view']] },
-  speedFov: { label: 'Widen with speed', section: 'camera', options: onOff() },
-  shake: { label: 'Camera shake', section: 'camera', hint: 'On kerbs, grass and gravel', options: onOff() },
-  hands: { label: 'Show hands', section: 'camera', hint: 'In the Driver view', options: onOff() },
-  halo: { label: 'Show the halo', section: 'camera', hint: 'The hoop over an F1 cockpit', options: onOff() },
+  camera: { label: 'View', section: 'camera', words: 'camera angle cockpit first third person', hint: '{camera} changes it while driving', options: CAM_MODES.map((m) => [m, CAM_LABELS[m]]) },
+  fov: { label: 'Field of view', section: 'camera', words: 'fov zoom', slider: true, options: steps(-15, 20, 5, (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '°') },
+  mirror: { label: 'Rear-view mirror', section: 'camera', words: 'mirrors behind', hint: 'Hold {lookBack} to look behind', options: [['off', 'Off'], ['cockpit', 'In the car'], ['on', 'Every view']] },
+  speedFov: { label: 'Widen with speed', section: 'camera', words: 'fov motion', options: onOff() },
+  shake: { label: 'Camera shake', section: 'camera', words: 'vibration motion', hint: 'On kerbs, grass and gravel', options: onOff() },
+  hands: { label: 'Show hands', section: 'camera', words: 'driver gloves wheel', hint: 'In the Driver view', options: onOff() },
+  halo: { label: 'Show the halo', section: 'camera', words: 'bar cockpit', hint: 'The hoop over an F1 cockpit', options: onOff() },
 
-  timingPanel: { label: 'Lap times', section: 'hud', options: [['full', 'Full'], ['compact', 'Compact'], ['off', 'Off']] },
-  delta: { label: 'Live gap to the ghost', section: 'hud', options: onOff() },
-  minimap: { label: 'Track map', section: 'hud', options: [['off', 'Off'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
-  tyres: { label: 'Tyre temperatures', section: 'hud', hint: 'F1 and GT3', options: onOff() },
-  help: { label: 'Key help', section: 'hud', hint: '{help} shows it any time', options: [['auto', 'At the start'], ['always', 'Always'], ['off', 'Off']] },
-  fps: { label: 'Frame rate', section: 'hud', options: onOff() },
-  hudScale: { label: 'Size', section: 'hud', slider: true, options: steps(70, 150, 10, pct) },
-  hudOpacity: { label: 'Panel darkness', section: 'hud', slider: true, options: steps(0, 100, 10, pct) },
+  timingPanel: { label: 'Lap times', section: 'hud', words: 'hud timer timing sectors', options: [['full', 'Full'], ['compact', 'Compact'], ['off', 'Off']] },
+  delta: { label: 'Live gap to the ghost', section: 'hud', words: 'delta difference hud', options: onOff() },
+  minimap: { label: 'Track map', section: 'hud', words: 'minimap hud', options: [['off', 'Off'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
+  tyres: { label: 'Tyre temperatures', section: 'hud', words: 'tires tyre tire heat hud', hint: 'F1 and GT3', options: onOff() },
+  help: { label: 'Key help', section: 'hud', words: 'hud hints tutorial', hint: '{help} shows it any time', options: [['auto', 'At the start'], ['always', 'Always'], ['off', 'Off']] },
+  fps: { label: 'Frame rate', section: 'hud', words: 'fps performance counter hud', options: onOff() },
+  hudScale: { label: 'Size', section: 'hud', words: 'hud scale ui bigger smaller', slider: true, options: steps(70, 150, 10, pct) },
+  hudOpacity: { label: 'Panel darkness', section: 'hud', words: 'hud opacity transparency background', slider: true, options: steps(0, 100, 10, pct) },
 
-  time: { label: 'Time of day', section: 'graphics', hint: 'As raced: when the Grand Prix is held there', options: [['circuit', 'As raced'], ['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']] },
-  brightness: { label: 'Brightness', section: 'graphics', slider: true, options: steps(70, 130, 10, pct) },
-  resolution: { label: 'Resolution', section: 'graphics', hint: 'Lower this first if the game stutters', slider: true, options: steps(50, 100, 10, pct) },
-  shadows: { label: 'Shadows', section: 'graphics', options: [['off', 'Off'], ['low', 'Low'], ['high', 'High']] },
-  scenery: { label: 'Trees', section: 'graphics', options: [['low', 'Fewer'], ['high', 'All']] },
-  weather: { label: 'Rain and spray', section: 'graphics', options: [['off', 'Off'], ['reduced', 'Reduced'], ['full', 'Full']] },
+  time: { label: 'Time of day', section: 'graphics', words: 'light lighting', hint: 'As raced: when the Grand Prix is held there', options: [['circuit', 'As raced'], ['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']] },
+  brightness: { label: 'Brightness', section: 'graphics', words: 'gamma exposure dark', slider: true, options: steps(70, 130, 10, pct) },
+  resolution: { label: 'Resolution', section: 'graphics', words: 'performance lag quality fps scale blurry', hint: 'Lower this first if the game stutters', slider: true, options: steps(50, 100, 10, pct) },
+  shadows: { label: 'Shadows', section: 'graphics', words: 'performance quality lag', options: [['off', 'Off'], ['low', 'Low'], ['high', 'High']] },
+  scenery: { label: 'Trees', section: 'graphics', words: 'scenery detail performance quality lag', options: [['low', 'Fewer'], ['high', 'All']] },
+  weather: { label: 'Rain and spray', section: 'graphics', words: 'weather effects performance quality lag', options: [['off', 'Off'], ['reduced', 'Reduced'], ['full', 'Full']] },
 };
 export const SETTING_KEYS = Object.keys(SETTING_DEFS) as SettingKey[];
 export const DEFAULT_SETTINGS: Settings = {

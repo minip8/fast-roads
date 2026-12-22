@@ -1,9 +1,9 @@
 import { CARS, hasAssist } from './cars';
-import { ACTION_KEYS, ACTIONS, keyLabel, MENU_KEY, type Action } from './keys';
+import { ACTION_KEYS, ACTIONS, keyLabel, keysFor, MENU_KEY, type Action } from './keys';
 import type { Menu } from './menu';
 import { button, choiceRow, h, sliderRow, textField, type ChoiceRow } from './menuUi';
 import { defaultServer, validServer } from './netPrefs';
-import { optionText, SETTING_DEFS, SETTING_KEYS, type SettingKey, type SettingSection } from './settings';
+import { optionText, SECTIONS, SETTING_DEFS, SETTING_KEYS, type SettingKey, type SettingSection } from './settings';
 import { clamp } from './util';
 
 export function buildSettings(m: Menu, c: HTMLElement, section: SettingSection) {
@@ -14,6 +14,50 @@ export function buildSettings(m: Menu, c: HTMLElement, section: SettingSection) 
   if (section === 'controls') keyBindings(m, c);
 }
 
+const MOUSE_REF: [string, string][] = [['Move left or right', 'Steer'], ['Left button', 'Throttle'], ['Right button', 'Brake'], ['Wheel', 'Shift']];
+const PAD_REF: [string, string][] = [['Left stick', 'Steer'], ['RT and LT', 'Throttle and brake'], ['RB and LB', 'Shift up and down'], ['Y', 'Change view'],
+  ['Right stick click', 'Look behind'], ['X or Back', 'Restart the lap'], ['D-pad up', 'Next pit stop tyres'], ['D-pad down', 'Pit request'], ['Start', 'Pause']];
+
+const wordsOf = (t: string) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// Every word typed begins a word of the text.
+export function matches(query: string, text: string): boolean {
+  const words = wordsOf(text);
+  return wordsOf(query).every((q) => words.some((w) => w.startsWith(q)));
+}
+
+// Everything in Settings that matches, under its section's name.
+export function buildSearch(m: Menu, c: HTMLElement, query: string) {
+  const { host } = m;
+  let found = false;
+  const group = (title: string, cls = 'rows') => { found = true; const box = h('div', cls); c.append(h('h3', '', title), box); return box; };
+  for (const [section, title] of SECTIONS) {
+    const hit = (text: string) => matches(query, `${title} ${text}`);
+    const keys = SETTING_KEYS.filter((k) => {
+      const d = SETTING_DEFS[k];
+      return d.section === section && hit([d.label, d.hint?.replace(/\{\w+\}/g, ''), d.words, ...d.options.map(([, t]) => (d.slider ? '' : t))].join(' '));
+    });
+    const name = section === 'general' && hit('Your name driver nickname player leaderboard online');
+    const server = section === 'general' && hit('Multiplayer server address relay online');
+    if (!keys.length && !name && !server) continue;
+    const rows = group(title);
+    if (name) nameRow(m, rows);
+    for (const k of keys) settingRow(m, rows, k, true);
+    if (server) serverRow(m, rows, 'Multiplayer server');
+  }
+  const actions = ACTION_KEYS.filter((a) => matches(query, `controls keys keyboard bindings hotkey rebind ${ACTIONS[a]} ${keysFor(host.bindings(), a).map(keyLabel).join(' ')}`));
+  if (actions.length) { const rows = group('Keys', 'rows keys'); for (const a of actions) keyRow(m, rows, a); }
+  for (const [title, words, ref] of [['Mouse', 'controls', MOUSE_REF], ['Gamepad', 'controls controller joystick xbox playstation buttons', PAD_REF]] as const) {
+    const hits = ref.filter((r) => matches(query, `${title} ${words} ${r.join(' ')}`));
+    if (hits.length) group(title, 'refs').append(refList(hits));
+  }
+  if (matches(query, 'reset all settings defaults')) resetSettings(m, group('Reset', 'foot'));
+  if (matches(query, 'reset keys controls bindings defaults')) resetKeys(m, group('Reset keys', 'foot'));
+  if (!found) c.append(h('p', 'note', `Nothing in Settings matches “${query.trim()}”. Try one word, like “camera” or “sound”.`));
+}
+
+const resetSettings = (m: Menu, c: HTMLElement) => m.confirmButton(c, { id: 'settings', label: 'Reset all settings', confirm: 'Press again to reset', run: () => m.host.resetSettings() });
+const resetKeys = (m: Menu, c: HTMLElement) => m.confirmButton(c, { id: 'keys', label: 'Reset keys', confirm: 'Press again to reset', run: () => m.host.resetBindings() });
+
 export function nameRow(m: Menu, parent: HTMLElement) {
   const row = h('label', 'mrow'), lab = h('div', 'mlabel');
   lab.append(h('span', '', 'Your name'), h('small', '', 'On the leaderboard and in online rooms'));
@@ -22,7 +66,8 @@ export function nameRow(m: Menu, parent: HTMLElement) {
   name.addEventListener('input', () => m.host.net.setPrefs({ name: name.value.trim() }));
 }
 
-function settingRow<K extends SettingKey>(m: Menu, parent: HTMLElement, key: K) {
+// found: listed by a search, so shown even while it does nothing.
+function settingRow<K extends SettingKey>(m: Menu, parent: HTMLElement, key: K, found = false) {
   const { host } = m, d = SETTING_DEFS[key];
   const hint = d.hint?.replace(/\{(\w+)\}/g, (_, a: string) => host.bindings()[a as Action].filter((c) => c != null).map((c) => keyLabel(c)).join(' or ') || '(no key)');
   const cycle = (dir: number) => host.cycleSetting(key, dir);
@@ -37,7 +82,9 @@ function settingRow<K extends SettingKey>(m: Menu, parent: HTMLElement, key: K) 
   }
   if (d.mouse) {
     const el = parent.lastElementChild as HTMLElement;
-    m.onUpdate(() => { el.hidden = host.settings.steering !== 'mouse'; });
+    const off = () => host.settings.steering !== 'mouse';
+    if (!found) m.onUpdate(() => { el.hidden = off(); });
+    else { const note = h('small', '', 'Works when you steer with the mouse'); el.querySelector('.mlabel')!.append(note); m.onUpdate(() => { note.hidden = !off(); }); }
   }
 }
 
@@ -47,8 +94,18 @@ function general(m: Menu, c: HTMLElement) {
   box.append(sum, rows); c.append(box);
   box.open = !!host.net.prefs().server;
   m.add({ el: sum, run: () => { box.open = !box.open; } });
-  const row = h('label', 'mrow'), lab = h('div', 'mlabel'), hint = h('small', '');
-  lab.append(h('span', '', 'Address'), hint); row.append(lab); rows.append(row);
+  serverRow(m, rows, 'Address');
+  const foot = h('div', 'foot'); c.append(foot);
+  resetSettings(m, foot);
+  const src = h('a', 'link', 'Source code (AGPL-3.0)');
+  src.href = 'https://github.com/minip8/fast-roads'; src.target = '_blank'; src.rel = 'noopener';
+  foot.append(src);
+  m.add({ el: src, run: () => src.click() });
+}
+
+function serverRow(m: Menu, rows: HTMLElement, label: string) {
+  const { host } = m, row = h('label', 'mrow'), lab = h('div', 'mlabel'), hint = h('small', '');
+  lab.append(h('span', '', label), hint); row.append(lab); rows.append(row);
   const relay = textField(m, row, host.net.prefs().server, { placeholder: defaultServer(), 'aria-label': 'Multiplayer server address', inputmode: 'url' });
   relay.addEventListener('input', () => {
     const v = relay.value.trim();
@@ -59,39 +116,31 @@ function general(m: Menu, c: HTMLElement) {
     hint.textContent = bad ? 'Needs to start with ws:// or wss://' : 'Leave empty for the usual one';
     hint.classList.toggle('bad', bad);
   });
-  const foot = h('div', 'foot'); c.append(foot);
-  m.confirmButton(foot, { id: 'settings', label: 'Reset all settings', confirm: 'Press again to reset', run: () => host.resetSettings() });
-  const src = h('a', 'link', 'Source code (AGPL-3.0)');
-  src.href = 'https://github.com/minip8/fast-roads'; src.target = '_blank'; src.rel = 'noopener';
-  foot.append(src);
-  m.add({ el: src, run: () => src.click() });
 }
 
 function keyBindings(m: Menu, c: HTMLElement) {
-  const { host } = m, b = host.bindings();
   c.append(h('h3', '', 'Keys'), h('p', 'note', 'Pick a key, then press the new one. Backspace clears it.'));
   const rows = h('div', 'rows keys'); c.append(rows);
-  for (const a of ACTION_KEYS) {
-    const row = h('div', 'mrow'), lab = h('div', 'mlabel'), caps = h('div', 'keycaps');
-    lab.append(h('span', '', ACTIONS[a]));
-    if (a === 'menu') caps.append(h('kbd', 'keycap fixed', keyLabel(MENU_KEY)));
-    const slots = ([0, 1] as const).map((slot) => {
-      const code = b[a][slot], capturing = m.capture?.action === a && m.capture.slot === slot;
-      const bt = button('keycap' + (code ? '' : ' empty') + (capturing ? ' capturing' : ''), capturing ? 'Press a key' : code ? keyLabel(code) : '+');
-      bt.setAttribute('aria-label', `${ACTIONS[a]}: ${code ? keyLabel(code) : 'add a key'}`);
-      bt.addEventListener('click', () => { m.capture = capturing ? null : { action: a, slot }; m.build(); });
-      caps.append(bt); return bt;
-    });
-    row.append(lab, caps); rows.append(row);
-    let side = m.capture?.action === a ? m.capture.slot : 0;
-    m.add({ el: row, target: () => slots[side], cycle: (dir) => { side = clamp(side + dir, 0, 1) as 0 | 1; slots[side].focus(); } });
-  }
+  for (const a of ACTION_KEYS) keyRow(m, rows, a);
   const foot = h('div', 'foot'); c.append(foot);
-  m.confirmButton(foot, { id: 'keys', label: 'Reset keys', confirm: 'Press again to reset', run: () => host.resetBindings() });
+  resetKeys(m, foot);
+  c.append(h('h3', '', 'Mouse'), refList(MOUSE_REF), h('h3', '', 'Gamepad'), refList(PAD_REF));
+}
 
-  c.append(h('h3', '', 'Mouse'), refList([['Move left or right', 'Steer'], ['Left button', 'Throttle'], ['Right button', 'Brake'], ['Wheel', 'Shift']]));
-  c.append(h('h3', '', 'Gamepad'), refList([['Left stick', 'Steer'], ['RT and LT', 'Throttle and brake'], ['RB and LB', 'Shift up and down'], ['Y', 'Change view'],
-    ['Right stick click', 'Look behind'], ['X or Back', 'Restart the lap'], ['D-pad up', 'Next pit stop tyres'], ['D-pad down', 'Pit request'], ['Start', 'Pause']]));
+function keyRow(m: Menu, rows: HTMLElement, a: Action) {
+  const b = m.host.bindings(), row = h('div', 'mrow'), lab = h('div', 'mlabel'), caps = h('div', 'keycaps');
+  lab.append(h('span', '', ACTIONS[a]));
+  if (a === 'menu') caps.append(h('kbd', 'keycap fixed', keyLabel(MENU_KEY)));
+  const slots = ([0, 1] as const).map((slot) => {
+    const code = b[a][slot], capturing = m.capture?.action === a && m.capture.slot === slot;
+    const bt = button('keycap' + (code ? '' : ' empty') + (capturing ? ' capturing' : ''), capturing ? 'Press a key' : code ? keyLabel(code) : '+');
+    bt.setAttribute('aria-label', `${ACTIONS[a]}: ${code ? keyLabel(code) : 'add a key'}`);
+    bt.addEventListener('click', () => { m.capture = capturing ? null : { action: a, slot }; m.build(); });
+    caps.append(bt); return bt;
+  });
+  row.append(lab, caps); rows.append(row);
+  let side = m.capture?.action === a ? m.capture.slot : 0;
+  m.add({ el: row, target: () => slots[side], cycle: (dir) => { side = clamp(side + dir, 0, 1) as 0 | 1; slots[side].focus(); } });
 }
 
 function refList(rows: [string, string][]) {

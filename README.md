@@ -46,6 +46,7 @@ Remaking assets (each script's header explains its sources):
 
 - **Menu.** Pick a circuit, a car and a way to race; nothing loads until you press the red button. Esc pauses into a
   column over the game, where settings show their effect as you change them.
+  Settings has a search (`/` opens it from anywhere in the menu) over every option and key.
 - **Time trial.** Every lap is a flying lap: you start before the last corners at racing speed, after a short
   autopilot-driven lead-in under start lights. Putting all four wheels off, or going through the pit lane, deletes the
   lap; doing it in the run-up to the line deletes the next lap too. Your best lap, or the autopilot's, drives as a ghost.
