@@ -4,15 +4,14 @@ import { CARS, type CarId } from './cars';
 import type { CompoundId } from './conditions';
 import { Multiplayer } from './multiplayer';
 import { MAX_OPPONENTS, type Skill, skillPace } from './offlinePrefs';
-import { CAR_REASON, NetClient, STATE_FLAG } from './net';
+import { CAR_REASON, NetClient } from './net';
 import { LoopbackNet, PERFECT_LINK } from './net/loopback';
-import { raceLine } from './raceLine';
 import { seededRandom } from './net/weather';
-import { fieldPaces, Racer, towOf, trafficOf, type Traffic } from './racer';
+import { fieldPaces, Racer, remoteTraffic, towOf, trafficOf, type Traffic } from './racer';
 import { Session } from './sim';
 import { DT } from './config';
 import type { Transport, TransportState } from './net/transport';
-import { projectOnTrack, type Track } from './track';
+import type { Track } from './track';
 import type { TrackDef } from './tracks';
 import type { DriveInput } from './vehicle';
 
@@ -132,11 +131,7 @@ export class AiField {
   private seePlayer(tr: Track): boolean {
     for (const p of this.bots[0].mp.players.values()) {
       if (!p.hasSample || this.bots.some((b) => b.mp.net.selfId === p.id)) continue;
-      const s = p.sample, t = this.player, at = projectOnTrack(tr, s.x, s.z, this.playerAt.i, this.playerAt), sh = p.body.shape;
-      t.id = p.id; t.s = at.s; t.off = at.lat - raceLine(tr).lat[at.i];
-      t.v = s.vx * tr.TX[at.i] + s.vz * tr.TZ[at.i];
-      t.front = sh.front; t.rear = sh.rear; t.half = sh.halfWidth;
-      t.solid = s.reason === CAR_REASON.none && !(s.flags & STATE_FLAG.paused);
+      remoteTraffic(p.id, p.sample, p.body.shape, tr, this.playerAt, this.player);
       return true;
     }
     return false;

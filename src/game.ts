@@ -552,6 +552,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
         const inp = !live ? PARKED : autoOn ? autoInput() : leadIn.input(input.poll(DT));
         if (netRt) {
           const tickAt = nowS - (acc - DT);   // (the local time this tick's state is for)
+          netRt.offline?.tow();
           netRt.mp.tick(inp, autoOn && live, tickAt, !live);
           gate.taint(session.simTime);
         }

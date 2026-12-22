@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { autopilot } from '../src/autopilot';
 import type { CarId } from '../src/cars';
 import { DT } from '../src/config';
@@ -28,6 +28,7 @@ async function race(opponents: number, { skill = 'hard' as Skill, car = 'lcf1' a
     mp.update(off.t, !running);
     if (!running) { mp.idle(off.t); off.post(); return; }
     if (w.pitAdvice) w.setPitRequest(true);
+    off.tow();
     mp.tick(autopilot(h.session.car, h.track, 0, w.pitPlan), true, off.t);
     off.post();
   };
@@ -89,5 +90,20 @@ describe('Race vs AI', () => {
     r.run(1);
     expect(off.t).toBeCloseTo(t + 1, 6);
     field.bots.forEach((b, k) => expect(b.session.car.pos.distanceTo(at[k])).toBeGreaterThan(10));
+  }, 60_000);
+
+  it('gives the player the tow of an AI car ahead in a race, and takes it away on leaving', async () => {
+    const { h, field, off, net, run, set } = await race(1);
+    const tow = vi.spyOn(h.session.car, 'setTow'), last = () => tow.mock.lastCall![0];
+    set({ ...withPreset(net.settings, PRESETS[0]), raceLaps: 3 });
+    expect(last()).toBe(1);
+    net.startWeekend();
+    run(18);
+    const ahead = field.bots[0].session.car;
+    h.session.placeCar(ahead.proj.s - 15, ahead.proj.lat, ahead.speedF);
+    run(0.1);
+    expect(last()).toBeLessThan(0.95);
+    off.close();
+    expect(last()).toBe(1);
   }, 60_000);
 });

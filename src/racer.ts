@@ -1,8 +1,10 @@
 import { autopilot, type PitPlan, type RaceDrive } from './autopilot';
+import type { ContactShape } from './collide';
 import { DT } from './config';
 import { evaluateAeroWakeDeficit, type WakeEmitterCar } from './lc/vendor/sim/aero-wake';
+import { CAR_REASON, STATE_FLAG, type RemoteSample } from './net';
 import { centreLine, linePlan, raceLine, V_MAX } from './raceLine';
-import { pointAt, type Track } from './track';
+import { pointAt, projectOnTrack, type Track, type TrackPos } from './track';
 import { clamp } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 
@@ -49,7 +51,17 @@ export function trafficOf(car: Vehicle, tr: Track, id: number, solid: boolean, o
   return out;
 }
 
-// The air drag left to a car in the tow of the others (Vehicle.setTow). Not their dirty air: the plan is for clean-air grip.
+// The same for a car known from the network; at: its last track position, kept between calls.
+export function remoteTraffic(id: number, s: RemoteSample, shape: ContactShape, tr: Track, at: TrackPos, out: Traffic): Traffic {
+  projectOnTrack(tr, s.x, s.z, at.i, at);
+  out.id = id; out.s = at.s; out.off = at.lat - raceLine(tr).lat[at.i];
+  out.v = s.vx * tr.TX[at.i] + s.vz * tr.TZ[at.i];
+  out.front = shape.front; out.rear = shape.rear; out.half = shape.halfWidth;
+  out.solid = s.reason === CAR_REASON.none && !(s.flags & STATE_FLAG.paused);
+  return out;
+}
+
+// The air drag left to a car in the tow of the others (Vehicle.setTow). Not their dirty air: the AI drivers' plan is for clean-air grip.
 const air: WakeEmitterCar[] = [];
 export function towOf(me: Traffic, all: readonly Traffic[], tr: Track): number {
   air.length = 0;

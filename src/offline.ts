@@ -5,6 +5,8 @@ import type { Multiplayer } from './multiplayer';
 import { clampOpponents, type Skill } from './offlinePrefs';
 import { NetClient } from './net';
 import type { Transport, TransportState } from './net/transport';
+import { remoteTraffic, towOf, trafficOf, type Traffic } from './racer';
+import type { TrackPos } from './track';
 import type { TrackDef } from './tracks';
 
 const OFFLINE_ROOM = 'AI';
@@ -37,6 +39,7 @@ export class OfflineRace {
   private waiting = false;      // for the last step's answer: a slow field gets fewer, longer steps rather than a queue
   private last: FieldReply | null = null;
   private readonly link = new FieldLink();
+  private readonly seen = new Map<number, { at: TrackPos; car: Traffic }>();   // the AI cars, for the player's tow
 
   private constructor(private readonly o: OfflineOptions, private readonly port: FieldPort) {
     this.opponents = clampOpponents(o.opponents);
@@ -89,6 +92,20 @@ export class OfflineRace {
     if (running) this.t += dt;
   }
 
+  // Before each of the player's ticks: the tow of the AI cars ahead, as they get it.
+  tow() {
+    const mp = this.mp;
+    if (!mp) return;
+    const car = mp.session.car, tr = mp.session.track, all: Traffic[] = [];
+    if (this.phase !== 'lobby') for (const p of mp.players.values()) {
+      if (!p.hasSample) continue;
+      let k = this.seen.get(p.id);
+      if (!k) this.seen.set(p.id, k = { at: { i: -1, s: 0, lat: 0 }, car: { id: p.id, s: 0, off: 0, v: 0, front: 0, rear: 0, half: 0, solid: false } });
+      all.push(remoteTraffic(p.id, p.sample, p.body.shape, tr, k.at, k.car));
+    }
+    car.setTow?.(all.length ? towOf(trafficOf(car, tr, this.player.selfId, true), all, tr) : 1);
+  }
+
   // Every frame, after the player's ticks: the field works on this frame's time while the page draws, and its answer
   // is there for the next.
   post() {
@@ -99,7 +116,7 @@ export class OfflineRace {
     this.port.post({ t: this.t, running: this.running, car: this.car, opponents: this.opponents, skill: this.skill, net });
   }
 
-  close() { this.player.close('left'); this.port.close(); }
+  close() { this.mp?.session.car.setTow?.(1); this.player.close('left'); this.port.close(); }
 }
 
 // The player's end of its connection: what it sends waits for the frame's step.
