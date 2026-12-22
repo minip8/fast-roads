@@ -522,7 +522,6 @@ function readStandings(r: Reader): { final: boolean; standings: Standing[] } {
   return { final: f === 1, standings };
 }
 
-// byte helpers
 class DecodeError extends Error {}
 const utf8 = new TextEncoder(), utf8Strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
 

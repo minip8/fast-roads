@@ -206,8 +206,6 @@ class EnvPool:
         self.cars: list[str] = list(self.hello['cars'])
         self.end_reasons: list[str] = list(self.ready['endReasons'])
 
-    # -- lifecycle
-
     @property
     def closed(self) -> bool:
         return not self._finalizer.alive
@@ -233,8 +231,6 @@ class EnvPool:
         """A worker died or broke the protocol: the pool is out of step, so shut it all down."""
         self.close()
         return e
-
-    # -- environment
 
     def reset(self, options: dict | list | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Reset every env. A dict applies to all (its `seed`, if any, gives global env g seed + g); a list of
@@ -360,8 +356,6 @@ class EnvPool:
     def step(self, actions) -> StepResult:
         self.step_async(actions)
         return self.step_wait()
-
-    # -- helpers
 
     def info_column(self, info: np.ndarray, name: str) -> np.ndarray:
         return info[..., self.info_index[name]]

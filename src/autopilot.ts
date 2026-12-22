@@ -5,10 +5,9 @@ import { inPitLane, pointAt, type Track } from './track';
 import { clamp, smoothClosed } from './util';
 import type { DriveInput, Vehicle } from './vehicle';
 
-// Autopilot (demo / testing): pure pursuit on the centerline + precomputed speed profile The speed plan for the dry,
-// fresh-tyre grip the spec's numbers are about, or with `grip` (a share of that grip at a speed, Vehicle.gripPlan)
-// for worn tyres or a wet track: each point's cornering speed is then the highest at which the grip there still holds
-// the curve, and the braking uses the grip at each speed.
+// The speed plan for the dry, fresh-tyre grip the spec's numbers are about, or with `grip` (a share of that grip at a
+// speed, Vehicle.gripPlan) for worn tyres or a wet track: each point's cornering speed is then the highest at which
+// the grip there still holds the curve, and the braking uses the grip at each speed.
 export function buildSpeedProfile(tr: Track, spec: CarInfo, grip?: (speedMs: number) => number): Float64Array {
   if (grip) return gripProfile(tr, spec, grip);
   const N = tr.N, k = smoothClosed(tr.K, 3, 1);
@@ -129,9 +128,9 @@ function follow(car: Vehicle, x: number, z: number, Ld: number, vt: number, lift
   return { throttle: clamp((vt - v) * 0.5, 0, 1) * clamp(1 - liftK * Math.abs(slide), 0, 1) * lift, brake: clamp((v - vt) * 0.4, 0, 1), steer: 0, analog: true, steerAngle, autoGears: true };
 }
 
-// the pit lane In the lane the autopilot follows the lane's path (the fast lane's middle), at its own speed plan: the
-// lane's bends, just under the limit between the limit lines (the limiter cuts the throttle there, and nothing else),
-// braking for the first limit line as a driver must, and on to the track's plan where the lane rejoins.
+// In the lane the autopilot follows the lane's path (the fast lane's middle), at its own speed plan: the lane's bends,
+// just under the limit between the limit lines (the limiter cuts the throttle there, and nothing else), braking for
+// the first limit line as a driver must, and on to the track's plan where the lane rejoins.
 const BOX_DECEL = 4;          // m/s²: the stop in the box
 const LIMIT_DECEL = 0.6;      // share of the car's low-speed braking (CarInfo.autoLong) for the limit line
 

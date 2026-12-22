@@ -1,6 +1,3 @@
-// A wet track (Conditions.wetness): loose bounds on what the LibreCorsa engine's water model, the cars' rain tyres
-// and the drift car's grip scale should do over a stretch of the autopilot's lap (test/tyres.ts); the autopilot plans
-// with the grip left (Vehicle.gripPlan).
 import { describe, expect, it } from 'vitest';
 import { session } from './harness';
 import { setWear, timedStretch } from './tyres';

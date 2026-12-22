@@ -59,8 +59,6 @@ class ReplayBuffer:
         self._turn = 0
         self.transitions_added = 0                      # committed transitions (all envs)
 
-    # ---- writer (collector thread): host memory only -------------------------------------------------------------
-
     def add(self, obs: np.ndarray, action: np.ndarray, reward: np.ndarray, terminated: np.ndarray,
             truncated: np.ndarray, done_idx: np.ndarray, final_obs: np.ndarray) -> None:
         """One env step for all E envs: `obs` [E, D] is what each action [E, A] was taken in; `reward`,
@@ -76,8 +74,6 @@ class ReplayBuffer:
         self._head[done_idx] += 1
         with self._lock:
             self._pending.append((step, self._head.copy()))
-
-    # ---- reader (learner thread) ---------------------------------------------------------------------------------
 
     def commit(self) -> int:
         """Writes every queued step to the GPU (on the current stream) and publishes the new heads; returns the

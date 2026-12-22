@@ -434,7 +434,7 @@ export class Car implements Vehicle {
       b.applyImpulse({ x: (-this.vel.x / vh) * imp, y: 0, z: (-this.vel.z / vh) * imp }, true);
     }
 
-    // --- yaw limit: past yawCap's margin over the rate the tyres could corner at (latAccel / speed), the excess
+    // Past yawCap's margin over the rate the tyres could corner at (latAccel / speed), the excess
     // spin is bled off, so the tail can't whip round faster than the driver can follow.
     const [capMargin, capLat, capGain] = this.spec.yawCap;
     if (capGain > 0) {

@@ -210,12 +210,10 @@ describe('multiplayer sessions over the emulated network', () => {
     const row = a.mp.net.board.find((e) => e.name === 'Bob')!;
     expect(row.best).toBeCloseTo(lap.time, 5);
     expect(a.mp.takeNotices().map((n) => n.text)).toContain(`Bob: fastest lap ${fmtTime(row.best)}`);
-    // Bob switches car: Alice's proxy of him takes the new body
     b.s.setCar(CARS.lcf1);
     room.run(0.5);
     expect(pb.spec?.id).toBe('lcf1');
     expect(pb.body.shape.mass).toBeCloseTo(b.s.car.shape.mass, 3);
-    // Bob leaves: gone from Alice's players and her session's proxies
     b.mp.close();
     room.run(0.5);
     expect(a.mp.players.size).toBe(0);

@@ -106,7 +106,6 @@ export class Hud {
   }
   clearLaps() { this.el.list.innerHTML = ''; }
 
-  // Turn this frame's timing events into messages.
   handleEvents(timing: Timing) {
     if (!timing.events.length) return;
     for (const ev of timing.events.splice(0)) {

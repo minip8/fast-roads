@@ -5,8 +5,7 @@ import { S_GRASS, S_GRAVEL } from './config';
 import { clamp, lerp } from './util';
 import type { Vehicle } from './vehicle';
 
-// Dust kicked up by wheels on grass / gravel (purely visual) Light, dry dust (lighter than the ground, so it reads
-// against grass and gravel alike)
+// Lighter than the ground, so it reads against grass and gravel alike.
 const COLOR_GRASS = [0.70, 0.68, 0.52], COLOR_GRAVEL = [0.86, 0.78, 0.62];
 const rnd = () => Math.random() - 0.5;
 const _p = new THREE.Vector3(), _qi = new THREE.Quaternion();

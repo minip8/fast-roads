@@ -5,7 +5,6 @@ import type { CarId } from './cars';
 import { laneAt, laneLapS, type LanePos, type PitLane } from './pitLane';
 import { dilate, lerp, removeShortRuns, smoothClosed, wrapI } from './util';
 
-// Track: CSV -> smoothed closed spline sampled every ~2 m, with kerbs/gravel/barriers
 interface RawPoint { x: number; z: number; wl: number; wr: number }
 
 // Per-sample arrays (index 0..N-1); S has N+1 entries (S[N] = L, the lap length).
@@ -94,7 +93,7 @@ export function buildTrack(raw: RawPoint[], { street = false }: TrackOptions = {
   }
   const KS = smoothClosed(K, 8, 2);
 
-  // --- kerbs & gravel (side +1 = left, -1 = right)
+  // side: +1 = left, -1 = right
   const mk = (fn: (i: number) => boolean) => { const a = new Uint8Array(N); for (let i = 0; i < N; i++) a[i] = fn(i) ? 1 : 0; return a; };
   const kerbL = removeShortRuns(dilate(mk((i) => KS[i] > 1 / 220 || KS[i] < -1 / 120), 6, 6), 8);
   const kerbR = removeShortRuns(dilate(mk((i) => -KS[i] > 1 / 220 || -KS[i] < -1 / 120), 6, 6), 8);

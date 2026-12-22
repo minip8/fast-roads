@@ -1,4 +1,3 @@
-// Best times in localStorage, one store for each circuit and car (timing.ts keeps them; the menu shows them).
 export const GHOST_SUFFIX = '.ghost';   // the best lap's recording is beside its times (ghost.ts)
 export type SectorTimes = (number | null)[];
 

@@ -23,8 +23,6 @@ LOG_STD_MIN, LOG_STD_MAX = -5.0, 2.0
 OBS_CLIP = 10.0
 
 
-# ---- observation normalisation ------------------------------------------------------------------------------------
-
 class RunningStats:
     """Running mean / variance (Chan et al.'s parallel merge, float64) of the collected observations.
 
@@ -66,8 +64,6 @@ class RunningStats:
 def normalize(obs: torch.Tensor, mean: torch.Tensor, inv_std: torch.Tensor) -> torch.Tensor:
     return torch.clamp((obs - mean) * inv_std, -OBS_CLIP, OBS_CLIP)
 
-
-# ---- actor ---------------------------------------------------------------------------------------------------------
 
 class Block(nn.Module):
     def __init__(self, h: int):

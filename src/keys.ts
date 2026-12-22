@@ -1,5 +1,3 @@
-// Key bindings: the keyboard actions, two keys each, rebindable in Settings, Controls and saved in localStorage
-// `fastroads.keys`.
 export const ACTIONS = {
   throttle: 'Throttle',
   brake: 'Brake (auto: reverse)',
@@ -83,7 +81,6 @@ export function bindKey(b: Readonly<Bindings>, action: Action, slot: Slot, code:
   return out;
 }
 
-// The keys bound to an action, in slot order.
 export const keysFor = (b: Readonly<Bindings>, a: Action) => b[a].filter((c): c is string => c != null);
 
 const NAMED: Record<string, string> = {

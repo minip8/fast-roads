@@ -19,13 +19,11 @@ const PAD_REF: [string, string][] = [['Left stick', 'Steer'], ['RT and LT', 'Thr
   ['Right stick click', 'Look behind'], ['X or Back', 'Restart the lap'], ['D-pad up', 'Next pit stop tyres'], ['D-pad down', 'Pit request'], ['Start', 'Pause']];
 
 const wordsOf = (t: string) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-// Every word typed begins a word of the text.
 export function matches(query: string, text: string): boolean {
   const words = wordsOf(text);
   return wordsOf(query).every((q) => words.some((w) => w.startsWith(q)));
 }
 
-// Everything in Settings that matches, under its section's name.
 export function buildSearch(m: Menu, c: HTMLElement, query: string) {
   const { host } = m;
   let found = false;

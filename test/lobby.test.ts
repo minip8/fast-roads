@@ -4,9 +4,6 @@ import { defaultSettings, normaliseSettings, type RoomSettings, SETTING_RANGES }
 import { decodeMessage, encodeMessage } from '../src/net/protocol';
 import { TRACKS, type TrackId } from '../src/tracks';
 
-// The menu's side of multiplayer without a browser: room codes, invite links, the tab's seat, the weekend settings
-// as menu controls, presets, the session in words, results tables, and what the menu keeps between events.
-
 describe('the weekend settings as menu controls', () => {
   const s0 = defaultSettings('melbourne');
   it('offer only values the relay keeps as they are (normaliseSettings), the defaults among them', () => {

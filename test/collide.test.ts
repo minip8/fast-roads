@@ -1,5 +1,3 @@
-// Car-to-car contact (src/collide.ts) and the Session's extra cars: the solver's deltas on their own, then real cars on
-// both engines meeting on Melbourne's start straight.
 import { describe, expect, test } from 'vitest';
 import { CARS, type CarId } from '../src/cars';
 import { collide, MAX_PUSH, newBody, type ContactBody, type ContactShape } from '../src/collide';

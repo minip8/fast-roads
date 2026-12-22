@@ -8,8 +8,6 @@ import { TRACKS } from '../src/tracks';
 import type { Vehicle } from '../src/vehicle';
 import { session, trackFor } from './harness';
 
-// The game's start and its resets: the car is put on the straight before the last corners (at Albert Park, before
-// turns 13 and 14), already at flying-lap speed, and drives them to the line, where the lap starts.
 describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
   it('starts before the last corners at its flying speed, in the gear for it, and takes them onto the lap', async () => {
     const { car, track, timing, drive, session: s } = await session(id, { flying: true });

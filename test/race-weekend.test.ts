@@ -1,5 +1,3 @@
-// A race weekend in the game (src/weekend.ts through src/multiplayer.ts): game Sessions joined to an in-process relay
-// over the emulated network (test/weekendRoom.ts), every client simulating its own car as the game does.
 import { describe, expect, test } from 'vitest';
 import { CAR_REASON, COMPOUND, type RoomSettings } from '../src/net';
 import { autopilot } from '../src/autopilot';

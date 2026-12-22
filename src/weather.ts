@@ -292,7 +292,6 @@ export class Weather {
   }
 }
 
-// (the tone mapping maths moved to timeOfDay.ts with the time of day; kept here for weather's tests and callers)
 export { fogForDisplay, toneMap } from './timeOfDay';
 
 // The particles' shaders write display-space colours (as the sky's and the dust's do): the fog's colour, brighter.

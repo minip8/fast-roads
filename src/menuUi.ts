@@ -1,6 +1,5 @@
 import type { CircuitInfo } from './catalog';
 
-// The menu's building blocks: elements, option rows and the circuit map.
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -19,7 +18,6 @@ export interface MenuItem {
   cycle?: (dir: number) => void;        // ← →
   update?: () => void;
 }
-// What the parts of the menu build with (Menu implements it).
 export interface MenuBuilder {
   add(item: MenuItem): void;
   onUpdate(fn: () => void): void;
@@ -45,7 +43,6 @@ export interface ChoiceRow<T> {
   hintNow?: () => string;
 }
 
-// A row of buttons, or a switch when the options are 'off' and 'on' (or false and true).
 export function choiceRow<T>(m: MenuBuilder, parent: HTMLElement, o: ChoiceRow<T>) {
   const { row, small } = labelled(o.label, o.hint);
   const values = o.options.map(([v]) => v);
@@ -127,7 +124,6 @@ export function textField(m: MenuBuilder, parent: HTMLElement, value: string, at
   return input;
 }
 
-// The circuit's outline, cropped to its own shape, with the start/finish line marked.
 export function circuitMap(info: CircuitInfo, stroke: number): string {
   const n = (info.outline.match(/[\d.]+/g) ?? []).map(Number), xs = n.filter((_, k) => k % 2 === 0), ys = n.filter((_, k) => k % 2 === 1);
   const pad = stroke / 2 + 2, x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;

@@ -1,4 +1,3 @@
-// Small helpers
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const wrapI = (i: number, n: number) => ((i % n) + n) % n;

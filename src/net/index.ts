@@ -1,4 +1,3 @@
-// The multiplayer client layer (docs/net.md): what the game imports. The relay lives in server/.
 export { NetClient, type NetClientOptions, type NetEvent, type ClientStatus, type LeaveReason, type Vec3 } from './client';
 export { ClockSync } from './clock';
 export { RemoteCar, REMOTE_DEFAULTS, emptySample, type RemoteOptions, type RemoteSample, type TimedState } from './remote';

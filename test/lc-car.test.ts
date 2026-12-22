@@ -1,4 +1,3 @@
-// The GT3 on LibreCorsa's engine in the game's session (the suite is in lc-car.ts; the F1 has lc-car-f1.test.ts).
 import { describe, expect, it } from 'vitest';
 import { cruise, inp, lc, lcCarSuite } from './lc-car';
 import { session } from './harness';

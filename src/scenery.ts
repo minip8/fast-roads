@@ -8,9 +8,7 @@ import { LANE, laneAt, pitFootprint, type LanePos } from './pitLane';
 import type { Track } from './track';
 import type { TrackDef } from './tracks';
 
-// Scenery: sky, terrain, grandstands, pit building, gantry, and the clearance test everything placed round the
-// circuit goes through (trees, buildings, hills and the rest: trackside.ts) The ground's colours by the kind of place
-// (three, blended by large-scale noise) and whether it is sand.
+// Three colours, blended by large-scale noise.
 const GROUND: Record<SceneKind, { c: [number, number, number]; sand?: boolean }> = {
   forest: { c: [0x86ad58, 0x5f8a3e, 0x9aa35c] },
   park: { c: [0x8fb35a, 0x6f9a45, 0xb3ad6a] },

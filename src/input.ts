@@ -72,7 +72,6 @@ export class Input {
     for (const c of this.bindings[a]) if (c && this.takePressed(c)) hit = true;
     return hit;
   }
-  // Held actions: one of the action's keys is down now.
   held(a: Action) { const [c0, c1] = this.bindings[a]; return (c0 != null && this.keys.has(c0)) || (c1 != null && this.keys.has(c1)); }
   private isBound(code: string) { for (const k in this.bindings) if (this.bindings[k as Action].includes(code)) return true; return false; }
   lookingBack() {

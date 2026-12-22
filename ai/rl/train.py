@@ -37,8 +37,6 @@ RUNS = Path(__file__).resolve().parent / 'runs'
 Evaluator = Callable[[Callable[[np.ndarray], np.ndarray]], tuple[list[dict], float]]
 
 
-# ---- exploration noise -------------------------------------------------------------------------------------------
-
 class PinkNoise:
     """Per env and action dim, unit-variance 1/f ("pink") Gaussian noise sequences (Eberhard et al. 2023), drawn
     `chunk` steps at a time by the FFT method of Timmer & Koenig (1995), as the `colorednoise` package does: random
@@ -79,8 +77,6 @@ class PinkNoise:
     def reset(self, idx: np.ndarray) -> None:
         self.pos[idx] = self.chunk
 
-
-# ---- episode statistics ------------------------------------------------------------------------------------------
 
 class EpisodeStats:
     """Per-env accumulators over the info block; finished episodes and laps are kept until `drain`."""
@@ -138,8 +134,6 @@ class EpisodeStats:
                        lap_best_valid=min(valid) if valid else None)
         return out
 
-
-# ---- threads -----------------------------------------------------------------------------------------------------
 
 class Shared:
     """What the threads share: counters (written by one thread each), the stop flag, errors, the published policy."""
@@ -329,8 +323,6 @@ def to_cpu(x: Any) -> Any:
     return x
 
 
-# ---- the trainer -------------------------------------------------------------------------------------------------
-
 class Trainer:
     def __init__(self, cfg: TrainConfig, run_dir: Path, make_pool: Callable[[TrainConfig], Any],
                  evaluate: Evaluator | None, resume: bool = False):
@@ -374,8 +366,6 @@ class Trainer:
         self.best_score = best
         self.t0 = time.time()
 
-    # -- what the learner shares
-
     def publish_policy(self) -> None:
         """Freezes the normaliser stats collected so far into the learner and hands actor + stats to the collector."""
         if self.cfg.sac.obs_norm and self.obs_stats.count > 0:
@@ -394,8 +384,6 @@ class Trainer:
                 'env_steps': self.shared.env_steps, 'config': to_dict(self.cfg), 'obs_dim': self.obs_dim,
                 'act_dim': self.act_dim, 'best_score': self.eval.best_score if self.eval else self.best_score,
                 'wall_secs': self.start_wall + time.time() - self.t0}
-
-    # -- main loop
 
     def run(self) -> None:
         cfg, sh, agent = self.cfg, self.shared, self.agent

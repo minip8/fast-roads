@@ -6,7 +6,6 @@ import type { DriveInput, Vehicle } from '../src/vehicle';
 import { session } from './harness';
 import { runLeadIn } from './leadInRun';
 
-// The time trial's lead-in (src/leadIn.ts) as a state machine, at Melbourne.
 const PLAYER: DriveInput = { throttle: 0.3, brake: 0.2, steer: -1, analog: false, steerAngle: null };
 const pose = (c: Vehicle) => [c.pos.x, c.pos.y, c.pos.z, c.speedF, c.quat.y, c.gear];
 

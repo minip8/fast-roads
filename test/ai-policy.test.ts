@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parsePolicy } from '../src/ai/policy';
 
-// Trained policies in the game (src/ai/policy.ts): the web policy file, inference against numpy's (the fixtures are
-// ai/rl/tests/make_policy_fixture.py's: random weights for both actors the trainer exports, random observations and
-// the actions ai/rl/policy_np.py gives), the checks that refuse a file the game cannot drive with, and the manifest.
+// The fixtures come from ai/rl/tests/make_policy_fixture.py: random weights and observations, and the actions
+// ai/rl/policy_np.py gives for them.
 
 const file = (name: string) => { const b = readFileSync(name); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 const fixture = (kind: string) => file(`test/fixtures/policy-${kind}.bin`);

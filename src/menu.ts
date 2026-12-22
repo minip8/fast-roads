@@ -221,8 +221,6 @@ export class Menu implements MenuBuilder {
     this.build();
   }
 
-  // Building
-
   private adding: Region = 'col';
   add(item: MenuItem) { this.items.push({ ...item, region: this.adding }); }
   onUpdate(fn: () => void) { this.updates.push({ fn, region: this.adding }); }
@@ -536,8 +534,6 @@ export class Menu implements MenuBuilder {
     nameRow(this, rows);
     c.append(h('h3', '', 'No code?'), h('p', 'note', 'Create a room at the circuit on the left and send your friends the link. You choose the race and when it starts.'));
   }
-
-  // Keyboard and gamepad
 
   private hasFocus() { const a = document.activeElement; return a instanceof HTMLElement && this.menuEl.contains(a); }
   private visible(it: MenuItem) { return it.el.getClientRects().length > 0 && !(it.el instanceof HTMLButtonElement && it.el.disabled); }

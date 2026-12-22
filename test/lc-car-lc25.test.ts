@@ -1,4 +1,3 @@
-// The 2025 F1 (LC25 Prototype) on LibreCorsa's engine in the game's session (the suite is in lc-car.ts): DRS and hybrid too.
 import { describe, expect, it } from 'vitest';
 import { cruise, inp, lc, lcCarSuite } from './lc-car';
 import { session } from './harness';

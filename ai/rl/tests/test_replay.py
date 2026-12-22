@@ -173,8 +173,6 @@ def test_nothing_sampleable_before_n_steps():
     assert buf.can_sample(2)
 
 
-# ---- concurrency: the writer adds while the reader commits and samples -------------------------------------------
-
 def encoded_stream(E: int, steps: int, seed: int):
     """Transition j of env e has obs [e, j, 0], action [j, -j], reward j/1000; the final obs of an episode ending
     at j is [e, j, 1]. Episode ends come from a fixed table, so a reader can rebuild any tuple from (e, j)."""

@@ -8,9 +8,6 @@ import {
 import { emptySample } from '../src/net/remote';
 import { Relay, type RelayOptions, sanitiseName } from '../server/relay';
 
-// The relay (server/relay.ts) and NetClient (src/net/client.ts) end to end, in-process over the emulated network:
-// joining, roster, car states, contacts, laps and the board, leaving, timeouts, abuse, a full room.
-
 const LINK: LinkConditions = { latency: 0.04, jitter: 0.015, loss: 0.03, duplicate: 0.01 };
 
 class World {

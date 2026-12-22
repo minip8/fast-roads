@@ -1,6 +1,3 @@
-// Track limits in a race (src/strikes.ts through src/weekend.ts; docs/net.md): a strike
-// for each excursion beyond the track limits, every third a spell on the pit limiter once the car is back on the
-// track, nothing outside a race or with the room's rule off.
 import { describe, expect, test } from 'vitest';
 import { autopilot } from '../src/autopilot';
 import { DT } from '../src/config';

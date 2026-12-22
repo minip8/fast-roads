@@ -12,7 +12,6 @@ import type { TrackDef } from './tracks';
 import { fmtTime } from './util';
 import type { DriveInput } from './vehicle';
 
-// Our car in a room's race weekend (docs/net.md).
 export const RECOVERY_SECS = 5;       // s a recovered car is held where it was put back: the cost of a recovery
 const CONDITIONS_EVERY = 0.5;         // s between conditions updates (wetness moves slowly)
 const ORDER_EVERY = 0.1;              // s between running-order updates
@@ -358,7 +357,7 @@ export class Weekend {
     return !this.finished;
   }
 
-  // track limits in a race A strike against us (reason: what for, as the notice says it, e.g. 'Track limits'): only
+  // A strike against us (reason: what for, as the notice says it, e.g. 'Track limits'): only
   // in a race we are racing in, and for the track limits rule (rule 'trackLimits') only with the room's setting on;
   // the pit lane's speed limit ('pitSpeed') always counts.
   addStrike(reason: string, rule: 'trackLimits' | 'pitSpeed' = 'trackLimits'): boolean {

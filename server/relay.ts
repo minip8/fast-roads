@@ -9,8 +9,6 @@ import type { Transport } from '../src/net/transport';
 import { MAX_WEATHER_KEYS, MAX_WEATHER_T, resolveWeather, seededRandom, WEATHER_STEP, type WeatherKind, weatherKeys } from '../src/net/weather';
 import { classify, type Entry, gridOrder } from './weekend';
 
-// The relay: rooms of players, a shared clock, the session's lap board, and race weekends (practice, qualifying,
-// race) timed on its clock.
 export interface RelayOptions {
   now: () => number;              // s, monotonic: the room clock every client syncs to
   maxPlayers: number;
@@ -353,7 +351,6 @@ export class Relay {
     }
   }
 
-  // the host's controls
   private isHost(c: Conn, room: Room) { return room.host === c.id; }
 
   private settings(c: Conn, room: Room, s: RoomSettings) {

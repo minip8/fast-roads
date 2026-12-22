@@ -8,10 +8,6 @@ import { TRACKS } from '../src/tracks';
 import { Board, RateLimit, type StoredEntry } from '../server/leaderboard';
 import { listen, type RelayServer } from '../server/ws';
 
-// The online time-trial leaderboard: the shared rules (src/net/leaderboard.ts), the board (server/leaderboard.ts),
-// the Node relay's HTTP endpoint (server/ws.ts), and the game's side (src/leaderboard.ts: which laps, when they are
-// sent).
-
 const ID = (k: number) => `player-${String(k).padStart(12, '0')}`;
 const melb = boardId('melbourne', 'lcf1v3')!;
 const lap = (time: number, o: Partial<Record<string, unknown>> = {}) =>

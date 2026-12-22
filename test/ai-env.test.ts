@@ -7,9 +7,6 @@ import { VecEnv } from '../src/ai/vec';
 import { inPitLane, pointAt } from '../src/track';
 import { TRACKS } from '../src/tracks';
 
-// The RL environment (src/ai) over the game's own Session: specs, determinism, the autopilot's pinned lap through it,
-// random starts, episode ends and automatic resets.
-
 const ALL: CarId[] = ['lcf1', 'lcgt3', 'drift'];
 const env = (config: DeepPartial<EnvConfig> = {}, seed = 1) => RaceEnv.create(config, seed);
 const at = (e: RaceEnv, name: string) => e.obs[e.spec.findIndex((s) => s.name === name)];

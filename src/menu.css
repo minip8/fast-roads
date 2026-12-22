@@ -24,7 +24,6 @@
 .cmap path { fill: none; stroke: currentColor; stroke-linejoin: round; }
 .cmap circle { fill: var(--go); }
 
-/* Loading */
 #loading { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
 /* (before the menu: shown only if that takes a while) */
 #loading.starting { animation: late .2s .6s both; }
@@ -65,7 +64,6 @@
 .note { max-width: 60ch; }
 .bad, #overlay small.bad { color: var(--go); }
 
-/* What you are about to drive */
 #overlay .hero { display: flex; flex-direction: column; gap: 14px; border-radius: 6px; padding: 8px; margin: -8px; }
 #overlay .hero:hover { background: var(--hover); }
 .hero .cmap { width: 100%; height: clamp(110px, 27vh, 230px); }
@@ -105,7 +103,6 @@
 #menuPane > * { max-width: 1040px; }
 #menuPane h3 { font-size: 18px; font-weight: 600; margin: 28px 0 8px; }
 
-/* Circuits */
 .circuits { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
 #overlay .tile { display: grid; grid-template-rows: 60px auto auto; gap: 2px; padding: 12px 12px 10px; border-radius: 6px; align-content: start; }
 .tile .cmap { width: 100%; height: 52px; }
@@ -115,7 +112,6 @@
 #overlay .tile.on { background: var(--ink); color: #fff; }
 .tile.on span { color: #d5dade; }
 
-/* Cars, race formats */
 .carlist, .formats { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 #overlay .car, #overlay .format { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
 #overlay .car:hover:not(:disabled, .on), #overlay .format:hover:not(.on) { background: var(--hover); }
@@ -130,7 +126,6 @@
 .format span { font-size: 14px; line-height: 1.3; }
 .format .fsum { margin-top: auto; padding-top: 6px; font-weight: 600; }
 
-/* Rows of options */
 .rows { border-top: 1px solid var(--line); margin-bottom: 8px; }
 .carlist ~ .rows { margin-top: 20px; }
 .mrow { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; min-height: 60px; padding: 9px 6px; border-bottom: 1px solid var(--line); }
@@ -166,7 +161,6 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bord
 .more summary { cursor: pointer; font-weight: 600; padding: 8px 6px; border-radius: 4px; }
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 20px; }
 
-/* Keys */
 .keys { margin-top: 12px; }
 .keys .mrow { min-height: 50px; padding: 5px 6px; }
 .keycaps { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
@@ -182,7 +176,6 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bord
 .facttop .cmap { width: 120px; height: 80px; }
 .facttop b, .facttop span { display: block; }
 
-/* Times and drivers */
 .rtable { width: 100%; border-collapse: collapse; margin-top: 12px; }
 .rtable th { text-align: left; font-weight: 500; font-size: 14px; color: var(--soft); padding: 6px 8px; }
 .rtable td { padding: 8px; border-top: 1px solid var(--line); white-space: nowrap; }

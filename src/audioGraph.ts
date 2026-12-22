@@ -27,7 +27,6 @@ export interface AudioCar {
   readonly wheels: readonly { readonly surf: number; readonly slip: number; readonly grounded: boolean }[];
 }
 
-// A car's engine and tyre sound (CarSpec.sound).
 export interface EngineVoice {
   firingDiv: number;         // rpm / this = firing frequency (of the note: pitch times the engine's rpm)
   pitch?: number;            // the note's rpm per engine rpm, oscillators and loops (absent: 1, the engine's own)
@@ -287,7 +286,7 @@ export class SoundGraph {
     if (weather && !this.weather && (weather.rain > 0 || weather.wetness > 0)) this.weather = new WeatherSound(this.ctx, this.bus);
     this.weather?.update(weather?.rain ?? 0, weather?.wetness ?? 0, abs, onRoad / n, t);
 
-    // ---- impact: a velocity change no brake or tyre can produce, unless the car was just teleported (reset)
+    // A velocity change no brake or tyre can produce, unless the car was just teleported (reset)
     const pv = this.pv, pp = this.pp, vel = car.vel, pos = car.pos;
     if (!fresh && active && dt > 0 && t >= this.thudReady) {
       const dv = Math.hypot(vel.x - pv.x, vel.z - pv.z, 0.5 * (vel.y - pv.y));

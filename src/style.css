@@ -25,7 +25,6 @@ canvas#view { display: block; width: 100vw; height: 100vh; }
 #hud.clear .panel { backdrop-filter: none; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.6); }
 #hud [hidden] { display: none !important; }
 
-/* The left column: the timing panel, then (in a room) the room's board and its notices */
 #leftCol { position: fixed; top: 16px; left: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
 #timing { width: 280px; padding: 12px 14px; }
 #timing .trk { font-size: 11px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
@@ -46,7 +45,6 @@ canvas#view { display: block; width: 100vw; height: 100vh; }
 #lapList .inv { text-decoration: line-through; opacity: .6; }
 #lapList .pb { color: var(--purple); }
 
-/* Multiplayer: the room's board (netHud.ts), its notices, and name tags over the other cars (remoteCars.ts) */
 #board { width: 280px; padding: 8px 10px 6px; font-size: 13px; }
 #board .bhead { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; letter-spacing: .12em; color: var(--muted); margin-bottom: 4px; }
 #board .bhead span { white-space: nowrap; }
@@ -78,7 +76,6 @@ body:has(#hud[hidden]) #netLabels { display: none; }
 #minimap { position: fixed; top: 16px; right: 16px; width: 220px; height: 220px; padding: 0; }
 #minimap.small { width: 150px; height: 150px; }
 #minimap.large { width: 300px; height: 300px; }
-/* Compact timing: lap time, delta and best lap */
 #timing.compact { width: auto; min-width: 220px; }
 #timing.compact .sectors, #timing.compact .row:has(#lastLap), #timing.compact .row:has(#optLap), #timing.compact #lapList { display: none; }
 /* Rear-view mirror (mirror.ts draws the image inside the frame): top centre, between the timing panel and the map,
@@ -102,7 +99,6 @@ body:has(#hud[hidden]) #netLabels { display: none; }
 #shiftLights.flash.off i.on { background: rgba(255,255,255,.1); box-shadow: none; }
 #dashrow { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
 #dashrow .spd { margin-left: auto; }
-/* pedal bars: throttle and brake application */
 #pedals { display: flex; gap: 4px; height: 50px; }
 .pedal { width: 9px; height: 100%; background: rgba(255,255,255,.1); border-radius: 3px; position: relative; overflow: hidden; }
 .pedal > div { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
@@ -183,7 +179,6 @@ body:has(#hud[hidden]) #netLabels { display: none; }
   #minimap { width: 150px; height: 150px; }
   #msg { top: 30%; }
 }
-/* Large screens: scale the HUD up with the resolution */
 @media (min-width: 1700px) and (min-height: 1000px) { #hud { --auto-zoom: 1.2; } }
 @media (min-width: 2300px) and (min-height: 1300px) { #hud { --auto-zoom: 1.5; } }
 
@@ -192,9 +187,6 @@ body:has(#hud[hidden]) #netLabels { display: none; }
   #shiftLights.flash.off i.on { background: #3d8bff; box-shadow: 0 0 8px #3d8bff; }   /* steady blue instead of flashing */
 }
 
-/* ---------------------------------------------------------------------------------------------------------------
-   Race weekend HUD (raceHud.ts, the tower in netHud.ts): start lights and the race strip at the top, the pit panel
-   over the dash. #hud.race hides what a race does not need. */
 #raceTop { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
   gap: 8px; pointer-events: none; }
 #hud:has(#mirror:not([hidden])) #raceTop { top: calc(22px + var(--mirror-w) / 4); }

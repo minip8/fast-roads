@@ -1,8 +1,3 @@
-// The race weekend's geometry at every circuit: the starting grid for a full room (src/raceGeometry.ts), and the pit
-// lane as the circuit is built with it in every mode (src/pitLane.ts, circuit.ts): the real lane from tracks/pits/,
-// its walls and the track's barrier round it, the openings, the box, the waiting spots and the pit building, against
-// the track, the rest of the lap, the grid and the start spot; and how the physics, the timing and the placements see
-// it.
 import { describe, expect, test } from 'vitest';
 import { buildCircuit } from '../src/circuit';
 import { S_ASPHALT } from '../src/config';

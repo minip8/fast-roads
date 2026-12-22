@@ -24,8 +24,7 @@ const LAYOUTS: Record<ScreenStyle, Layout> = {
   cluster: { w: 512, h: 200, ledH: 40, leds: 7 },
 };
 
-// Meshes A flat rectangle in its parent's frame: centre, size (m), facing -z (the driver), its top leaning `tilt` rad
-// away (towards +z).
+// In its parent's frame: centre, size (m), facing -z (the driver), its top leaning `tilt` rad away (towards +z).
 export interface Quad { x: number; y: number; z: number; w: number; h: number; tilt?: number }
 
 export interface CockpitScreen {
@@ -105,7 +104,6 @@ function dashValues(car: Vehicle, timing: Timing, simTime: number, alpha: number
   return out;
 }
 
-// Drawing (browser only)
 interface Painter { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture; shown: DashValues; drawnAt: number }
 const painters = new WeakMap<CockpitScreen, Painter | null>();
 
@@ -131,7 +129,6 @@ function painter(screen: CockpitScreen): Painter | null {
   return p;
 }
 
-// Updates the current car's instruments; game.ts calls it every frame.
 export class CockpitDisplay {
   unit: SpeedUnit = 'kmh';   // the display's speed unit: set it from the speed-unit setting when there is one
   private readonly cur = blankValues();
@@ -234,7 +231,6 @@ function drawF1(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, unit: S
   const { w, h } = L, side = 165;
   box(ctx, side, 0, w - 2 * side, h);
   text(ctx, gearText(v.gear), w / 2, h / 2 + 12, 230, v.lights === L.leds ? C.blue : C.text);
-  // left: speed, delta
   text(ctx, String(v.speed), side - 12, 62, 84, C.text, 'right');
   text(ctx, UNIT_LABEL[unit], side - 12, 118, 26, C.label, 'right');
   box(ctx, 0, 148, side - 4, h - 148, deltaColour(v.delta));
@@ -269,14 +265,12 @@ function drawGt3(ctx: CanvasRenderingContext2D, v: DashValues, L: Layout, spec: 
   const gx = 170, gw = w - 340;
   box(ctx, gx, 60, gw, 230);
   text(ctx, gearText(v.gear), w / 2, 184, 210, v.lights === L.leds ? C.red : C.text);
-  // left: lap time and delta
   text(ctx, 'LAP', 6, 76, 22, C.label, 'left');
   text(ctx, lapText(v.lap), gx - 6, 118, 58, v.valid || v.lap < 0 ? C.text : C.red, 'right');
   text(ctx, 'DELTA', 6, 170, 22, C.label, 'left');
   text(ctx, deltaText(v.delta), gx - 6, 214, 66, deltaColour(v.delta), 'right');
   if (v.tyre >= 0) tyreBox(ctx, v, 6, 248, gx - 14, 44, 26);   // in the last lap's place while the tyres wear
   else text(ctx, 'LAST ' + msText(v.last), 6, 268, 24, C.label, 'left');
-  // right: speed, aids
   text(ctx, String(v.speed), w - 6, 128, 96, C.text, 'right');
   text(ctx, UNIT_LABEL[unit], w - 6, 186, 24, C.label, 'right');
   lamp(ctx, 'ABS', gx + gw + 8, 216, (w - gx - gw - 16) / 2 - 2, 74, v.abs === 2, C.amber, 30);

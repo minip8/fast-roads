@@ -95,7 +95,6 @@ export function buildTrackMeshes(tr: Track, scene: THREE.Scene) {
     { o: (i) => -tr.WR[i] - 0.1, y: -0.012, u: 0 },
   ], { mask: tr.gravelR, vScale: 1 / 6, material: gravelMat }));
 
-  // Start/finish: chequered strip across the road at s = 0
   const chkTex = canvasTex(16, 2, (g) => { for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; g.fillRect(x, y, 1, 1); } }, { nearest: true });
   const chkMask = new Uint8Array(tr.N); chkMask[0] = 1; chkMask[1] = 1;
   scene.add(ribbon(tr, [{ o: (i) => -tr.WR[i], y: 0.005, u: 0 }, { o: (i) => tr.WL[i], y: 0.005, u: 1 }],

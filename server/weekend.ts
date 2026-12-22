@@ -1,8 +1,5 @@
 import type { GridOrder, Standing, StandingStatus } from '../src/net/race';
 
-// The pure parts of a race weekend on the relay (docs/net.md): the grid order and the race
-// classification. relay.ts runs the phases and calls these.
-
 interface GridCandidate { id: number; joinedAt: number }
 
 // Player ids in grid order (pole first). qualifying / reversed: the players with a qualifying time by it (reversed:

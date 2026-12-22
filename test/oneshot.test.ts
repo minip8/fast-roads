@@ -1,6 +1,3 @@
-// One-shot qualifying in the game (src/weekend.ts): the entrants wait in the pit lane and go out one at a time,
-// ONE_SHOT_GAP s apart in the session's order, each only once the start spot is clear; a car whose lap is done goes
-// back to the pits.
 import { describe, expect, test } from 'vitest';
 import { CAR_REASON, ONE_SHOT_GAP, oneShotRelease } from '../src/net';
 import { inPitLane } from '../src/track';

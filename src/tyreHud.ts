@@ -1,6 +1,5 @@
 import type { Vehicle } from './vehicle';
 
-// The HUD's tyre widget: the four tyres as on the car (fronts on top).
 type TyreBand = 'cold' | 'cool' | 'ok' | 'warm' | 'hot';
 const NEAR = 10;           // deg C either side of the window shown as nearly there (cool) or a little over (warm)
 // The tread surface against the same window, with a wider margin: the grip is read at the carcass plus a quarter of

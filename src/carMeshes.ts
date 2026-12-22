@@ -14,7 +14,6 @@ export interface CarMesh {
   dispose(): void;                   // free its GPU resources (not a loaded model's shared ones) and cancel a pending swap
 }
 
-// The F1's halo, shown or hidden (the F1 halo setting).
 let haloShown = true;
 const withHalo = new Set<CarMesh>();   // the live meshes that have one (until disposed)
 export function showHalo(on: boolean) {
@@ -573,7 +572,6 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     if (!def.flaps || def.flaps.includes(src.name)) flaps.push({ pivot, open: q ? new THREE.Quaternion(q[0], q[1], q[2], q[3]) : new THREE.Quaternion() });
   }
 
-  // The halo (the F1's), shown or not as the setting says.
   const halo = part(model, 'halo');
   if (halo) { halo.obj.visible = haloShown; shell.add(halo.obj); painted.push(halo.obj); }
   paintModel(painted, def.paint, paint);
@@ -593,7 +591,6 @@ function swapInModel(mesh: CarMesh, spec: CarInfo, model: THREE.Object3D, def: C
     brakeLight.visible = false;
   }
 
-  // Driver, at the model's steering wheel.
   const d = def.driver, so = steering.origin, fy = (y: number) => y + fit.dy, fz = (z: number) => z * fit.sz + fit.dz;
   const { add, done } = parts(bodyGroup);
   const cockpit = addDriver(bodyGroup, add, { x: so.x * fit.sx, head: [fy(d.head[0]), fz(d.head[1])], helmet: d.helmet, suit: d.suit, shoulder: d.shoulder, seat: false,

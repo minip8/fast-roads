@@ -2,8 +2,7 @@ import { LANE, lanePoint, laneLapS, type PitLane } from './pitLane';
 import { pointAt, type Track } from './track';
 import { wrapI } from './util';
 
-// Race weekend geometry, from the track alone (so every client works out the same): the starting grid, and the pit
-// lane's rules (the lane is the circuit's: pitLane.ts).
+// From the track alone, so every client works out the same.
 
 // Two columns, staggered: slot k is GRID_FRONT + k x GRID_GAP m behind the line, pole on the inside of the
 // first corner, the columns GRID_COL m either side of the middle of the road (less where the road is narrow, so a
@@ -29,7 +28,6 @@ function poleSide(tr: Track): 1 | -1 {
   return 1;
 }
 
-// the pit lane's rules The lane itself is the circuit's (pitLane.ts, in every mode).
 export const PIT = {
   limitKmh: LANE.limitKmh, speedTolKmh: 5, boxLen: 10, boxWidth: LANE.work, cueShare: 0.7, cueSecs: 0.3,
 } as const;

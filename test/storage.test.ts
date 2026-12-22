@@ -1,4 +1,3 @@
-// Saved settings and best times: corrupt or old data must load as defaults, not break the game.
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_BINDINGS, loadBindings, saveBindings } from '../src/keys';
 import { DEFAULT_SETTINGS, loadSettings } from '../src/settings';

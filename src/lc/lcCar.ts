@@ -414,7 +414,7 @@ export class LcCar implements Vehicle {
       inp.throttle = shift > 0 ? 0 : input.brake; inp.brake = shift > 0 ? 0 : input.throttle;
     }
 
-    // --- the engine's fixed steps owed this tick, counted in whole units so they never drift (dt is 1/120 s)
+    // Counted in whole units so they never drift (dt is 1/120 s)
     const tickHz = Math.round(1 / dt), stepHz = Math.round(1 / H);
     this.ticks += stepHz;
     const n = Math.floor(this.ticks / tickHz);

@@ -12,7 +12,6 @@ export function buildCircuit(csv: string, pitCsv: string, def: Pick<TrackDef, 's
   return tr;
 }
 
-// The circuit's two CSVs, fetched (each its own chunk in the build), then built.
 export async function loadCircuit(def: TrackDef): Promise<Track> {
   const [csv, pit] = await Promise.all([loadTrackCsv(def.id), loadPitCsv(def.id)]);
   return buildCircuit(csv, pit, def);

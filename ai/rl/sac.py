@@ -109,8 +109,6 @@ class SAC:
         self._critic_loss = torch.compile(self.critic_loss) if cfg.compile else self.critic_loss
         self._actor_loss = torch.compile(self.actor_loss) if cfg.compile else self.actor_loss
 
-    # ---- losses -------------------------------------------------------------------------------------------------
-
     def _amp(self):
         if self.cfg.amp == 'bf16' and self.device.type == 'cuda':
             return torch.autocast('cuda', dtype=torch.bfloat16, cache_enabled=False)
@@ -155,8 +153,6 @@ class SAC:
             rate = torch.zeros((), device=obs.device)
         alpha_loss = -(self.log_alpha * (logp.detach() + self.target_entropy)).mean()
         return actor_loss, alpha_loss, -logp.detach().mean(), alpha, rate
-
-    # ---- one update ---------------------------------------------------------------------------------------------
 
     def _sample(self):
         cfg, rb = self.cfg, self.replay
@@ -250,8 +246,6 @@ class SAC:
         self._actor_sum.zero_()
         self._critic_n = self._actor_n = 0
         return out
-
-    # ---- acting, normaliser, state ------------------------------------------------------------------------------
 
     def set_obs_stats(self, mean: np.ndarray, std: np.ndarray) -> None:
         self.obs_mean.copy_(torch.as_tensor(mean, dtype=torch.float32))

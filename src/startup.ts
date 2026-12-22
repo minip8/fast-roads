@@ -1,4 +1,3 @@
-// Startup failures: what the loading screen says when the game can't start
 type StartupProblem = 'unsupported' | 'download' | 'physics';
 
 export class StartupError extends Error {

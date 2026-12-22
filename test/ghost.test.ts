@@ -1,5 +1,3 @@
-// Ghost laps (src/ghost.ts, recorded by Timing): recording and packing, playback, storage and when a lap becomes the
-// ghost.
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DT } from '../src/config';

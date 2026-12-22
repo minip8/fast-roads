@@ -1,5 +1,3 @@
-"""The SAC agent: shapes, the loss and target maths on hand-computed cases, the batched ensemble against a loop,
-checkpoints, the numpy export, acting, and the CUDA-graph update path."""
 from __future__ import annotations
 
 import sys

@@ -1,5 +1,3 @@
-// Tyre wear and compounds (conditions.ts, Vehicle.fitTyres / tyreWear): loose bounds on what the LibreCorsa engine's
-// wear model and the cars' compound data should do, over a stretch of the autopilot's lap (test/tyres.ts).
 import { describe, expect, it } from 'vitest';
 import { TIME_TRIAL } from '../src/conditions';
 import { session } from './harness';

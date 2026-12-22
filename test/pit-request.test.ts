@@ -1,8 +1,3 @@
-// The pit lane's rules in the car (src/weekend.ts) on each circuit's real lane, and the pit request's guidance
-// (pitGuide / pitAdvice; raceHud.ts shows them): a car in the lane can always drive on, the limiter only cuts the
-// throttle, the driver brakes for the limit line and stops in the box by hand, speeding costs strikes and the stop,
-// overshooting the box costs the stop, the autopilot pits by itself from racing speed, a lap through the pits counts
-// once and is timed, the walls keep the lane and the track apart, and when a drive-through is (and is not) told.
 import { describe, expect, test } from 'vitest';
 import { autopilot } from '../src/autopilot';
 import type { CarId } from '../src/cars';

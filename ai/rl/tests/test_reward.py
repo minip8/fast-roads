@@ -1,4 +1,3 @@
-"""The trainer's reward (reward.py) from an info block: each term, by hand."""
 import os
 import sys
 

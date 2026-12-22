@@ -1,4 +1,3 @@
-// Entry point.
 import { showStartupError, StartupError } from './startup';
 
 // Offline support (see src/sw.js), registered once the page has loaded so it doesn't compete with the game download.

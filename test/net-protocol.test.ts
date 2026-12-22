@@ -10,9 +10,6 @@ import { defaultSettings, lobbySession, type RoomSettings, type SessionInfo, typ
 import type { WeatherInfo } from '../src/net/protocol';
 import { weatherKeys } from '../src/net/weather';
 
-// The multiplayer wire format (src/net/protocol.ts, docs/net.md): every message round-trips, car states within
-// their quantisation, and nothing malformed gets past the decoder (which faces the internet on the relay).
-
 const state = (o: Partial<CarState> = {}): CarState => {
   const q = { x: 0.1, y: 0.7, z: -0.05, w: 0.7 }, n = Math.hypot(q.x, q.y, q.z, q.w);
   return { ...emptyCarState(), x: -3123.4567, y: 12.345, z: 2876.5432, qx: q.x / n, qy: q.y / n, qz: q.z / n, qw: q.w / n,

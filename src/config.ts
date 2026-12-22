@@ -1,4 +1,3 @@
-// Config
 export const DT = 1 / 120;
 export const MAX_STEPS_PER_FRAME = 10;
 export const KERB_W = 1.3;                 // kerb width beyond the track edge (m)
