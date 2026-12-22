@@ -10,6 +10,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/src/style.css">
+<link rel="stylesheet" href="/src/menu.css">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -54,22 +55,17 @@
   <div id="fps" class="panel num" hidden></div>
 </div>
 
-<div id="overlay">
-  <div id="menu" role="dialog" aria-label="Menu">
-    <header class="mhead">
-      <div class="brand">
-        <h1>FAST ROADS <span id="menuPaused" hidden>Paused</span></h1>
-        <p class="sub" id="menuSub">Time trial</p>
-      </div>
-      <div class="menu-actions" id="menuActions"></div>
-    </header>
-    <p id="loadState">Loading physics…</p>
-    <div id="menuBody" hidden>
-      <nav id="menuTabs" class="seg tabs" role="tablist"></nav>
-      <div id="menuContent"></div>
-      <p class="menu-hint"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>←</kbd><kbd>→</kbd> change · <kbd>Enter</kbd> select · <kbd>Esc</kbd> resume · gamepad: d-pad, A, B, LB / RB</p>
-      <p class="menu-foot"><a href="https://github.com/minip8/fast-roads" target="_blank" rel="noopener">Source</a> · AGPL-3.0</p>
-    </div>
+<div id="overlay" class="front">
+  <div id="loading">
+    <div id="loadMap"></div>
+    <h1 id="loadName">Fast Roads</h1>
+    <div class="kerb" aria-hidden="true"><i></i></div>
+    <p id="loadState" role="status">Loading the game…</p>
+  </div>
+  <div id="menu" role="dialog" aria-label="Menu" hidden>
+    <header id="menuHead"></header>
+    <div id="menuCol"></div>
+    <section id="menuPane"></section>
   </div>
 </div>
 

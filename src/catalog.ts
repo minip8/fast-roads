@@ -8,10 +8,10 @@ export interface CircuitInfo {
   id: TrackId;
   name: string;
   place: string;
+  country: string;
   lengthKm: number;
   outline: string;
   start: [x: number, y: number];
-  search: string;
 }
 
 export interface Outline { path: string; start: [x: number, y: number] }
@@ -36,8 +36,8 @@ export function circuitInfo(def: TrackDef): CircuitInfo {
   const country = def.country !== def.place ? def.country : '';
   const { path, start } = OUTLINES[def.id];
   const info: CircuitInfo = {
-    id: def.id, name: def.name, place: country ? `${def.place}, ${country}` : def.place, lengthKm: def.lengthKm,
-    outline: path, start, search: [def.name, def.place, country].join(' ').toLowerCase(),
+    id: def.id, name: def.name, country: def.country, place: country ? `${def.place}, ${country}` : def.place, lengthKm: def.lengthKm,
+    outline: path, start,
   };
   cache.set(def.id, info);
   return info;

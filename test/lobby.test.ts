@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presetOf, PRESETS, ROOM_FIELDS, tyreLaps, tyreLifeShort, withPreset } from '../src/lobby';
+import { presetOf, PRESETS, raceSettings, ROOM_FIELDS, tyreLaps, tyreLifeShort, withPreset } from '../src/lobby';
 import { defaultSettings, normaliseSettings, type RoomSettings, SETTING_RANGES } from '../src/net';
 import { decodeMessage, encodeMessage } from '../src/net/protocol';
 import { TRACKS, type TrackId } from '../src/tracks';
@@ -64,3 +64,14 @@ describe('presets', () => {
   });
 });
 
+
+describe('Race vs AI settings', () => {
+  it('keep the chosen format at another circuit, with its tyre wear for that length', () => {
+    const quick = PRESETS.find((p) => p.id === 'quick')!;
+    const saved = withPreset({ ...defaultSettings('monaco'), car: 'lcf1' }, quick);
+    const s = raceSettings(saved, 'spa', 'lcgt3');
+    expect(s).toMatchObject({ circuit: 'spa', car: 'lcgt3' });
+    expect(presetOf(s)).toBe(quick);
+    expect(presetOf(raceSettings(null, 'spa', 'lcf1'))).not.toBeNull();
+  });
+});

@@ -17,14 +17,14 @@ import { Input, MOUSE_DEADZONE, MOUSE_RANGE, PAD_DEADZONE } from './input';
 import { LeadIn } from './leadIn';
 import { httpBase, LapGate, Leaderboard } from './leaderboard';
 import { bindKey, copyBindings, DEFAULT_BINDINGS, keyLabel, keysFor, loadBindings, MENU_KEY, saveBindings, type Action } from './keys';
-import { Menu, type MenuHost, type NetStatus } from './menu';
+import { Menu, type Launch, type MenuHost, type NetStatus, type Pick } from './menu';
 import { RearMirror } from './mirror';
 import type { Multiplayer } from './multiplayer';
 import type { NetClient, NetEvent } from './net';
 import type { Joined } from './netGame';
-import { clearSeat, defaultServer, inviteUrl, loadNetPrefs, loadSeat, parseInvite, randomName, roomFromUrl, roomUrl, saveNetPrefs, saveSeat } from './netPrefs';
+import { clearSeat, defaultServer, inviteUrl, loadNetPrefs, loadSeat, randomName, roomFromUrl, roomUrl, saveNetPrefs, saveSeat } from './netPrefs';
 import type { OfflineRace } from './offline';
-import { clampOpponents, loadOfflinePrefs, offlineFromUrl, offlineUrl, saveOfflinePrefs, SKILLS, type OfflinePrefs } from './offlinePrefs';
+import { loadOfflinePrefs, offlineFromUrl, offlineUrl, saveOfflinePrefs, type OfflinePrefs } from './offlinePrefs';
 import { DEFAULT_SETTINGS, loadSettings, nextOption, saveSettings, SETTING_KEYS, type SettingKey, type Settings } from './settings';
 import { Session } from './sim';
 import { buildStage } from './stage';
@@ -60,7 +60,7 @@ type NetModule = typeof import('./netGame');
 type RlDriver = InstanceType<typeof import('./ai/policyDriver')['PolicyDriver']>;
 interface NetRuntime {
   mp: Multiplayer; view: InstanceType<NetModule['RemoteCars']>; board: InstanceType<NetModule['NetHud']>;
-  mod: NetModule; server: string; log: InstanceType<NetModule['lobby']['RoomLog']>;   // (for the menu's room tab)
+  mod: NetModule; server: string; log: InstanceType<NetModule['lobby']['RoomLog']>;   // (for the menu)
   race: InstanceType<NetModule['RaceHud']>;   // the race weekend's HUD
   offline: OfflineRace | null;
 }
@@ -68,35 +68,91 @@ declare global { interface Window { __game?: GameHook } }
 
 export async function main() {
   const params = new URLSearchParams(location.search);
-  await RAPIER.init().catch((err: unknown) => { throw new StartupError('physics', 'Rapier failed to initialise', { cause: err }); });
-  // The circuit is chosen before anything is built; changing it reloads the page (see applySetting.track).
   const settings = loadSettings();
-  // A room in the link (?room=CODE): joined before the circuit is built, since the room's circuit is the one to
-  // build.
+  let bindings = loadBindings();
+  let netStatus: NetStatus = { state: 'off', text: '' };
+  const serverFor = (fromLink = '') => fromLink || loadNetPrefs().server || defaultServer();
+  const boardFor = (car: CarId) => CARS[car].storeKey;
+  const board = new Leaderboard({ base: () => httpBase(serverFor()), name: netName, onChange: () => queueMicrotask(() => menu.refresh()) });
+  const offlinePrefs = (patch: Partial<OfflinePrefs>) => saveOfflinePrefs({ ...loadOfflinePrefs(), ...patch });
+  // Best laps for the menu, read once each until the menu next opens
+  const bestCache = new Map<string, number | null>();
+  const savedBest = ({ track, car }: Pick) => {
+    const key = TRACKS[track].storeKey + CARS[car].storeKey;
+    if (!bestCache.has(key)) bestCache.set(key, loadStore(key).bestLap);
+    return bestCache.get(key)!;
+  };
+
+  // The menu before anything is built: choices are only saved. Nothing of a circuit loads until one is launched.
+  let launched: (l: Launch) => void = () => {}, lastTry: Launch | null = null;
+  const frontHost: MenuHost = {
+    settings,
+    loaded: () => null, started: () => false,
+    launch: (l, pick) => { frontHost.keepPick(pick); launched(l); },
+    keepPick: ({ track, car }) => { settings.track = track; settings.car = car; saveSettings(settings); },
+    bestLap: (track, car) => savedBest({ track, car }),
+    setSetting: (key, value) => { settings[key] = value; saveSettings(settings); menu.refresh(); },
+    cycleSetting: (key, dir = 1) => menu.host.setSetting(key, nextOption(key, settings[key], dir)),
+    resetSettings: () => {
+      for (const k of SETTING_KEYS) if (k !== 'car' && k !== 'track' && settings[k] !== DEFAULT_SETTINGS[k]) menu.host.setSetting(k, DEFAULT_SETTINGS[k]);
+    },
+    bindings: () => bindings,
+    rebind: (action, slot, code) => { setBindings(bindKey(bindings, action, slot, code)); menu.rebuild(); },
+    resetBindings: () => { setBindings(copyBindings(DEFAULT_BINDINGS)); menu.rebuild(); },
+    restart: () => {},
+    resetBestTimes: ({ track, car }) => { clearStore(TRACKS[track].storeKey + CARS[car].storeKey); bestCache.clear(); menu.rebuild(); },
+    onOpen: () => {}, onClose: () => {},
+    net: {
+      status: () => netStatus,
+      prefs: () => loadNetPrefs(),
+      setPrefs: (p) => saveNetPrefs({ ...loadNetPrefs(), ...p }),
+      retry: () => { if (lastTry) launched(lastTry); },
+      leave: () => {}, room: () => null, raceGoesOn: () => false, tyre: null,
+      offline: { prefs: () => loadOfflinePrefs(), setPrefs: offlinePrefs },
+    },
+    board: {
+      state: ({ track, car }) => board.state(track, boardFor(car)),
+      refresh: ({ track, car }, maxAge = 0) => { void board.refresh(track, boardFor(car), maxAge); },
+    },
+  };
+  let setBindings = (b: typeof bindings) => { bindings = b; saveBindings(b); };
+  const menu = new Menu(frontHost);
+
+  // What to launch: a room in the link (?room=CODE), what the last page left for this one (another circuit means a new
+  // page: launchFrom), the autopilot flag; else whatever the player picks. A room is entered before the circuit is
+  // built, since the room's circuit is the one to build.
   const link = roomFromUrl(params);
-  let booted: { mod: NetModule; net: NetClient; server: string } | null = null, bootError: NetStatus | null = null, bootKeep = 0;
-  if (link) {
-    const prefs = loadNetPrefs(), server = link.server || prefs.server || defaultServer(), name = netName();
-    $('loadState').textContent = `Joining room ${link.room}…`;
-    const mod = await import('./netGame').catch(() => null);
-    const r: Joined = mod ? await mod.connect({ server, room: link.room, name, car: settings.car, circuit: settings.track, mode: 'join', token: loadSeat(link.room, server) ?? undefined })
-      : { ok: false, code: -1, text: 'Multiplayer failed to load.', offer: 'reload' };
-    if (r.ok && mod) {
+  let next: Launch | null = link ? { kind: 'join', room: link.room, server: link.server } : takeLaunch() ?? (params.has('autopilot') ? { kind: 'trial' } : null);
+  let booted: { mod: NetModule; net: NetClient; server: string } | null = null, bootKeep = 0, launch: Launch;
+  for (let mode: 'trial' | 'race' | 'online' = offlineFromUrl(params) ? 'race' : 'trial'; ; mode = 'online') {
+    if (!next) { menu.showFront(mode); next = await new Promise<Launch>((resolve) => { launched = resolve; }); }
+    launch = lastTry = next; next = null;
+    if (launch.kind !== 'join' && launch.kind !== 'create') break;
+    menu.loading(null, launch.kind === 'join' ? `Joining room ${launch.room}…` : 'Opening a room…');
+    const server = serverFor(launch.kind === 'join' ? launch.server : '');
+    const r = await reachRoom(launch, server, settings.track, settings.car);
+    if (r.ok) {
+      netStatus = { state: 'off', text: '' };
       if (r.net.circuit !== settings.track && r.net.circuit in TRACKS) { settings.track = r.net.circuit as TrackId; saveSettings(settings); }
-      booted = { mod, net: r.net, server };
+      booted = { mod: r.mod, net: r.net, server };
       // keep the link alive while the circuit is built (the relay drops a client it has not heard from in 10 s); the
       // events wait in the client for Multiplayer
       const net = r.net;
       bootKeep = window.setInterval(() => net.update(performance.now() / 1000), 250);
-    } else if (!r.ok) bootError = { state: 'error', text: r.text, offer: r.offer, room: link.room };
+      break;
+    }
+    netStatus = { state: 'error', text: r.text, offer: r.offer, room: r.room };
+    history.replaceState(null, '', roomUrl(null));
   }
-  const def = TRACKS[settings.track];
-  $('loadState').textContent = `Building ${def.name}…`;
-  $('trkName').textContent = `${def.name} · ${def.place}`;
-  $('menuSub').textContent = `Time trial · ${def.name}, ${def.place}`;
-  await new Promise((r) => setTimeout(r, 0));
 
-  const track = await loadCircuit(def).catch((err: unknown) => { throw new StartupError('download', `${def.name} failed to load`, { cause: err }); });
+  const def = TRACKS[settings.track];
+  menu.loading(def.id, 'Loading the circuit…');
+  $('trkName').textContent = `${def.name} · ${def.place}`;
+  await painted();
+  const [track] = await Promise.all([
+    loadCircuit(def).catch((err: unknown) => { throw new StartupError('download', `${def.name} failed to load`, { cause: err }); }),
+    RAPIER.init().catch((err: unknown) => { throw new StartupError('physics', 'Rapier failed to initialise', { cause: err }); }),
+  ]);
   // ?time=night (or day, dusk, or a look's id: timeOfDay.ts) shows that time of day whatever the setting (a development tool)
   const devTime = timeFromUrl(params);
   const stage = buildStage($<HTMLCanvasElement>('view'), track, def, devTime ?? settings.time);
@@ -120,7 +176,6 @@ export async function main() {
     fitDevCompound(session.addCar(CARS[id], { s: track.L - def.startBack + 30 * (k + 1) }).car);
   }
   const input = new Input();
-  let bindings = loadBindings();
   input.bindings = bindings;
   const audio = new EngineAudio();
   const dust = new Dust(scene);
@@ -134,7 +189,7 @@ export async function main() {
   // The time trial's lead-in (leadIn.ts): the autopilot drives the last seconds to the start spot under the start lights
   const leadIn = new LeadIn(session), startLights = new StartLights($('hud'));
 
-  let started = params.has('autopilot'), paused = false, autoOn = params.has('autopilot');
+  let started = false, paused = true, raceOnFill = false, autoOn = params.has('autopilot');
   let acc = 0, last = performance.now(), menuTick = 0;
   session.onReset = () => cam.reset();
   // ?autopilot=rl: a trained policy drives instead (src/ai/policyDriver.ts, imported only then), the file for this
@@ -175,12 +230,9 @@ export async function main() {
     return rl && !pit ? rl.input() : autopilot(session.car, track, 0, pit);
   };
 
-  // The relay's boards for the menu, and the player's own laps sent to them (src/leaderboard.ts):
-  // in the time trial proper only (not in a room: those ticks taint the gate; not with the dev flags for conditions
-  // or extra cars).
-  const board = new Leaderboard({ base: () => httpBase(loadNetPrefs().server || defaultServer()), name: netName, onChange: () => queueMicrotask(() => menu.refresh()) });
+  // The player's own laps sent to the relay's boards (src/leaderboard.ts): in the time trial proper only (not in a
+  // room: those ticks taint the gate; not with the dev flags for conditions or extra cars).
   const gate = new LapGate(), boardLaps = !devRace && session.others.length === 0;
-  const boardFor = (car: CarId) => CARS[car].storeKey;
   const sendLap = (lap: ReturnType<LapGate['afterTick']>) => {
     if (!lap || !boardLaps || session.storeTag || netRt) return;
     const car = session.car.spec.id;
@@ -206,14 +258,12 @@ export async function main() {
   // page: a circuit change reloads onto it with this tab's seat, a car the room requires is switched to, the race's
   // results open the menu.
   let netRt: NetRuntime | null = null;
-  let netStatus: NetStatus = bootError ?? { state: 'off', text: '' };
-  let lastAttempt: (() => void) | null = link ? () => { void enterRoom('join', link.room, serverFor(link.server)); } : null;
-  // The starting compound chosen in the menu's room tab (null: the weekend picks by the weather).
+  let lastAttempt: (() => void) | null = null;
+  // The starting compound chosen in the menu's car pane (null: the weekend picks by the weather).
   let startTyre: CompoundId | null = null;
   const labels = document.createElement('div');
   labels.id = 'netLabels';
   $('hud').before(labels);
-  const serverFor = (fromLink = '') => fromLink || loadNetPrefs().server || defaultServer();
   const followRoomCar = (net: NetClient) => {
     const only = net.settings.car;
     if (!only || !(only in CARS) || only === settings.car) return;
@@ -238,12 +288,12 @@ export async function main() {
       lastAttempt = () => { void enterOffline(); };
       history.replaceState(null, '', offlineUrl(true));
     } else {
-      lastAttempt = () => { void enterRoom('join', net.room, server); };
+      lastAttempt = () => { void enterRoom({ kind: 'join', room: net.room, server }); };
       saveSeat({ room: net.room, server, token: net.token });
       history.replaceState(null, '', roomUrl(net.room, server));
     }
     followRoomCar(net);
-    menu.showTab('online');
+    if (!offline) menu.enterRoom();
   };
   const stopNet = (status: NetStatus) => {
     if (!netRt) return;
@@ -254,60 +304,72 @@ export async function main() {
     netStatus = status;
     history.replaceState(null, '', offlineUrl(false));
     history.replaceState(null, '', roomUrl(null));
-    menu.rebuild();
   };
   // The connection ended. fatal: the relay's last fatal error (code), if it sent one.
   const netClosed = (reason: string, fatal: { code: number; message: string } | null) => {
     if (!netRt) return;
     const room = netRt.mp.net.room;
     stopNet({ state: 'error', text: netRt.mod.lobby.closedText(room, reason, fatal), offer: 'retry', room });
-    if (!menu.isOpen) menu.open();
+    paused = true;
+    menu.showFront('online');
   };
-  // Into a room: join it (with this tab's seat, if it has one there), or create one (a made-up code, or `room`).
-  const enterRoom = async (mode: 'join' | 'create', room: string | null, server: string) => {
+  // A room we opened: everyone in our car, in the default format (lobby.ts newRoomSettings; set here rather than in
+  // the relay's defaults, which cannot know the circuit's length the format's tyre wear follows from).
+  const setUpRoom = (mod: NetModule, net: NetClient) => {
+    if (net.isHost && net.session.phase === 'lobby') net.setSettings(mod.lobby.newRoomSettings(net.settings, session.car.spec.id));
+  };
+  const enterRoom = async (l: Launch & { kind: 'join' | 'create' }) => {
     if (netRt || netStatus.state === 'connecting') return;
-    const name = netName();
-    lastAttempt = () => { void enterRoom(mode, room, server); };
-    netStatus = { state: 'connecting', text: mode === 'create' ? (room ? `Opening room ${room}…` : 'Opening a room…') : `Joining room ${room}…` };
+    const server = serverFor(l.kind === 'join' ? l.server : '');
+    lastAttempt = () => { void enterRoom(l); };
+    netStatus = { state: 'connecting', text: l.kind === 'join' ? `Joining room ${l.room}…` : 'Opening a room…' };
     menu.refresh();
-    const mod = await import('./netGame').catch(() => null);
-    const o = { server, name, car: session.car.spec.id, circuit: def.id };
-    const r: Joined = !mod ? { ok: false, code: -1, text: 'Multiplayer failed to load.', offer: 'reload' }
-      : mode === 'create' ? await mod.createRoom(o, room ?? undefined, room ? 1 : 5)
-      : await mod.connect({ ...o, room: room!, mode, token: loadSeat(room!, server) ?? undefined });
-    if (!r.ok || !mod) { netStatus = { state: 'error', text: r.ok ? '' : r.text, offer: r.ok ? undefined : r.offer, room: room ?? undefined }; menu.refresh(); return; }
+    const r = await reachRoom(l, server, def.id, session.car.spec.id);
+    if (!r.ok) { netStatus = { state: 'error', text: r.text, offer: r.offer, room: r.room }; menu.refresh(); return; }
     if (r.net.circuit !== def.id && r.net.circuit in TRACKS) {
-      netStatus = { state: 'connecting', text: `Room ${r.net.room} is at ${TRACKS[r.net.circuit as TrackId].name}: loading it…` }; menu.refresh();
       saveSeat({ room: r.net.room, server, token: r.net.token });
       r.net.close('reload');
-      settings.track = r.net.circuit as TrackId; saveSettings(settings);
-      location.href = roomUrl(r.net.room, server);
+      moveTo(r.net.circuit as TrackId, roomUrl(r.net.room, server));
       return;
     }
-    startNet(mod, r.net, server);
-    // A room we opened: everyone in our car, in the default format (lobby.ts newRoomSettings; set here rather than in
-    // the relay's defaults, which cannot know the circuit's length the format's tyre wear follows from).
-    if (mode === 'create' && r.net.isHost && r.net.session.phase === 'lobby') r.net.setSettings(mod.lobby.newRoomSettings(r.net.settings, session.car.spec.id));
+    startNet(r.mod, r.net, server);
+    if (l.kind === 'create') setUpRoom(r.mod, r.net);
   };
   // Race vs AI (offline.ts, loaded only then): the room in the page, the player its host, the AI drivers joining one
-  // a frame (OfflineRace.fill, from the frame loop), the weekend last set up here (offlinePrefs.ts) or the default
-  // format, in the player's car.
+  // a frame (OfflineRace.fill, from the frame loop), and the race started once they are all in (raceOnFill).
   const enterOffline = async () => {
     if (netRt || netStatus.state === 'connecting') return;
     lastAttempt = () => { void enterOffline(); };
-    netStatus = { state: 'connecting', text: 'Setting up the race…' };
-    menu.refresh();
+    netStatus = { state: 'connecting', text: '' };
+    menu.loading(def.id, 'The AI drivers are joining…');
     const [mod, off] = await Promise.all([import('./netGame'), import('./offline')]).catch(() => [null, null] as const);
-    if (netRt) return;
-    if (!mod || !off) { netStatus = { state: 'error', text: 'Race vs AI failed to load.', offer: 'reload' }; menu.refresh(); return; }
+    if (!mod || !off) { netStatus = { state: 'error', text: 'The race failed to load.', offer: 'reload' }; menu.showFront('race'); return; }
     const prefs = loadOfflinePrefs(), car = session.car.spec.id;
     const race = off.OfflineRace.open({ track, def, name: netName(), car, opponents: prefs.opponents, skill: prefs.skill });
+    raceOnFill = true;
     startNet(mod, race.player, '', race);
-    const saved = prefs.settings, net = race.player;
-    net.setSettings(saved ? mod.lobby.normaliseSettings({ ...net.settings, ...saved, circuit: def.id, car: saved.car === '' ? '' : car })
-      : mod.lobby.newRoomSettings(net.settings, car));
+    race.player.setSettings(mod.lobby.raceSettings(prefs.settings, def.id, car));
   };
-  const offlinePrefs = (patch: Partial<OfflinePrefs>) => saveOfflinePrefs({ ...loadOfflinePrefs(), ...patch });
+  // The page's one circuit is built at startup, so another one is another page, which picks up at `url` or at the
+  // launch left for it.
+  const moveTo = (id: TrackId, url: string) => {
+    settings.track = id; saveSettings(settings);
+    menu.loading(id, 'Loading the circuit…');
+    location.href = url;
+  };
+  const launchFrom = (l: Launch, pick: Pick) => {
+    if (pick.car !== settings.car) setSetting('car', pick.car);
+    if (l.kind !== 'join' && pick.track !== def.id) {
+      leaveLaunch(l);
+      const u = new URL(location.href);
+      for (const k of ['room', 'server', 'race']) u.searchParams.delete(k);
+      settings.track = pick.track; saveSettings(settings);
+      menu.loading(pick.track, 'Loading the circuit…');
+      if (u.href === location.href) location.reload(); else location.href = u.href;
+    } else if (l.kind === 'trial') { startLap(); menu.close(); }
+    else if (l.kind === 'ai') void enterOffline();
+    else void enterRoom(l);
+  };
 
   // Every room event, in order (after Multiplayer has handled it).
   const onNetEvent = (e: NetEvent) => {
@@ -315,60 +377,44 @@ export async function main() {
     const { net } = netRt.mp;
     netRt.log.feed(e);
     if (e.type === 'settings' && netRt.offline) {
-      const { circuit: _c, ...rest } = e.settings;
-      offlinePrefs({ settings: rest });
+      offlinePrefs({ settings: e.settings });
       if (e.circuitChanged && e.settings.circuit in TRACKS) {
-        const id = e.settings.circuit as TrackId;
-        netStatus = { state: 'connecting', text: `Moving the race to ${TRACKS[id].name}…` };
-        settings.track = id; saveSettings(settings);
-        menu.refresh();
-        stopNet(netStatus);
-        location.href = offlineUrl(true);
+        stopNet({ state: 'off', text: '' });
+        launchFrom({ kind: 'ai' }, { track: e.settings.circuit as TrackId, car: settings.car });
         return;
       }
       followRoomCar(net);
     } else if (e.type === 'settings') {
       if (e.circuitChanged && e.settings.circuit in TRACKS) {
-        const id = e.settings.circuit as TrackId;
         saveSeat({ room: net.room, server: netRt.server, token: net.token });
-        netStatus = { state: 'connecting', text: `The room is moving to ${TRACKS[id].name}: loading it…` };
-        settings.track = id; saveSettings(settings);
-        menu.refresh();
         netRt.mp.close('reload');
-        location.href = roomUrl(net.room, netRt.server);
+        moveTo(e.settings.circuit as TrackId, roomUrl(net.room, netRt.server));
         return;
       }
       followRoomCar(net);
     }
-    // the race is over: its results, in the menu's room tab
+    // the race is over: its results
     if (e.type === 'session' && e.session.phase === 'race' && e.session.stage === 'results' && e.before.stage !== 'results') {
-      if (!menu.isOpen) menu.open();
-      menu.showTab('online');
+      menu.showPause('times');
     }
     menu.roomEvent(e);
   };
   const netHost: MenuHost['net'] = {
-    status: () => netStatus,
-    prefs: () => loadNetPrefs(),
-    setPrefs: (p) => saveNetPrefs({ ...loadNetPrefs(), ...p }),
-    create: (room) => { void enterRoom('create', room ?? null, serverFor()); },
-    join: (text) => {
-      const inv = parseInvite(text);
-      if (inv) void enterRoom('join', inv.room, serverFor(inv.server));
-    },
+    ...frontHost.net,
     retry: () => lastAttempt?.(),
     raceGoesOn: () => !!netRt?.mp.weekend.keepsRunning && !netRt.offline,
-    dismiss: () => { netStatus = { state: 'off', text: '' }; lastAttempt = null; history.replaceState(null, '', roomUrl(null)); menu.rebuild(); },
     leave: () => {
-      if (netRt?.offline) { lastAttempt = null; stopNet({ state: 'off', text: 'You left the race against the AI.' }); menu.showTab('ai'); return; }
-      const room = netRt?.mp.net.room ?? '';
-      clearSeat(); lastAttempt = null;
-      stopNet({ state: 'off', text: `You left room ${room}.` });
+      const offline = !!netRt?.offline;
+      if (!offline) clearSeat();
+      lastAttempt = null;
+      stopNet({ state: 'off', text: '' });
+      session.restart();
+      menu.showFront(offline ? 'race' : 'online');
     },
     room: () => {
       if (!netRt) return null;
       const { mp, mod, server, log, offline } = netRt;
-      return { net: mp.net, kit: mod.lobby, log, server, invite: offline ? '' : inviteUrl(mp.net.room, server), circuitName: (id) => (id in TRACKS ? TRACKS[id as TrackId].name : id),
+      return { net: mp.net, kit: mod.lobby, log, invite: offline ? '' : inviteUrl(mp.net.room, server),
         now: () => (offline ? offline.t : performance.now() / 1000),
         offline: offline && {
           opponents: () => offline.opponents,
@@ -376,26 +422,17 @@ export async function main() {
           skill: () => offline.skill,
           setSkill: (k) => { offline.setSkill(k); offlinePrefs({ skill: k }); },
           filled: () => offline.filled,
-          isBot: (id) => offline.isBot(id),
         } };
     },
-    offline: {
-      open: () => { void enterOffline(); },
-      prefs: () => loadOfflinePrefs(),
-      setOpponents: (n) => offlinePrefs({ opponents: clampOpponents(n) }),
-      setSkill: (k) => { if (SKILLS.some((x) => x.id === k)) offlinePrefs({ skill: k }); },
-    },
     tyre: {
-      options: () => session.car.compounds.map((c) => ({ id: c.id, name: c.name, letter: c.letter, colour: c.colour })),
+      options: () => session.car.compounds.map((c) => ({ id: c.id, name: c.name })),
       get: () => (netRt ? netRt.mp.weekend.startCompound : startTyre),
       set: (id) => { startTyre = id as CompoundId | null; netRt?.mp.weekend.setStartCompound(startTyre); },
     },
   };
 
   const applySetting: { [K in SettingKey]: (v: Settings[K]) => void } = {
-    // Track, walls, scenery, timing and minimap are all built once at startup, so another circuit means starting
-    // again: setSetting has already saved the choice, and the reload picks it up.
-    track: (id) => { if (id !== def.id) location.reload(); },
+    track: () => {},   // (the next session's: launchFrom)
     car: (id) => {
       if (session.car.spec.id === id) return;
       session.setCar(CARS[id]);
@@ -450,57 +487,36 @@ export async function main() {
     menu.refresh();
   };
   const cycleSetting = (key: SettingKey, dir = 1) => setSetting(key, nextOption(key, settings[key], dir));
-  const setBindings = (b: typeof bindings) => {
+  setBindings = (b) => {
     bindings = b; input.bindings = b; saveBindings(b); hud.setKeys(b);
     if (netRt) { netRt.race.tyreKey = keysFor(b, 'tyre').map(keyLabel)[0] ?? ''; netRt.race.pitKey = keysFor(b, 'pit').map(keyLabel)[0] ?? ''; }
   };
   const keyText = (a: Action) => keysFor(bindings, a).map(keyLabel).join(' / ') || 'unbound';
 
-  // Best laps for the menu's cards: the live store for this car here, saved ones (read once per menu opening) elsewhere.
-  const bestCache = new Map<string, number | null>();
-  const bestLap = (trackId: TrackId, carId: CarId) => {
-    if (trackId === def.id && carId === session.car.spec.id) return timing.store.bestLap;
-    const key = TRACKS[trackId].storeKey + CARS[carId].storeKey;
-    if (!bestCache.has(key)) bestCache.set(key, loadStore(key).bestLap);
-    return bestCache.get(key)!;
-  };
-
-  const menu = new Menu({
-    settings, setSetting, cycleSetting, restart, bestLap,
-    loadedTrack: def.id,
-    started: () => started,
-    net: netHost,
-    resetSettings: () => {
-      for (const k of SETTING_KEYS) if (k !== 'car' && k !== 'track' && settings[k] !== DEFAULT_SETTINGS[k]) setSetting(k, DEFAULT_SETTINGS[k]);
-    },
-    bindings: () => bindings,
-    rebind: (action, slot, code) => { setBindings(bindKey(bindings, action, slot, code)); menu.rebuild(); },
-    resetBindings: () => { setBindings(copyBindings(DEFAULT_BINDINGS)); menu.rebuild(); },
-    resetBestTimes: () => {
-      clearStore(timing.storeKey);
+  menu.host = {
+    ...frontHost,
+    loaded: () => def.id, started: () => started,
+    launch: launchFrom, keepPick: () => {},
+    setSetting, cycleSetting, restart,
+    // (the live store for this car here: a lap just driven, or a room's own times)
+    bestLap: (id, car) => (id === def.id && car === session.car.spec.id ? timing.store.bestLap : savedBest({ track: id, car })),
+    resetBestTimes: (pick) => {
+      frontHost.resetBestTimes(pick);
+      if (pick.track !== def.id || pick.car !== session.car.spec.id) return;
       timing.useStore(timing.storeKey);
       hud.clearLaps();
+      menu.rebuild();
     },
-    onOpen: () => { paused = true; bestCache.clear(); if (!netRt) void board.refresh(def.id, boardFor(session.car.spec.id), 30_000); },
-    board: {
-      state: (car) => board.state(def.id, boardFor(car)),
-      refresh: (car, maxAge = 0) => { void board.refresh(def.id, boardFor(car), maxAge); },
-      name: () => loadNetPrefs().name.trim(),
-    },
+    net: netHost,
+    onOpen: () => { paused = true; bestCache.clear(); },
     onClose: () => {
       if (!started && leadInWanted() && !leadIn.active) startLap();
       started = true; paused = false; hud.hidden = false; audio.start();
       input.pressed.clear();
       input.mouse.lmb = input.mouse.rmb = false;
     },
-  });
-
+  };
   for (const k of SETTING_KEYS) setSetting(k, settings[k]);
-  if (started) { menu.isOpen = false; $('overlay').classList.add('hidden'); hud.hidden = false; }
-  else menu.show();
-  if (booted) startNet(booted.mod, booted.net, booted.server);
-  else if (bootError) menu.showTab('online');   // the link's room could not be entered: say why, and offer what to do
-  else if (offlineFromUrl(params)) void enterOffline();
 
   // Run the simulation headless (no rendering), e.g. __game.simulate(90, true)
   const simulate = (seconds: number, driver: Driver = true, probe: number | null = null) => {
@@ -574,7 +590,8 @@ export async function main() {
     requestAnimationFrame(frame);
     const fdt = clamp((now - last) / 1000, 0, 0.1); last = now;   // (never negative: a timestamp that steps back would send the camera's easing off to infinity)
     const off = netRt?.offline ?? null, live = started && !paused, running = live || (!!netRt?.mp.weekend.keepsRunning && !off);
-    if (off) { off.frame(fdt, running); if (!off.filled) off.fill(); }
+    if (off) { off.frame(fdt, running); if (!off.filled) off.fill();
+      else if (raceOnFill) { raceOnFill = false; netRt!.mp.net.startWeekend(); menu.close(); } }
     const nowS = off ? off.t : now / 1000;
     if (netRt) {
       let fatal: { code: number; message: string } | null = null;
@@ -589,7 +606,7 @@ export async function main() {
         if (n.kind === 'flag') hud.showMsg(`${n.text}${n.sub ? `<small>${n.sub}</small>` : ''}`, 2.5);
         else netRt.board.notice(n);
       }
-      if (netRt && menu.isOpen && now - menuTick > 250) { menuTick = now; menu.refresh(); }   // the room tab's clocks
+      if (netRt && menu.isOpen && now - menuTick > 250) { menuTick = now; menu.refresh(); }   // the room page's clocks
     }
 
     const padMenu = input.pollMenuPad();   // every frame, so a button held when the menu opens doesn't count
@@ -642,10 +659,16 @@ export async function main() {
       others: netRt?.view.dots, netGhost: netRt?.mp.noCollide, lapState: netRt?.mp.weekend.lapState, pitRequest: !!netRt?.mp.weekend.pitRequest });
     if (netRt && !hud.hidden) { netRt.board.update(netRt.mp, netRt.view.status, fdt, !live); netRt.race.update(netRt.mp, nowS, fdt); }
 
+    if (menu.covers) return;
     renderer.render(scene, camera);
     const cockpitView = cam.mode === 'onboard' || cam.mode === 'driver';
     mirror.render(renderer, scene, stage.sun, car, mirror.wanted(cockpitView) && !hud.hidden && !menu.isOpen && !cam.lookBack, ghost, camera);
   };
+  if (booted) {
+    startNet(booted.mod, booted.net, booted.server);
+    if (launch.kind === 'create') setUpRoom(booted.mod, booted.net);
+  } else if (launch.kind === 'ai') void enterOffline();
+  else menu.close();
   if (rlOn) await loadRl();   // (before the first tick: the policy starts from the start spot, as in training)
   last = performance.now();
   requestAnimationFrame(frame);
@@ -661,6 +684,31 @@ export async function main() {
     }
     netRt.mp.idle(t / 1000);
   }, 1000);
+}
+
+// Two frames: the loading screen is on the screen before the build holds up the page.
+const painted = () => new Promise<void>((r) => { if (document.hidden) r(); else requestAnimationFrame(() => requestAnimationFrame(() => r())); });
+
+// A launch left for the next page (another circuit), in this tab only.
+const LAUNCH_KEY = 'fastroads.launch';
+function leaveLaunch(l: Launch) { try { sessionStorage.setItem(LAUNCH_KEY, JSON.stringify(l)); } catch { /* storage unavailable: the next page shows the menu */ } }
+function takeLaunch(): Launch | null {
+  try {
+    const l = JSON.parse(sessionStorage.getItem(LAUNCH_KEY) ?? 'null') as Launch | null;
+    sessionStorage.removeItem(LAUNCH_KEY);
+    return l && ['trial', 'ai', 'create'].includes(l.kind) ? l : null;
+  } catch { return null; }
+}
+
+// Into a room: joined (with this tab's seat, if it has one there), or created (a made-up code, or the one given).
+type Reached = { ok: true; mod: NetModule; net: NetClient } | { ok: false; text: string; offer?: NetStatus['offer']; room?: string };
+async function reachRoom(l: Launch & { kind: 'join' | 'create' }, server: string, circuit: TrackId, car: CarId): Promise<Reached> {
+  const mod = await import('./netGame').catch(() => null);
+  if (!mod) return { ok: false, text: 'Multiplayer failed to load.', offer: 'reload', room: l.room };
+  const o = { server, name: netName(), car, circuit };
+  const r: Joined = l.kind === 'create' ? await mod.createRoom(o, l.room, l.room ? 1 : 5)
+    : await mod.connect({ ...o, room: l.room, mode: 'join', token: loadSeat(l.room, server) ?? undefined });
+  return r.ok ? { ok: true, mod, net: r.net } : { ok: false, text: r.text, offer: r.offer, room: l.room };
 }
 
 // The player's name in rooms: the saved one, or one made up (and saved) the first time.

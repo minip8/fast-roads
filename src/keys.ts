@@ -1,4 +1,4 @@
-// Key bindings: the keyboard actions, two keys each, rebindable in the menu's Controls tab and saved in localStorage
+// Key bindings: the keyboard actions, two keys each, rebindable in Settings, Controls and saved in localStorage
 // `fastroads.keys`.
 export const ACTIONS = {
   throttle: 'Throttle',

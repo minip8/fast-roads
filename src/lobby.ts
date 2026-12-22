@@ -1,6 +1,6 @@
 import { CARS, type CarId } from './cars';
 import {
-  type BoardEntry, CAR_REASON, emptySample, ERROR, GRID_ORDERS, LIMITER_PENALTY_SECS, NET_CARS, type NetClient, type NetEvent, normaliseSettings,
+  type BoardEntry, CAR_REASON, defaultSettings, emptySample, ERROR, GRID_ORDERS, LIMITER_PENALTY_SECS, NET_CARS, type NetClient, type NetEvent, normaliseSettings,
   type Phase, QUALIFYING, type RemoteSample, type RoomSettings, type SessionInfo, SETTING_RANGES, type Standing, STATE_FLAG, TYRE_WEAR,
   WEATHER_KINDS,
 } from './net';
@@ -177,6 +177,13 @@ export function withCircuit(s: RoomSettings, circuitId: string): RoomSettings {
 // A new room's settings: the default format, everyone in the host's car.
 export const newRoomSettings = (s: RoomSettings, car: string): RoomSettings => withPreset({ ...s, car }, DEFAULT_PRESET);
 
+// The weekend Race vs AI is set up with: the one last chosen (its circuit included, so a preset's tyre wear follows to
+// another circuit), or the default format.
+export function raceSettings(saved: Partial<RoomSettings> | null, circuitId: string, car: string): RoomSettings {
+  const base = defaultSettings(circuitId);
+  return saved ? withCircuit(normaliseSettings({ ...base, ...saved, car }), circuitId) : newRoomSettings(base, car);
+}
+
 const QUALI_SHORT: Record<RoomSettings['qualifying'], string> = { none: '', timed: 'qualifying', oneShot: 'one-shot qualifying' };
 const GRID_SHORT: Record<RoomSettings['grid'], string> = { qualifying: 'grid by qualifying', random: 'random grid', reversed: 'reversed grid', joinOrder: 'grid in join order' };
 const stopsText = (k: number) => (k ? n(k, 'stop') : 'no stops');
@@ -240,7 +247,7 @@ export function sessionTitle(se: SessionInfo, s: RoomSettings): string {
 export function sessionState(se: SessionInfo, s: RoomSettings, t: number, leaderLaps = 0): { big: string | null; text: string } {
   const left = (at: number | null) => fmtClock((at ?? t) - t);
   switch (se.phase) {
-    case 'lobby': return { big: null, text: 'Free driving until the host starts the weekend.' };
+    case 'lobby': return { big: null, text: 'Free driving until the host starts the race.' };
     case 'practice': return { big: left(se.end), text: 'left in the session' };
     case 'qualifying':
       if (se.oneShot) return se.goAt != null && t < se.goAt ? { big: left(se.goAt), text: 'until the first car goes out: one flying lap each, one car at a time' }
@@ -341,7 +348,7 @@ export class RoomLog {
 export type JoinOffer = 'reload' | 'create' | 'retry';
 export function joinErrorText(code: number | null, room: string, server: string, relayMessage = ''): { text: string; offer?: JoinOffer } {
   switch (code) {
-    case null: return { text: `Could not reach the relay at ${server}. Check your connection, or the relay address under "Relay".`, offer: 'retry' };
+    case null: return { text: `Could not reach the relay at ${server}. Check your connection, or the relay address in Settings, General.`, offer: 'retry' };
     case ERROR.noRoom: return { text: `There is no room ${room}: it may have closed (a room closes a minute after everyone leaves). Check the code, or open it again.`, offer: 'create' };
     case ERROR.roomFull: return { text: `Room ${room} is full.`, offer: 'retry' };
     case ERROR.version: return { text: 'This copy of the game is older than the relay. Reload the page to update it.', offer: 'reload' };

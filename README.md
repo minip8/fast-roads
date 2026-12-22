@@ -36,7 +36,7 @@ Remaking assets (each script's header explains its sources):
 | --- | --- |
 | `?autopilot`, `?autopilot=rl` | skip the menu and let the built-in driver, or a trained policy, lap |
 | `?opponents=2`, `?opponents=lcgt3,drift` | autopilot cars on track |
-| `?race=ai` | set up Race vs AI |
+| `?race=ai` | open the menu at Race AI |
 | `?room=CODE` | join a multiplayer room |
 | `?wear=3&wet=0.6&rain=0.5&compound=medium` | race conditions: wear rate, track wetness, rain, tyres |
 | `?airc=18&trackc=24&ers=1&heat=optimal` | temperatures, the F1's hybrid, tyre heat held at its optimum |
@@ -44,6 +44,8 @@ Remaking assets (each script's header explains its sources):
 
 ## How it plays
 
+- **Menu.** Pick a circuit, a car and a way to race; nothing loads until you press the red button. Esc pauses into a
+  column over the game, where settings show their effect as you change them.
 - **Time trial.** Every lap is a flying lap: you start before the last corners at racing speed, after a short
   autopilot-driven lead-in under start lights. Putting all four wheels off, or going through the pit lane, deletes the
   lap; doing it in the run-up to the line deletes the next lap too. Your best lap, or the autopilot's, drives as a ghost.
@@ -57,7 +59,7 @@ Remaking assets (each script's header explains its sources):
 
 ## Controls
 
-The default keys (all but Esc can be changed in the menu's Controls tab):
+The default keys (all but Esc can be changed in Settings, Controls):
 
 | Key | Action |
 | --- | --- |
@@ -89,7 +91,7 @@ The game's code is free software under the [GNU Affero General Public License](L
 option) any later version (AGPL-3.0-or-later), copyright (c) 2026 Matthew Yang. It has to be: it contains
 LibreCorsa's physics engine, which is AGPL-3.0-or-later. The multiplayer relay (`server/`, which bundles `src/net/`)
 is under the same licence. The AGPL's section 13 asks that people who play the game over a network can get its
-source: the menu links to it (Source, at the bottom), github.com/minip8/fast-roads. Anyone serving a changed copy
+source: the menu links to it (Settings, General), github.com/minip8/fast-roads. Anyone serving a changed copy
 must offer their own source the same way.
 
 The assets keep their own licences (Credits, below): track data, pit lanes, the car models. The GT3's model is
@@ -125,6 +127,8 @@ under CC BY 4.0, which allows commercial use with credit (the steering wheel's o
 not what makes the game non-commercial, the GT3 is. Its navy and red livery (and the F1 2025's scarlet one) is the
 game's own. Remove the file and both F1s fall back to their built bodies.
 
+- **Barlow** (`src/fonts/`): the menu's typeface, by Jeremy Tribby and the Barlow Project Authors, SIL Open Font License 1.1
+  (`OFL.txt` beside it).
 - **LibreCorsa** (github.com/KhazP/librecorsa, AGPL-3.0-or-later; code released before 15 Nov 2026 was MIT): the
   physics engine and car data in `src/lc/vendor/` (licence
   and provenance in its README) and the ports of its driver aids in `src/lc/`.

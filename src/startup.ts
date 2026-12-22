@@ -31,12 +31,14 @@ export function showStartupError(err: unknown) {
     : 'Something went wrong while starting the game: ' + detail;
   const ls = document.getElementById('loadState');
   if (!ls) return;
-  ls.hidden = false;
+  document.getElementById('loading')!.hidden = false;
+  document.getElementById('menu')!.hidden = true;
+  document.getElementById('overlay')!.className = 'front';
   ls.className = 'err';
   ls.textContent = text + ' ';
   if (problem === 'unsupported') return;
   const retry = document.createElement('button');
-  retry.type = 'button'; retry.className = 'link'; retry.textContent = 'Try again';
+  retry.type = 'button'; retry.className = 'btn'; retry.textContent = 'Try again';
   retry.addEventListener('click', () => location.reload());
   ls.append(retry);
   retry.focus();

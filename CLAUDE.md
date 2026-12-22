@@ -28,6 +28,9 @@ one for the area you are changing.
 ## Map
 
 - `boot.ts` checks the browser, then imports `main.ts`, which wires everything and owns game state.
+- `menu.ts` is the menu's shell, navigation and setup pages; `menuSettings.ts`, `menuRace.ts` and `menuRoom.ts` fill its
+  panes from `menuUi.ts`'s rows. Choosing a circuit or car there only changes `Menu.draft`: `main.ts` builds the game when
+  something is launched, once per page, so another circuit leaves its launch in sessionStorage and reloads.
 - `sim.ts` `Session` is the simulation (world, car, timing) shared by the game, the tests and the RL environment.
   `restart` puts the car at the circuit's flying start; with extra cars or proxies, `tick` switches to `stepAll`.
 - `cars.ts` holds every per-car number. `car.ts` is our physics (the drift car); `lc/` is LibreCorsa's (the F1s, the GT3).
@@ -36,12 +39,13 @@ one for the area you are changing.
 - `stage.ts` owns the scene; `timeOfDay.ts` the light; `weather.ts` layers on it and must restore every value it changed.
 - `multiplayer.ts` / `weekend.ts` (rooms, races), `offline.ts` / `racer.ts` (Race vs AI), `leaderboard.ts`.
 - `window.__game` (`GameHook` in `main.ts`) drives the page from a browser: `simulate(seconds, driver)`, `setSetting`...
+  It exists once a session is launched (`?autopilot` launches one at once).
 
 ## Bundle boundaries
 
 - `src/net/` is also bundled into the relay: no DOM, Node or game imports.
 - A single-player page must not download multiplayer, `src/ai/` or the relay: `netGame.ts`, `offline.ts` and
-  `ai/policyDriver.ts` are only ever imported dynamically.
+  `ai/policyDriver.ts` are only ever imported dynamically (`lobby.ts` too: Race AI's options fetch it).
 
 ## Recipes
 
