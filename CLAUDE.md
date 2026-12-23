@@ -7,6 +7,8 @@ one for the area you are changing.
 ## Workflow
 
 - Commit after each change: short imperative subject, brief body with what and why.
+- Ship each feature or fix through a pull request: branch from `main`, push, open the PR, and merge it once the checks
+  below pass. You have standing permission to push and merge. Merging deploys the site: Cloudflare builds `main`.
 - Before committing: `npm run typecheck` and `npm test`. Also `npm run test:laps` after a change to physics, tuning, the
   autopilot or track building (`src/track.ts`, `tracks/`).
 - Keep `README.md` in sync when controls, cars or commands change.
