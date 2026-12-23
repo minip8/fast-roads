@@ -3,6 +3,7 @@ import { EngineAudio } from './audio';
 import { autopilot } from './autopilot';
 import { CameraRig } from './camera';
 import { showHalo } from './carMeshes';
+import { carModelsLoading, carModelsSettled } from './carModels';
 import { CARS, type CarId } from './cars';
 import { CockpitDisplay } from './cockpitDisplay';
 import { conditionsFromUrl, type CompoundId } from './conditions';
@@ -175,6 +176,20 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     });
   };
 
+  // The game is shown only once the cars' models are in and the player's car has been drawn behind the loading screen
+  // (the first draw compiles its shaders and uploads its textures, which holds up the page).
+  let readyCar: Vehicle | null = null, readying: Promise<void> | null = null, onDrawn: (() => void) | null = null;
+  const isReady = () => readyCar === session.car && !carModelsLoading();
+  const prepare = async () => {
+    while (!isReady()) {
+      const car = session.car;
+      await carModelsSettled();
+      if (!document.hidden) await new Promise<void>((r) => { onDrawn = r; });   // (a hidden page gets no frames)
+      readyCar = car;
+    }
+  };
+  const ready = () => (isReady() ? null : readying ??= prepare().finally(() => { readying = null; }));
+
   // A time trial start: with the lead-in (the Start lights setting) unless the autopilot drives, when nobody takes over;
   // else at the start spot (Session.restart), driving at once.
   const leadInWanted = () => settings.leadIn === 'on' && !autoOn && !netRt;
@@ -257,6 +272,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     lastAttempt = () => { void enterRoom(l); };
     live.netStatus = { state: 'connecting', text: l.kind === 'join' ? `Joining room ${l.room}…` : 'Opening a room…' };
     menu.refresh();
+    await ready();
     const r = await reachRoom(l, server, def.id, session.car.spec.id);
     if (!r.ok) { live.netStatus = { state: 'error', text: r.text, offer: r.offer, room: r.room }; menu.refresh(); return; }
     if (r.net.circuit !== def.id && r.net.circuit in TRACKS) {
@@ -290,6 +306,11 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     menu.loading(id, 'Loading the circuit…');
     location.href = url;
   };
+  const enterTrial = async () => {
+    const wait = ready();
+    if (wait) { menu.loading(def.id, 'Loading the car…'); await wait; }
+    startLap(); menu.close();
+  };
   const launchFrom = (l: Launch, pick: Pick) => {
     if (pick.car !== settings.car) setSetting('car', pick.car);
     if (l.kind !== 'join' && pick.track !== def.id) {
@@ -299,7 +320,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
       settings.track = pick.track; saveSettings(settings);
       menu.loading(pick.track, 'Loading the circuit…');
       if (u.href === location.href) location.reload(); else location.href = u.href;
-    } else if (l.kind === 'trial') { startLap(); menu.close(); }
+    } else if (l.kind === 'trial') void enterTrial();
     else if (l.kind === 'ai') void enterOffline();
     else void enterRoom(l);
   };
@@ -440,6 +461,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
       menu.rebuild();
     },
     net: netHost,
+    ready,
     onOpen: () => { paused = true; forgetBests(); },
     onClose: () => {
       if (!started && leadInWanted() && !leadIn.active) startLap();
@@ -521,7 +543,7 @@ export async function startGame({ params, settings, live, menu, frontHost, input
     requestAnimationFrame(frame);
     const fdt = clamp((now - last) / 1000, 0, 0.1); last = now;   // (never negative: a timestamp that steps back would send the camera's easing off to infinity)
     const off = netRt?.offline ?? null, live = started && !paused, running = live || (!!netRt?.mp.weekend.keepsRunning && !off);
-    if (off) { off.frame(fdt, running); if (off.filled && raceOnFill) { raceOnFill = false; netRt!.mp.net.startWeekend(); menu.close(); } }
+    if (off) { off.frame(fdt, running); if (off.filled && raceOnFill && !ready()) { raceOnFill = false; netRt!.mp.net.startWeekend(); menu.close(); } }
     const nowS = off ? off.t : now / 1000;
     if (netRt) {
       let fatal: { code: number; message: string } | null = null;
@@ -590,19 +612,21 @@ export async function startGame({ params, settings, live, menu, frontHost, input
       others: netRt?.view.dots, netGhost: netRt?.mp.noCollide, lapState: netRt?.mp.weekend.lapState, pitRequest: !!netRt?.mp.weekend.pitRequest });
     if (netRt && !hud.hidden) { netRt.board.update(netRt.mp, netRt.view.status, fdt, !live); netRt.race.update(netRt.mp, nowS, fdt); }
 
-    if (menu.covers) return;
+    if (menu.covers && !onDrawn) return;
     renderer.render(scene, camera);
     const cockpitView = cam.mode === 'onboard' || cam.mode === 'driver';
     mirror.render(renderer, scene, stage.sun, car, mirror.wanted(cockpitView) && !hud.hidden && !menu.isOpen && !cam.lookBack, ghost, camera);
+    onDrawn?.(); onDrawn = null;
   };
+  last = performance.now();
+  requestAnimationFrame(frame);
+  await ready();
+  if (rlOn) await loadRl();   // (before the first tick: the policy starts from the start spot, as in training)
   if (booted) {
     startNet(booted.mod, booted.net, booted.server);
     if (launch.kind === 'create') setUpRoom(booted.mod, booted.net);
   } else if (launch.kind === 'ai') void enterOffline();
   else menu.close();
-  if (rlOn) await loadRl();   // (before the first tick: the policy starts from the start spot, as in training)
-  last = performance.now();
-  requestAnimationFrame(frame);
   // A hidden tab gets no frames: keep a room's connection alive meanwhile (the relay drops a client it has not heard
   // from for 10 s), with the car sent as paused (the simulation is stopped too: frames cap their time step).
   setInterval(() => {

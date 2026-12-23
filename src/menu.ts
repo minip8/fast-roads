@@ -34,6 +34,7 @@ export interface MenuHost {
   resetBindings(): void;
   restart(): void;
   resetBestTimes(pick: Pick): void;
+  ready(): Promise<void> | null;        // what the game still loads before it can be shown (null: nothing)
   onOpen(): void;
   onClose(): void;
   readonly net: NetHost;
@@ -104,6 +105,7 @@ export class Menu implements MenuBuilder {
   private primary: MenuItem | null = null;
   private armed = '';                   // a confirm button pressed once (a second press within 3 s does it)
   private armTimer = 0;
+  private shows = 0;                    // +1 for each page or loading screen shown
   private joinText = '';
   private query = '';                   // the Settings search: its results replace the section
   private searchBox: HTMLInputElement | null = null;
@@ -135,7 +137,7 @@ export class Menu implements MenuBuilder {
 
   // The loading screen, in place of the menu until the next page is shown.
   loading(track: TrackId | null, text: string) {
-    this.isOpen = true;
+    this.isOpen = true; this.shows++;
     this.overlay.classList.remove('hidden');
     this.menuEl.hidden = true; $('loading').hidden = false; $('loading').className = '';
     this.overlay.classList.add('front');
@@ -161,7 +163,7 @@ export class Menu implements MenuBuilder {
 
   private reveal() {
     const was = this.isOpen;
-    this.isOpen = true; this.armed = ''; this.capture = null; this.focus = null; this.region = 'col';
+    this.isOpen = true; this.shows++; this.armed = ''; this.capture = null; this.focus = null; this.region = 'col';
     this.draft = this.current();
     this.overlay.classList.remove('hidden');
     $('loading').hidden = true; this.menuEl.hidden = false;
@@ -172,6 +174,13 @@ export class Menu implements MenuBuilder {
   open() { if (!this.isOpen) this.showPause(null); }
 
   close() {
+    const wait = this.host.ready();
+    if (wait) {
+      this.loading(this.host.loaded(), 'Loading the car…');
+      const shows = this.shows;
+      void wait.then(() => { if (shows === this.shows) this.close(); });   // (unless another page came up meanwhile)
+      return;
+    }
     this.isOpen = false; this.capture = null; this.overlay.classList.add('hidden');
     // drop focus so a held key can't press a button while the menu fades out
     if (this.overlay.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();

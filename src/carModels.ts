@@ -6,6 +6,7 @@ declare const __CAR_MODELS__: Record<string, string>;
 
 let gltfLoader: Promise<{ loadAsync(url: string): Promise<{ scene: THREE.Group }> }> | null = null;
 const loaded = new Map<string, Promise<THREE.Object3D>>();
+const pending = new Set<Promise<THREE.Object3D>>();
 
 function loader() {
   gltfLoader ??= Promise.all([
@@ -21,10 +22,16 @@ function loadCarModel(url: string): Promise<THREE.Object3D> {
   if (!p) {
     const v = __CAR_MODELS__[url];
     p = loader().then((l) => l.loadAsync(v ? `${url}?v=${v}` : url)).then((gltf) => gltf.scene);
-    p.catch(() => loaded.delete(url));
-    loaded.set(url, p);
+    const q = p, done = () => { pending.delete(q); };
+    pending.add(q);
+    q.then(done, () => { done(); loaded.delete(url); });
+    loaded.set(url, q);
   }
   return p;
 }
+
+export const carModelsLoading = () => pending.size > 0;
+// Never rejects: a car whose model failed keeps its built body.
+export const carModelsSettled = () => Promise.allSettled(pending);
 
 export function installCarModels() { setCarModelSource(loadCarModel); }

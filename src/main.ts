@@ -46,7 +46,7 @@ export async function main() {
     resetBindings: () => { setBindings(copyBindings(DEFAULT_BINDINGS)); menu.rebuild(); },
     restart: () => {},
     resetBestTimes: ({ track, car }) => { clearStore(TRACKS[track].storeKey + CAR_LIST[car].storeKey); bestCache.clear(); menu.rebuild(); },
-    onOpen: () => {}, onClose: () => {},
+    ready: () => null, onOpen: () => {}, onClose: () => {},
     net: {
       status: () => live.netStatus,
       prefs: () => loadNetPrefs(),
