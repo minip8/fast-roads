@@ -27,8 +27,8 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
       return timing.lapStart != null;
     });
     expect(timing.lapStart).not.toBeNull();
-    expect(timing.lapStart!).toBeGreaterThan(8);              // the run-up: about 11-14 s here
-    expect(timing.lapStart!).toBeLessThan(16);
+    expect(timing.lapStart!).toBeGreaterThan(8);              // the run-up: about 16-20 s here
+    expect(timing.lapStart!).toBeLessThan(22);
     expect(s.simTime - timing.lapStart!).toBeLessThan(DT);
     expect(out).toBe(0);
     expect(wide).toBeLessThan(4);
@@ -39,7 +39,7 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
     const { car, track, timing, drive, session: s } = await session(id, { flying: true });
     const def = TRACKS.melbourne, spot = pointAt(track, track.L - def.startBack, 0);
     car.manual = true;
-    drive(20, null, () => timing.lapStart != null && s.simTime > timing.lapStart + 3);
+    drive(30, null, () => timing.lapStart != null && s.simTime > timing.lapStart + 3);
     expect(timing.lapStart).not.toBeNull();
     expect(Math.hypot(car.pos.x - spot.x, car.pos.z - spot.z)).toBeGreaterThan(300);
     const restartAt = s.simTime;
@@ -48,7 +48,7 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
     expect(car.speedF).toBeCloseTo(def.flying[id] / 3.6, 1);
     expect(car.gear).toBeGreaterThan(0);
     expect([timing.lapStart, timing.laps.length]).toEqual([null, 0]);
-    drive(30, null, () => timing.lapStart != null);
+    drive(40, null, () => timing.lapStart != null);
     expect(timing.lapStart).not.toBeNull();
     expect([timing.valid, timing.laps.length]).toEqual([true, 0]);
     expect(timing.lapStart!).toBeGreaterThan(restartAt + 8);
@@ -58,18 +58,19 @@ describe.each(Object.keys(CARS) as CarId[])('%s flying start', (id) => {
 describe('track limits in the run-up', () => {
   it('going off before the line deletes the lap that starts there; a restart forgives it', async () => {
     const { car, track, timing, drive, session: s } = await session('lcgt3', { flying: true });
+    drive(20, null, () => car.proj.s > track.L - 560);   // out of the corner it brakes for
     timing.events.length = 0;
     // wide of the road on the left for a moment, then back on it
     drive(3, (c) => autopilot(c, track, track.WL[c.proj.i] + 4), () => car.wheels.every((w) => w.out));
     expect(car.wheels.every((w) => w.out)).toBe(true);
     expect(timing.nextInvalid).toBe('TRACK LIMITS');
     expect(timing.events).toEqual([{ type: 'invalid', reason: 'TRACK LIMITS', laps: 'next' }]);
-    drive(30, null, () => timing.lapStart != null);
+    drive(40, null, () => timing.lapStart != null);
     expect(timing.lapStart).not.toBeNull();
     expect([timing.valid, timing.invalidReason, timing.nextInvalid]).toEqual([false, 'TRACK LIMITS', '']);
     s.restart();
     expect([timing.lapStart, timing.nextInvalid]).toEqual([null, '']);
-    drive(30, null, () => timing.lapStart != null);
+    drive(40, null, () => timing.lapStart != null);
     expect(timing.valid).toBe(true);
   });
 

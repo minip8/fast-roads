@@ -152,7 +152,7 @@ what ran before (checked: an episode is bit-identical whether or not other episo
   For the LibreCorsa cars the engine settles the car at that speed first (its rolling start): a few ms.
 - **Flying start**: the game's own start (the start spot `TrackDef.startBack` metres before the line, on the
   straight before the last corners, rolling at the car's `TrackDef.flying` speed; the run-up to the line takes
-  8–20 s), chosen with probability `flyingProb` (0.1), or always with `start: 'flying'`.
+  8–31 s), chosen with probability `flyingProb` (0.1), or always with `start: 'flying'`.
 - **Evaluation** (`eval: true`): the flying start, and the episode ends (truncated, `lap_done`) when the first timed
   lap is complete; `info` then has the game's lap time, validity and sector times. The baselines are the autopilot's
   pinned laps (`test/laps.ts`, every circuit in its

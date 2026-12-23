@@ -45,9 +45,9 @@ async function field(car: CarId, track: TrackId, starts: { s: number; lat: numbe
 
 describe('racer', () => {
   it('passes a slower car cleanly and leaves the line clear behind it', async () => {
-    // a quick car 25 m behind a slow one at Melbourne's start spot (the straight before the last corners)
+    // a quick car 25 m behind a slow one on Melbourne's straight before the last corners
     const h = await session('lcgt3', { flying: true });
-    const s0 = h.session.startS;
+    const s0 = h.track.L - 560;
     const f = await field('lcgt3', 'melbourne', [{ s: s0, lat: 0, speed: 45, pace: MAX_PACE }, { s: s0 + 25, lat: 0, speed: 45, pace: 0.7 }]);
     let passed = -1;
     f.run(60, () => { if (passed < 0 && f.dist[0] > f.dist[1] + 25 + 10) passed = f.s.simTime; });
@@ -60,7 +60,7 @@ describe('racer', () => {
 
   it('never moves into a car alongside', async () => {
     const h = await session('lcf1', { flying: true });
-    const s0 = h.session.startS;
+    const s0 = h.track.L - 560;
     const f = await field('lcf1', 'melbourne', [{ s: s0, lat: 2, speed: 50, pace: 1 }, { s: s0, lat: -2, speed: 50, pace: 1 }]);
     let sep = Infinity;
     f.run(6, () => { if (Math.abs(f.dist[0] - f.dist[1]) < 6) sep = Math.min(sep, Math.abs(f.traffic[0].off - f.traffic[1].off)); });

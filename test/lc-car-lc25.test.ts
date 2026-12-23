@@ -25,17 +25,17 @@ describe('lc25', () => {
     const v = lc(car).vehicle, full = v.config.ers.ERS_MAX_CHARGE;
     expect(car.ersAllowed).toBe(false);
     expect(car.ersDeploy).toBe(true);
-    drive(5);
+    drive(4);
     expect(v.lapDeployJ).toBe(0);
     s.setConditions({ ers: true });
     expect(car.ersAllowed).toBe(true);
     let minEnergy = full;
-    drive(10, null, () => { minEnergy = Math.min(minEnergy, v.ersEnergyJ); return false; });
+    drive(8, null, () => { minEnergy = Math.min(minEnergy, v.ersEnergyJ); return false; });
     expect(v.lapDeployJ).toBeGreaterThan(5e4);
     expect(minEnergy).toBeLessThan(full);
     car.setErsDeploy!(false);
     const dep = v.lapDeployJ;
-    drive(5);
+    drive(3);   // (short of the line, which clears lapDeployJ)
     expect(v.lapDeployJ).toBe(dep);
   });
 });

@@ -85,7 +85,7 @@ describe('autopilot through the environment', () => {
     }
     const i = e.info;
     expect(i[INFO.end_reason]).toBe(END.lapDone);
-    expect(i[INFO.lap_time].toFixed(3)).toBe('120.659');
+    expect(i[INFO.lap_time].toFixed(3)).toBe('120.664');
     expect(i[INFO.lap_valid]).toBe(1);
     expect(i[INFO.sector1] + i[INFO.sector2] + i[INFO.sector3]).toBeCloseTo(i[INFO.lap_time], 6);
     expect(progress).toBeGreaterThan(e.track.L + TRACKS.melbourne.startBack - 5);

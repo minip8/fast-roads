@@ -1,4 +1,4 @@
-// Shared by the tyre and weather tests: a short timed stretch of the autopilot's lap at Melbourne, from the game's
+// Shared by the tyre and weather tests: a short timed stretch of the autopilot's lap at Melbourne, from a
 // flying start, in given conditions and on given tyres.
 import type { CarId } from '../src/cars';
 import type { CompoundId, Conditions } from '../src/conditions';
@@ -6,6 +6,8 @@ import { LcCar } from '../src/lc/lcCar';
 import { session } from './harness';
 
 export const STRETCH_M = 2000;
+// Not the game's start spot: the autopilot is near enough to spinning in the wet that a moved start could put it off.
+const START_BACK = 560, START_KMH: Record<CarId, number> = { lcgt3: 105, lcf1: 125, lc25: 132 };
 
 type Harness = Awaited<ReturnType<typeof session>>;
 
@@ -30,7 +32,7 @@ export function stretch(h: Harness) {
 export async function timedStretch(carId: CarId, { compound, conditions = {}, before }: {
   compound?: CompoundId; conditions?: Partial<Conditions>; before?: (h: Harness) => void;
 } = {}) {
-  const h = await session(carId, { flying: true });
+  const h = await session(carId, { start: { startBack: START_BACK, flying: START_KMH } });
   h.session.setConditions({ ers: true, tyreHeat: 'live', ...conditions });
   if (compound && compound !== h.car.compound.id) h.car.fitTyres(compound, 'lap');
   if (compound || Object.keys(conditions).length) h.session.restart();

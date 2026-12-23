@@ -4,7 +4,7 @@ import { CARS, type CarId } from '../src/cars';
 import type { Track } from '../src/track';
 import { TRACKS, type TrackDef, type TrackId } from '../src/tracks';
 import { wrapI } from '../src/util';
-import { session, trackFor } from './harness';
+import { RUNUP_SHARE, runupShare, session, trackFor } from './harness';
 
 // Where each circuit's flying start goes, and each car's speed there: `FLYING=monza npm run tracks:flying` (several
 // circuits separated by spaces or commas, or `all`: about 12 s of computing per lap, three laps a circuit). Skipped
@@ -13,8 +13,10 @@ const RULE = { corner: 150, straight: 300, run: 40, lead: 1, inset: 15 };
 
 type Pass = { s: number; v: number; t: number };   // a tick of the end of the lap: where, km/h, sim time
 
-// The rule's start spot (m before the line), from the GT3's passes over the end of its lap.
-export function ruleStart(tr: Track, gt3: Pass[]): number {
+// The rule's start spot (m before the line), from the cars' passes over the end of their laps: before the GT3's braking
+// point, at the last corner that every car's driver has to brake for from the speed it starts at.
+export function ruleStart(tr: Track, passes: Record<CarId, Pass[]>): number {
+  const gt3 = passes.lcgt3;
   const ds = tr.L / tr.N, back = (k: number) => wrapI(-k, tr.N);   // k samples before the line
   let k = 1;
   while (Math.abs(tr.KS[back(k)]) < 1 / RULE.corner) k++;
@@ -27,7 +29,8 @@ export function ruleStart(tr: Track, gt3: Pass[]): number {
     const on = gt3.filter((p) => tr.L - p.s >= from && tr.L - p.s <= to);
     const brake = on.reduce((a, p) => (p.v > a.v ? p : a));
     const lead = on.filter((p) => p.t <= brake.t && brake.t - p.t <= RULE.lead);
-    return Math.round(tr.L - lead[0].s);
+    const start = Math.round(tr.L - lead[0].s);
+    if ((Object.keys(passes) as CarId[]).every((car) => runupShare(tr, car, start, passes[car].find((p) => p.s >= tr.L - start)!.v) <= RUNUP_SHARE)) return start;
   }
 }
 
@@ -51,12 +54,12 @@ describe.runIf(want)('flying starts', () => {
         laps[car] = lap ? `${lap.time.toFixed(3)}${lap.valid ? '' : ' (invalid)'}` : 'none';
         lapEnd[car] = timing.lapStart ?? NaN;
       }
-      const rule = ruleStart(tr, passes.lcgt3), back = def.startManual ? def.startBack : rule;
+      const rule = ruleStart(tr, passes), back = def.startManual ? def.startBack : rule;
       const at = (car: CarId) => passes[car].find((p) => p.s >= tr.L - back);
       const flying = Object.keys(CARS).map((car) => `${car}: ${Math.round(at(car as CarId)?.v ?? NaN)}`).join(', ');
       const runup = Object.keys(CARS).map((car) => `${car} ${(lapEnd[car as CarId] - (at(car as CarId)?.t ?? NaN)).toFixed(1)} s`).join(', ');
       writeSync(1, `${id}: startBack: ${back}, flying: { ${flying} },` + (def.startManual ? `   (by hand; the rule says ${rule})` : '')
-        + `\n  run-up ${runup}\n  laps from the current start (startBack ${def.startBack}): `
+        + `\n  run-up ${runup}\n  slowest corner on it / start speed ${(Object.keys(CARS) as CarId[]).map((car) => `${car} ${runupShare(tr, car, back, at(car)?.v ?? NaN).toFixed(2)}`).join(', ')}\n  laps from the current start (startBack ${def.startBack}): `
         + Object.entries(laps).map(([car, t]) => `${car} ${t}`).join(', ') + '\n');
     });
   }

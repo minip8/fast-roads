@@ -15,7 +15,8 @@ export interface TrackDef {
   round?: number;
   storeKey: string;
   // Where the car starts (and every restart puts it), m before the start/finish line: on the straight before the last
-  // corner or corners, so the run-up to the line drives them, as on a real flying lap.
+  // corner every car has to brake hard for (test/harness.ts runupShare). The speed it starts at is the autopilot's: from
+  // any nearer, a driver quicker than that would still be short of their own speed at the line.
   startBack: number;
   startManual?: string;             // where a start chosen by hand is (tracks:flying prints the rule's spot beside it)
   // The car starts already on a flying lap: each car's speed (km/h) at the start spot, taken from the autopilot
@@ -45,7 +46,7 @@ const def = (id: TrackId, d: Def): TrackDef => ({ id, storeKey: `fastroads.v1.${
 export const TRACKS: Record<TrackId, TrackDef> = {
   melbourne: def('melbourne', {
     name: 'Albert Park', place: 'Melbourne', country: 'Australia', lengthKm: 5.278, round: 1,
-    startBack: 560, flying: { lcgt3: 105, lcf1: 125, lc25: 132 },
+    startBack: 751, flying: { lcgt3: 155, lcf1: 184, lc25: 210 },
     pit: [-205, 35], stands: [16, 3],
     skyline: true, trees: 1800, pitSide: -1,
     scene: 'park', hills: 15, light: 'clear', sunAz: 320,
@@ -66,9 +67,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   miami: def('miami', {
     name: 'Miami International Autodrome', place: 'Miami', country: 'United States', lengthKm: 5.412, round: 4,
-    startBack: 580, flying: { lcgt3: 111, lcf1: 132, lc25: 144 },
-    // by hand: the rule's spot, before the hairpin (T17), is a 21 s run-up for the GT3
-    startManual: 'out of the hairpin, before T18',
+    startBack: 908, flying: { lcgt3: 257, lcf1: 280, lc25: 320 },
     pit: [-230, 185], stands: [6, 7],
     skyline: false, trees: 400, pitSide: -1,
     scene: 'city', flora: 'palm', hills: 0, light: 'high', sunAz: 230,
@@ -93,7 +92,9 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   barcelona: def('barcelona', {
     name: 'Barcelona-Catalunya', place: 'Montmeló', country: 'Spain', lengthKm: 4.657, round: 7,
-    startBack: 581, flying: { lcgt3: 158, lcf1: 181, lc25: 210 },
+    startBack: 1100, flying: { lcgt3: 137, lcf1: 167, lc25: 173 },
+    // by hand: the rule's spot, before La Caixa (T10), is a 40 s run-up for the GT3
+    startManual: 'on the short straight before T12, the last corner every car brakes hard for',
     pit: [-120, 255], stands: [12, 12],
     skyline: false, trees: 900, pitSide: -1,
     scene: 'dry', flora: 'mixed', hills: 280, light: 'high', sunAz: 225,
@@ -130,7 +131,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   zandvoort: def('zandvoort', {
     name: 'Zandvoort', place: 'Zandvoort', country: 'Netherlands', lengthKm: 4.259, round: 12,
-    startBack: 590, flying: { lcgt3: 130, lcf1: 149, lc25: 167 },
+    startBack: 823, flying: { lcgt3: 162, lcf1: 188, lc25: 214 },
     pit: [70, 255], stands: [10, 12],
     skyline: false, trees: 1500, pitSide: -1,
     scene: 'dunes', flora: 'scrub', hills: 30, light: 'northern', sunAz: 230,
@@ -152,9 +153,7 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   baku: def('baku', {
     name: 'Baku City Circuit', place: 'Baku', country: 'Azerbaijan', lengthKm: 6.003, round: 15,
-    startBack: 1180, flying: { lcgt3: 183, lcf1: 219, lc25: 248 },
-    // by hand: the last corner of radius 150 m or less is 1.4 km back (a 28 s run-up for the GT3)
-    startManual: 'before the last corner the cars brake for; the kinks after it to the line are flat out',
+    startBack: 1512, flying: { lcgt3: 138, lcf1: 159, lc25: 181 },
     pit: [-140, 160], stands: [14, 4],
     skyline: true, trees: 300, pitSide: 1, street: true,
     scene: 'city', flora: 'palm', hills: 80, light: 'golden', sunAz: 235,
@@ -186,14 +185,14 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   }),
   saopaulo: def('saopaulo', {
     name: 'Interlagos', place: 'São Paulo', country: 'Brazil', lengthKm: 4.309, round: 19,
-    startBack: 750, flying: { lcgt3: 178, lcf1: 205, lc25: 235 },
+    startBack: 1176, flying: { lcgt3: 158, lcf1: 182, lc25: 209 },
     pit: [-135, 305], stands: [7, 9],
     skyline: true, trees: 900, pitSide: 1,
     scene: 'park', hills: 120, light: 'high', sunAz: 300,
   }),
   lasvegas: def('lasvegas', {
     name: 'Las Vegas Strip Circuit', place: 'Las Vegas', country: 'United States', lengthKm: 6.201, round: 20,
-    startBack: 454, flying: { lcgt3: 238, lcf1: 267, lc25: 306 },
+    startBack: 1458, flying: { lcgt3: 271, lcf1: 284, lc25: 325 },
     pit: [-195, 100], stands: [7, 2],
     skyline: true, trees: 300, pitSide: 1, street: true,
     scene: 'city', flora: 'palm', hills: 900, light: 'night', sunAz: 240,

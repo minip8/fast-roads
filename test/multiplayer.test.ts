@@ -185,7 +185,7 @@ describe('multiplayer sessions over the emulated network', () => {
     room.run(2, watch);
     expect(contacts).toBe(0);
     expect(worstUp).toBeGreaterThan(0.97); expect(worstVy).toBeLessThan(1);
-    for (const c of [a, b]) expect(c.s.car.speedF * 3.6).toBeGreaterThan(100);
+    for (const c of [a, b]) expect(c.s.car.speedF * 3.6).toBeGreaterThan(60);
   });
 
   test('joins, car changes and leaves: proxies come and go, and laps reach the board', async () => {

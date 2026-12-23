@@ -10,21 +10,21 @@ import { laneWalls, parseCSV, surfaceAt } from '../src/track';
 import { OUTLINES } from '../src/trackOutlines';
 import { loadTrackCsv, TRACKS } from '../src/tracks';
 import { wrapI } from '../src/util';
-import { trackFor } from './harness';
+import { RUNUP_SHARE, runupShare, trackFor } from './harness';
 
 // Cheap checks of every circuit's data (the autopilot laps are in laps-*.test.ts and, for most circuits,
 // npm run test:laps).
 for (const def of Object.values(TRACKS)) {
-  it(`${def.id}: the right length, its own best-times key, a start spot before the last corner, walls and buildings`, async () => {
+  it(`${def.id}: the right length, its own best-times key, a start spot before a corner to brake hard for, walls and buildings`, async () => {
     const tr = await trackFor(def.id), ds = tr.L / tr.N;
     expect(Math.abs(tr.L / 1000 / def.lengthKm - 1)).toBeLessThan(0.015);
     expect(Object.values(TRACKS).filter((t) => t.storeKey === def.storeKey)).toHaveLength(1);
-    // the start spot: before at least one corner (radius 250 m or less: Baku's last braking corner, smoothed, is about
-    // 210 m; elsewhere the rule puts it before one of 150 m or less) and within reach of the line, on a straight (radius 250 m or more for 5 m either side: the car is put there at speed, pointing along
-    // the road), on the asphalt, between walls
-    const at = Math.round(def.startBack / ds), runup = Array.from({ length: at }, (_, k) => tr.KS[wrapI(-k, tr.N)]);
-    expect(Math.max(...runup.map(Math.abs))).toBeGreaterThan(1 / 250);
-    expect(def.startBack).toBeLessThan(1200);
+    // the start spot: every car has to brake hard between it and the line; within reach of the line, on a straight
+    // (radius 250 m or more for 5 m either side: the car is put there at speed, pointing along the road), on the
+    // asphalt, between walls
+    const at = Math.round(def.startBack / ds);
+    for (const car of Object.keys(CARS) as CarId[]) expect(runupShare(tr, car, def.startBack, def.flying[car]), `${car}'s run-up`).toBeLessThan(RUNUP_SHARE);
+    expect(def.startBack).toBeLessThan(1600);
     for (let k = at - 3; k <= at + 3; k++) expect(Math.abs(tr.KS[wrapI(-k, tr.N)]), `${def.id}: start spot curvature`).toBeLessThan(1 / 250);
     const spot = wrapI(-at, tr.N);
     expect([tr.WL[spot] > 4, tr.WR[spot] > 4, !!tr.barLValid[spot], !!tr.barRValid[spot]]).toEqual([true, true, true, true]);
