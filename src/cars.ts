@@ -60,6 +60,25 @@ type Band3 = [inner: number, middle: number, outer: number];
 
 export type { CarId };
 
+// The F1 2025's own engine: a 90 degree turbo V6 on three crankpins, which fires unevenly (90 and 150 degrees apart).
+// That puts strong lines at 1.5, 4.5 and 7.5 times the crank speed beside the firing note's: the real cars' growl.
+const F1_V6_VOICE: EngineVoice = {
+  firingDiv: 20,
+  harmonics: [0.6, 1, 0.8, 0.15, 0.5, 0.35, 0.15, 0.25, 0.15, 0.1, 0.1],
+  orders: [[0.5, 0.08], [1, 0.1], [2, 0.08], [2.5, 0.1], [3.5, 0.08]],
+  detune: 0, level: 0.2, coast: 0.42, bright: [3, 8], body: [1500, 0.8, 0, 3], weight: [220, 2], rough: 0.12, squealHz: 950, blip: 0.8,
+  loops: {
+    firing: [0, 1, 0, 1, 0, 1], angles: [0, 90, 240, 330, 480, 570],
+    rpms: [3700, 4700, 5900, 7200, 8600, 10100, 11600, 13100],
+    pipes: [0.5, 0.58], exitGap: 0, body: [1500, 0.8, 0, 4],
+    level: 2.6, rough: 0.06, crackle: 0.4, whine: [40, 0.006], turbo: [3200, 7200, 0.008], shiftCrack: 0.5,
+    shape: {
+      pulse: [0.35, 1], rise: [0.3e-3, 0.08e-3], decay: [0.22, 0.3], jitter: [0.3, 0.14], noise: [0.15, 0.22],
+      bright: [1700, 5500], drive: [0.6, 1.8], reflect: [0.4, 0.45], bankGain: 0.85, radiateHz: 1200, spread: [0.4, 4],
+      oversample: 2, phases: 0.3,
+    },
+  },
+};
 // The F1 2026 is voiced, by choice, as a V8-era F1 (the 2.4 l flat-plane V8s of 2006-2013, screaming to 18,000 rpm);
 // its engine physics stay the 2026 car's.
 const F1_VOICE: EngineVoice = {
@@ -191,7 +210,7 @@ export const CARS: Record<CarId, LcSpec> = {
     autoGrip: 0.85, autoLong: 1.2,
     autoUndersteer: 0,
     redline: 13000, idle: 4000, shiftPoint: 11950, shiftLightsFrom: 10500,
-    sound: F1_VOICE,
+    sound: F1_V6_VOICE,
     race: { pitSecs: 2.5, wearScale: 0.65 },
     cam: { up: 0.98, back: 0.3, down: 1.1 },
   },

@@ -2,7 +2,8 @@
 // sample-based racing sims play recordings (one loop per rpm point and load, crossfaded, playbackRate following rpm).
 
 export interface LoopVoice {
-  firing: number[];            // bank (0 or 1) of each cylinder in firing order; firings are evenly spaced in crank angle
+  firing: number[];            // bank (0 or 1) of each cylinder in firing order
+  angles?: number[];           // crank degrees (0..720) of those firings (absent: evenly spaced)
   rpms: number[];              // the loops' rpm points (of the note: EngineVoice.pitch times the engine's), rising; each
                                // loop's exact rpm is within a few rpm of these
   pipes: [number, number];     // m: exhaust length per bank
@@ -12,6 +13,8 @@ export interface LoopVoice {
   rough: number;               // slow random level wobble on top of the loops, 0..1
   crackle: number;
   whine: [hzPerMs: number, level: number];   // straight-cut gear whine: pitch per m/s of road speed, level (0: none)
+  turbo?: [hzIdle: number, hzFull: number, level: number];   // compressor whistle, off boost to full boost
+  shiftCrack?: number;         // level of the bang as the ignition comes back after an upshift
   shape?: Partial<LoopShape>;  // the synthesis' numbers, where they differ from SHAPE's (the GT3's)
 }
 
@@ -82,13 +85,14 @@ function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 
   const timing = rng(seed), height = rng(seed * 7 + 3);
   // fixed per-cylinder differences (breathing, runner length): the GT3's +-15% height, +-1.5 crank degrees
   const cylGain = v.firing.map(() => 1 + s.spread[0] * (timing() - 0.5));
+  const cylAt = v.firing.map((_, k) => v.angles ? v.angles[k] / 720 * cycle : k * interval);
   const cylShift = v.firing.map(() => (timing() - 0.5) * s.spread[1] / 720 * cycle);
   const tr = lerp(s.rise, load) * fs, td = lerp(s.decay, load) * interval;
   const span = Math.ceil(tr * 4 + td * 7), m1 = Math.exp(-1 / tr), m2 = Math.exp(-1 / td);
   const amp = lerp(s.pulse, load), jit = lerp(s.jitter, load) * (1 + 2000 / rpm) * 0.5;
   for (let c = 0; c < cycles; c++) {
     for (let k = 0; k < cyl; k++) {
-      const t0 = c * cycle + k * interval + cylShift[k] + (timing() - 0.5) * 0.004 * interval;
+      const t0 = c * cycle + cylAt[k] + cylShift[k] + (timing() - 0.5) * 0.004 * interval;
       const a = amp * cylGain[k] * Math.max(0.05, 1 + jit * (height() + height() - 1));
       const e = exc[v.firing[k]];
       const i0 = Math.ceil(t0);
@@ -144,7 +148,7 @@ function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 
   const bright = lerp(s.bright, load);
   lowpass(out, sr, bright); lowpass(out, sr, bright * 2.5); highpass(out, sr, 20);
   yield;
-  if (s.phases) yield* setPhases(out, base, cycles, s.phases, cyl);
+  if (s.phases) yield* setPhases(out, base, cycles, s.phases, cyl, v.angles);
   scale(out, LOOP_RMS / rmsOf(out));
   let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
   if (peak > 0.98) scale(out, 0.98 / peak);
@@ -152,8 +156,8 @@ function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 
 }
 
 // Replaces the mean cycle of x (`cycles` of `cycle` samples) by one with the same line amplitudes and the phases of
-// decaying pulses: line h (h / 2 crank order) at -atan(2 pi h decay / cyl).
-function* setPhases(x: Float32Array, cycle: number, cycles: number, decay: number, cyl: number) {
+// decaying pulses: line h (h / 2 crank order) at -atan(2 pi h decay / cyl), plus the phase uneven firing angles give it.
+function* setPhases(x: Float32Array, cycle: number, cycles: number, decay: number, cyl: number, angles?: number[]) {
   const mean = new Float64Array(cycle), cos = new Float64Array(cycle), sin = new Float64Array(cycle);
   for (let i = 0; i < x.length; i++) mean[i % cycle] += x[i] / cycles;
   for (let j = 0; j < cycle; j++) { cos[j] = Math.cos(2 * Math.PI * j / cycle); sin[j] = Math.sin(2 * Math.PI * j / cycle); }
@@ -161,12 +165,19 @@ function* setPhases(x: Float32Array, cycle: number, cycles: number, decay: numbe
   for (let h = 1; 2 * h < cycle; h++) {
     let re = 0, im = 0;
     for (let j = 0, q = 0; j < cycle; j++) { re += mean[j] * cos[q]; im -= mean[j] * sin[q]; q += h; if (q >= cycle) q -= cycle; }
-    const a = 2 * Math.hypot(re, im) / cycle, ph = -Math.atan(2 * Math.PI * h * decay / cyl);
+    const a = 2 * Math.hypot(re, im) / cycle, ph = firingPhase(h, angles) - Math.atan(2 * Math.PI * h * decay / cyl);
     const c = a * Math.cos(ph), s = a * Math.sin(ph);   // a cos(w j + ph) = c cos(w j) - s sin(w j)
     for (let j = 0, q = 0; j < cycle; j++) { next[j] += c * cos[q] - s * sin[q]; q += h; if (q >= cycle) q -= cycle; }
     if (h % 128 === 0) yield;
   }
   for (let i = 0; i < x.length; i++) { const j = i % cycle; x[i] += next[j] - mean[j]; }   // (the mean's DC goes)
+}
+
+function firingPhase(h: number, angles?: number[]) {
+  if (!angles) return 0;
+  let re = 0, im = 0;
+  for (const a of angles) { re += Math.cos(2 * Math.PI * h * a / 720); im -= Math.sin(2 * Math.PI * h * a / 720); }
+  return Math.hypot(re, im) > 1e-6 ? Math.atan2(im, re) : 0;
 }
 
 // Every os-th sample of the periodic x after a lowpass at the new Nyquist (Blackman-windowed sinc, 16 os + 1 taps:

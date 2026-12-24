@@ -11,7 +11,7 @@ import { WeatherSound } from './weatherAudio';
 //            -> body peak -> low shelf (weight) -> shift cut -> rev limiter chop -> level
 //            or, for a voice with loops (EngineVoice.loops, engineLoops.ts): on-load and overrun loop per rpm point,
 //            crossfaded by rpm and load, playbackRate following rpm -> roughness AM -> the same shift cut, limiter and level;
-//            plus overrun pops and gear whine (LoopPlayer, built when the voice is first used)
+//            plus overrun pops, gear whine, turbo whistle and upshift crack (LoopPlayer, built when the voice is first used)
 //   tyres:   noise -> 2 narrow bandpasses (squeal, pitch wobble) + broad bandpass (scrub)
 //   surface: road roar, kerb rumble (chopped at the rumble-strip rate), grass rumble, gravel crunch
 //   wind:    noise -> bandpass rising with speed
@@ -40,6 +40,7 @@ export interface EngineVoice {
   weight: [hz: number, db: number];   // low shelf: the exhaust's and the body's low end
   rough: number;             // random amplitude wobble (uneven firing), 0..1
   squealHz: number;
+  blip?: number;             // load the engine sounds under, briefly, at a downshift (the driver's throttle stays shut)
   loops?: LoopVoice;
 }
 
@@ -47,6 +48,9 @@ const MIX = { squeal: 3, scrub: 0.1, road: 0.5, kerb: 3, grass: 1.1, gravel: 0.4
 const BUS_LEVEL = 0.75;
 const RUMBLE_PERIOD = 1.5;     // m: kerb rumble-strip spacing (track.ts kerbHeight: sin(s * 4.19))
 const IMPACT_ACCEL = 90;       // m/s^2: velocity changes sharper than this (no car brakes that hard) are impacts
+
+const BLIP_FADE = 0.09;        // s
+const SPOOL_UP = 0.3, SPOOL_DOWN = 0.7;   // s
 
 const LOOP_MS = 2;             // ms of loop making per update at most (plus the step under way: a few ms)
 
@@ -123,6 +127,7 @@ export class SoundGraph {
   private oscOn = true;
   private car: AudioCar | null = null;
   private gear = 0;
+  private blipAt = -1e9;
   private wasActive = false;
   private pv = { x: 0, y: 0, z: 0 }; private pp = { x: 0, y: 0, z: 0 };
   private thudReady = 0;
@@ -243,7 +248,10 @@ export class SoundGraph {
 
     const thr = clamp(car.throttle, 0, 1);
     const rpm = Math.max(car.rpm, car.spec.idle * 0.9);
-    const load = engineLoad(thr, rpm, car.spec.idle);
+    const shifted = !fresh && active && car.gear > 0 && this.gear > 0 ? Math.sign(car.gear - this.gear) : 0;
+    this.gear = car.gear;
+    if (shifted < 0) this.blipAt = t; else if (shifted > 0 || fresh) this.blipAt = -1e9;
+    const load = Math.max(engineLoad(thr, rpm, car.spec.idle), (v.blip ?? 0) * Math.exp(-(t - this.blipAt) / BLIP_FADE));
     for (const o of this.osc) o.frequency.setTargetAtTime(rpm * (v.pitch ?? 1) / 120, t, 0.012);
     this.engLow.frequency.setTargetAtTime(engineCutoff(v, rpm, load), t, 0.03);
     this.engBody.gain.setTargetAtTime(v.body[2] + (v.body[3] - v.body[2]) * load, t, 0.05);
@@ -253,12 +261,11 @@ export class SoundGraph {
     this.limDepth.gain.setTargetAtTime(-0.42 * onLimiter, t, 0.02);
     this.limiter.gain.setTargetAtTime(1 - 0.42 * onLimiter, t, 0.02);
     this.limPitch.gain.setTargetAtTime(-30 * onLimiter, t, 0.02);
-    if (!fresh && active && car.gear !== this.gear && car.gear > 0 && this.gear > 0) {
+    if (shifted) {
       const g = this.shift.gain;
-      if (car.gear > this.gear) { g.setTargetAtTime(0.3, t, 0.006); g.setTargetAtTime(1, t + 0.05, 0.02); }
+      if (shifted > 0) { player?.crack(t + 0.045); g.setTargetAtTime(0.3, t, 0.006); g.setTargetAtTime(1, t + 0.05, 0.02); }
       else { g.setTargetAtTime(1.25, t, 0.01); g.setTargetAtTime(1, t + 0.07, 0.04); }
     }
-    this.gear = car.gear;
 
     let onRoad = 0, onKerb = 0, onGrass = 0, onGravel = 0;
     for (const w of car.wheels) {
@@ -364,7 +371,7 @@ function softClipCurve() {
 
 // A loop voice: its loops crossfaded by rpm (equal power: neighbouring loops are not in phase; in amplitude for loops
 // made with common phases, LoopShape.phases) and by load (engineLoad, in amplitude: a point's two loops share their
-// firing times and play at the same rate, so they stay in phase), plus overrun pops and gear whine.
+// firing times and play at the same rate, so they stay in phase), plus overrun pops, gear whine and turbo whistle.
 class LoopPlayer {
   private readonly rpms: number[];
   readonly inPhase: boolean;
@@ -374,6 +381,8 @@ class LoopPlayer {
   private readonly out: GainNode;
   private readonly popF: BiquadFilterNode; private readonly pop: GainNode; private readonly popLow: GainNode;
   private readonly whineOsc: OscillatorNode; private readonly whine: GainNode;
+  private readonly whistleOsc: OscillatorNode; private readonly whistle: GainNode;
+  private spool = 0;
   private onAt = -1e9;
 
   constructor(ctx: BaseAudioContext, private readonly v: LoopVoice, loops: EngineLoop[], dest: AudioNode, bus: AudioNode,
@@ -400,10 +409,13 @@ class LoopPlayer {
     this.whineOsc = ctx.createOscillator();
     this.whineOsc.setPeriodicWave(ctx.createPeriodicWave(new Float32Array([0, 0, 0, 0]), new Float32Array([0, 1, 0.3, 0.12])));
     this.whineOsc.connect(this.whine); mod.connect(gain(12, this.whineOsc.detune)); this.whineOsc.start();
+    this.whistle = gain(0, bus);
+    this.whistleOsc = ctx.createOscillator(); this.whistleOsc.connect(this.whistle);
+    mod.connect(gain(25, this.whistleOsc.detune)); this.whistleOsc.start();
   }
 
   update(car: AudioCar | null, load: number, live: boolean, dt: number, t: number) {
-    if (!car) { this.out.gain.setTargetAtTime(0, t, 0.02); this.whine.gain.setTargetAtTime(0, t, 0.02); return; }
+    if (!car) { this.out.gain.setTargetAtTime(0, t, 0.02); this.whine.gain.setTargetAtTime(0, t, 0.02); this.whistle.gain.setTargetAtTime(0, t, 0.02); return; }
     const v = this.v, rpms = this.rpms, thr = clamp(car.throttle, 0, 1), abs = Math.abs(car.speedF);
     const rpm = Math.max(car.rpm, car.spec.idle * 0.9), note = rpm * (car.spec.sound.pitch ?? 1);
     let i = 0; while (i < rpms.length - 2 && note > rpms[i + 1]) i++;
@@ -438,5 +450,20 @@ class LoopPlayer {
     const [hz, level] = v.whine;
     this.whineOsc.frequency.setTargetAtTime(Math.max(20, abs * hz), t, 0.03);
     this.whine.gain.setTargetAtTime(level * clamp(abs / 50, 0, 1) * (0.6 + 0.4 * load), t, 0.05);
+    if (v.turbo) {
+      const boost = thr * clamp(rpm / car.spec.redline, 0, 1);
+      this.spool += (boost - this.spool) * (1 - Math.exp(-dt / (boost > this.spool ? SPOOL_UP : SPOOL_DOWN)));
+      const [idle, full, level] = v.turbo;
+      this.whistleOsc.frequency.setTargetAtTime(idle + (full - idle) * this.spool, t, 0.03);
+      this.whistle.gain.setTargetAtTime(level * this.spool, t, 0.05);
+    }
+  }
+
+  crack(t: number) {
+    const a = this.v.shiftCrack;
+    if (!a) return;
+    this.popF.frequency.setValueAtTime(1500, t);
+    this.pop.gain.setValueAtTime(a, t); this.pop.gain.setTargetAtTime(0, t + 0.002, 0.009);
+    this.popLow.gain.setValueAtTime(a * 2.5, t); this.popLow.gain.setTargetAtTime(0, t + 0.004, 0.022);
   }
 }
