@@ -28,8 +28,9 @@ export interface AudioCar {
 }
 
 export interface EngineVoice {
-  firingDiv: number;         // rpm / this = firing frequency (of the note: pitch times the engine's rpm)
+  firingDiv: number;         // rpm / this = firing frequency (of the note: noteRpm)
   pitch?: number;            // the note's rpm per engine rpm, oscillators and loops (absent: 1, the engine's own)
+  stretch?: [fromRpm: number, power: number];   // the note climbs faster than the engine: times (rpm / fromRpm) ** power
   harmonics: number[];       // amplitudes of the harmonics of half the firing frequency (index 0 = f/2)
   orders: [order: number, amp: number][];   // further crank orders, in halves (0.5 = once per cycle): the uneven firing's rumble
   detune: number;
@@ -87,11 +88,14 @@ function engineLoad(throttle: number, rpm: number, idle: number) {
 function engineGain(v: EngineVoice, load: number, rpmN: number) {
   return v.level * (v.coast + (1 - v.coast) * load) * (0.8 + 0.2 * clamp(rpmN, 0, 1.1));
 }
+function noteRpm(v: EngineVoice, rpm: number) {
+  return rpm * (v.pitch ?? 1) * (v.stretch ? (rpm / v.stretch[0]) ** v.stretch[1] : 1);
+}
 // The oscillator voice's lowpass cutoff (Hz): `bright` multiples of the firing frequency, opening with the load, and
 // never under CUTOFF_FLOOR, where the low notes of an idle or a slow overrun would leave nothing a small speaker plays.
 const CUTOFF_FLOOR = 300;
 function engineCutoff(v: EngineVoice, rpm: number, load: number) {
-  return clamp(rpm * (v.pitch ?? 1) / v.firingDiv * (v.bright[0] + (v.bright[1] - v.bright[0]) * load), CUTOFF_FLOOR, 14000);
+  return clamp(noteRpm(v, rpm) / v.firingDiv * (v.bright[0] + (v.bright[1] - v.bright[0]) * load), CUTOFF_FLOOR, 14000);
 }
 
 export class SoundGraph {
@@ -252,7 +256,7 @@ export class SoundGraph {
     this.gear = car.gear;
     if (shifted < 0) this.blipAt = t; else if (shifted > 0 || fresh) this.blipAt = -1e9;
     const load = Math.max(engineLoad(thr, rpm, car.spec.idle), (v.blip ?? 0) * Math.exp(-(t - this.blipAt) / BLIP_FADE));
-    for (const o of this.osc) o.frequency.setTargetAtTime(rpm * (v.pitch ?? 1) / 120, t, 0.012);
+    for (const o of this.osc) o.frequency.setTargetAtTime(noteRpm(v, rpm) / 120, t, 0.012);
     this.engLow.frequency.setTargetAtTime(engineCutoff(v, rpm, load), t, 0.03);
     this.engBody.gain.setTargetAtTime(v.body[2] + (v.body[3] - v.body[2]) * load, t, 0.05);
     this.engine.gain.setTargetAtTime(engineGain(v, load, car.rpm / car.spec.redline), t, 0.03);
@@ -417,7 +421,7 @@ class LoopPlayer {
   update(car: AudioCar | null, load: number, live: boolean, dt: number, t: number) {
     if (!car) { this.out.gain.setTargetAtTime(0, t, 0.02); this.whine.gain.setTargetAtTime(0, t, 0.02); this.whistle.gain.setTargetAtTime(0, t, 0.02); return; }
     const v = this.v, rpms = this.rpms, thr = clamp(car.throttle, 0, 1), abs = Math.abs(car.speedF);
-    const rpm = Math.max(car.rpm, car.spec.idle * 0.9), note = rpm * (car.spec.sound.pitch ?? 1);
+    const rpm = Math.max(car.rpm, car.spec.idle * 0.9), note = noteRpm(car.spec.sound, rpm);
     let i = 0; while (i < rpms.length - 2 && note > rpms[i + 1]) i++;
     const x = clamp(Math.log(note / rpms[i]) / Math.log(rpms[i + 1] / rpms[i]), 0, 1);
     // In-phase loops start at their rates and levels at once: no glide or dip as they take over from the oscillators,

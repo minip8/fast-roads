@@ -1,10 +1,13 @@
 // Engine loops: a piston engine's exhaust sound, synthesised into seamless loop buffers that SoundGraph plays the way
 // sample-based racing sims play recordings (one loop per rpm point and load, crossfaded, playbackRate following rpm).
 
+import { clamp } from './util';
+
 export interface LoopVoice {
   firing: number[];            // bank (0 or 1) of each cylinder in firing order
   angles?: number[];           // crank degrees (0..720) of those firings (absent: evenly spaced)
-  rpms: number[];              // the loops' rpm points (of the note: EngineVoice.pitch times the engine's), rising; each
+  anglesHigh?: number[];       // what they become by the top rpm point
+  rpms: number[];              // the loops' rpm points (of the note: noteRpm in audioGraph.ts), rising; each
                                // loop's exact rpm is within a few rpm of these
   pipes: [number, number];     // m: exhaust length per bank
   exitGap: number;             // m: how much further the second bank's exit is from the listener
@@ -85,7 +88,9 @@ function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 
   const timing = rng(seed), height = rng(seed * 7 + 3);
   // fixed per-cylinder differences (breathing, runner length): the GT3's +-15% height, +-1.5 crank degrees
   const cylGain = v.firing.map(() => 1 + s.spread[0] * (timing() - 0.5));
-  const cylAt = v.firing.map((_, k) => v.angles ? v.angles[k] / 720 * cycle : k * interval);
+  const top = clamp(Math.log(rpm / v.rpms[0]) / Math.log(v.rpms[v.rpms.length - 1] / v.rpms[0]), 0, 1);
+  const angles = v.angles?.map((a, k) => a + ((v.anglesHigh?.[k] ?? a) - a) * top);
+  const cylAt = v.firing.map((_, k) => angles ? angles[k] / 720 * cycle : k * interval);
   const cylShift = v.firing.map(() => (timing() - 0.5) * s.spread[1] / 720 * cycle);
   const tr = lerp(s.rise, load) * fs, td = lerp(s.decay, load) * interval;
   const span = Math.ceil(tr * 4 + td * 7), m1 = Math.exp(-1 / tr), m2 = Math.exp(-1 / td);
@@ -148,7 +153,7 @@ function* loopSteps(v: LoopVoice, sr: number, rpm: number, load: number, seed = 
   const bright = lerp(s.bright, load);
   lowpass(out, sr, bright); lowpass(out, sr, bright * 2.5); highpass(out, sr, 20);
   yield;
-  if (s.phases) yield* setPhases(out, base, cycles, s.phases, cyl, v.angles);
+  if (s.phases) yield* setPhases(out, base, cycles, s.phases, cyl, angles);
   scale(out, LOOP_RMS / rmsOf(out));
   let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
   if (peak > 0.98) scale(out, 0.98 / peak);
